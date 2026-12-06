@@ -152,7 +152,7 @@ export default function LandingPage() {
           <h2 className="text-3xl font-bold mb-3">{ar ? "باقات تناسب كل الأحجام" : "Plans for every size"}</h2>
           <p className="text-muted-foreground">{ar ? "ابدأ صغيراً وكبّر متى ما احتجت — الأسعار شهرية" : "Start small and grow anytime — prices are monthly"}</p>
         </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {PLANS.map((p, i) => {
             const c = ar ? p.ar : p.en;
             return (
