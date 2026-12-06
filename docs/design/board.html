@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="conductor-theme" content="none">
+<title>PIXA: ثلاثة اتجاهات للتصميم</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300..800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@300..700&family=Noto+Kufi+Arabic:wght@400;500;600&display=swap">
+<style>
+/* =========================================================
+   The board: the page around the mockups (neutral on purpose)
+   ========================================================= */
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#ECEBF0;color:#1A1633;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;font-size:15px;line-height:1.65;-webkit-font-smoothing:antialiased}
+button{font:inherit}
+.bh{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:16px;padding:12px 28px;background:#ECEBF0;border-bottom:1px solid #DAD8E1}
+.bh .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;white-space:nowrap}
+.bh .brand svg{width:26px;height:26px;flex:none}
+.bh .sub{color:#6A667E;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs{display:flex;gap:2px;margin-inline-start:auto;background:#E0DEE6;border-radius:10px;padding:3px;flex:none}
+.tabs button{border:0;background:transparent;color:#4E4A63;padding:6px 14px;border-radius:8px;font-size:14px;cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected=true]{background:#fff;color:#1A1633;font-weight:600;box-shadow:0 1px 2px rgba(26,22,51,.12)}
+.tabs button:focus-visible,.frame:focus-visible{outline:2px solid #F04E1A;outline-offset:3px}
+.board{padding:28px 28px 72px}
+.view[hidden]{display:none}
+.ltr{direction:ltr;unicode-bidi:isolate}
+.vh{max-width:86ch;margin:0 0 24px}
+.vh h2{font-size:22px;font-weight:600;margin:0 0 6px;line-height:1.35}
+.vh p{margin:0;color:#4E4A63}
+
+/* overview */
+.ov{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.ovc{background:#F7F6FA;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.ovc h3{margin:0;font-size:19px;font-weight:600;display:flex;align-items:center;gap:10px}
+.letter{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#1A1633;color:#FBF8F5;font-size:15px;font-weight:600;flex:none}
+.ovc p{margin:0;color:#4E4A63;font-size:14px}
+.ovc .open{align-self:flex-start;border:0;background:#1A1633;color:#FBF8F5;border-radius:8px;padding:6px 14px;font-size:14px;cursor:pointer}
+.strip{display:flex;height:14px;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px rgba(26,22,51,.1)}
+.strip span{display:block;height:100%}
+.ovf{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+
+/* direction view */
+.dvh{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:28px;margin-bottom:30px;align-items:start}
+.dvh .t{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.dvh .t h2{margin:0;font-size:24px;font-weight:600}
+.dvh p{margin:0 0 10px;color:#4E4A63}
+.tok{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tok section{background:#F7F6FA;border-radius:14px;padding:16px;min-width:0}
+.tok h4{margin:0 0 10px;font-size:13px;color:#6A667E;font-weight:500}
+.sw{display:flex;align-items:center;gap:10px;font-size:13px;line-height:1.35;margin-bottom:9px}
+.sw i{width:30px;height:30px;border-radius:7px;flex:none;box-shadow:inset 0 0 0 1px rgba(26,22,51,.14)}
+.sw b{font-weight:600}
+.sw span{color:#6A667E;display:block}
+.sw code{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#6A667E;direction:ltr;unicode-bidi:isolate}
+.spec .s1{font-size:30px;font-weight:600;line-height:1.3}
+.spec .s2{font-size:17px;margin-top:4px}
+.spec .s3{font-size:22px;font-weight:600;margin-top:8px;font-variant-numeric:tabular-nums}
+.spec .s4{font-size:15px;color:#4E4A63;direction:ltr;text-align:right;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.spec .fn{font-size:13px;color:#6A667E;margin-top:10px;font-family:'IBM Plex Sans Arabic',sans-serif}
+.shapes{display:flex;gap:10px;align-items:flex-end;margin-bottom:12px}
+.shapes i{display:block;background:#E3E1EA;box-shadow:inset 0 0 0 1px rgba(26,22,51,.12)}
+.tok .note{font-size:13px;color:#4E4A63;margin:0}
+.frames{display:flex;flex-wrap:wrap;gap:34px 30px;align-items:flex-start}
+
+/* frames */
+.frame{margin:0;display:inline-flex;flex-direction:column;gap:8px;cursor:zoom-in;border-radius:6px}
+.frame .fb{position:relative;overflow:hidden;width:calc(var(--w)*var(--s)*1px);height:calc(var(--h)*var(--s)*1px);border-radius:calc(var(--rad)*var(--s)*1px);box-shadow:0 0 0 1px rgba(26,22,51,.10),0 14px 34px -14px rgba(26,22,51,.30);background:#fff}
+.frame .fb>.scr{position:absolute;top:0;right:0;transform:scale(var(--s));transform-origin:top right}
+.frame figcaption{font-size:13px;color:#4E4A63;display:flex;gap:8px;align-items:baseline}
+.frame figcaption span{color:#8A869C;font-size:12px}
+.f-phone{--w:390;--h:844;--rad:48;--s:.56}
+.f-ipad{--w:1180;--h:820;--rad:24;--s:.6}
+.f-desktop{--w:1440;--h:900;--rad:12;--s:.5}
+.ov .f-phone{--s:.5}
+.ov .f-ipad{--s:.3}
+
+/* choice */
+.choice{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start}
+.card{background:#F7F6FA;border-radius:16px;padding:20px 22px}
+.card h3{margin:0 0 12px;font-size:17px}
+.score{width:100%;border-collapse:collapse;font-size:14px}
+.score th,.score td{padding:10px 8px;text-align:start;border-bottom:1px solid #E2E0E8;vertical-align:top}
+.score th{font-weight:500;color:#6A667E;font-size:13px}
+.score td.n{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.score tr.sum td{border-bottom:0;font-weight:700;font-size:15px}
+.score .win{color:#B23A0F}
+.pick{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.pick h3{margin:0}
+.card ul{margin:0;padding-inline-start:18px}
+.card li{margin:4px 0}
+
+/* lightbox */
+.lb{position:fixed;inset:0;z-index:60;background:rgba(17,14,38,.78);display:grid;place-items:center;cursor:zoom-out}
+.lb[hidden]{display:none}
+.lb .lbx{position:relative;overflow:hidden;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+.lb .lbx>.scr{position:absolute;top:0;right:0;transform-origin:top right}
+.lb .lbc{position:fixed;top:14px;left:18px;color:#fff;font-size:13px;opacity:.85}
+
+/* =========================================================
+   Screens: shared structure (each direction sets the tokens)
+   ========================================================= */
+.scr{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.55;text-align:start}
+.scr *{box-sizing:border-box}
+.scr h1,.scr h2,.scr h3,.scr p,.scr dl,.scr dd,.scr ul,.scr ol{margin:0;padding:0}
+.scr ul,.scr ol{list-style:none}
+.scr button{border:0;background:none;color:inherit;padding:0;font:inherit;cursor:default}
+.scr b{font-weight:600}
+.scr .num,.scr .money{font-variant-numeric:tabular-nums lining-nums}
+.scr .money{display:inline-flex;align-items:center;gap:.2em;white-space:nowrap}
+.scr .sar{width:.78em;height:.78em;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.scr .ltr{direction:ltr;unicode-bidi:isolate}
+.scr .imei{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;letter-spacing:.03em}
+.scr svg.lucide{width:20px;height:20px;stroke-width:1.75;flex:none}
+.scr .muted{color:var(--ink-2)}
+.scr .sm{font-size:13px}
+.scr .grow{flex:1;min-width:0}
+.scr small{font-size:13px;color:var(--ink-2)}
+.scr .grow small,.scr .grow p{display:block;color:var(--ink-2);font-size:13px}
+.scr .acts{display:flex;gap:8px;align-items:center}
+.scr .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 16px;font-weight:600;font-size:14px;white-space:nowrap}
+.scr .btn svg.lucide{width:18px;height:18px}
+.scr .btn.pri{background:var(--act);color:var(--act-ink)}
+.scr .btn.lg{height:56px;font-size:17px;padding:0 22px}
+.scr .btn.sm{height:36px;padding:0 12px;font-size:13px}
+.scr .blk{margin-top:22px}
+
+/* phone */
+.scr.phone{display:flex;flex-direction:column}
+.phone .sbar{flex:none;height:48px;padding:0 30px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:600;font-family:system-ui,-apple-system,sans-serif}
+.phone .sbar .sig{display:flex;gap:6px;align-items:center}
+.phone .sbar .batt{display:block;width:24px;height:12px;border-radius:3.5px;box-shadow:inset 0 0 0 1.5px currentColor;position:relative}
+.phone .sbar .batt::after{content:"";position:absolute;inset:2.5px 2.5px 2.5px 7px;border-radius:1.5px;background:currentColor}
+.phone .abar{flex:none;height:54px;padding:0 16px;display:flex;align-items:center;gap:12px}
+.phone .abar .grow{flex:1}
+.phone .pb{flex:1;min-height:0;overflow:hidden;padding:2px 16px 0}
+.phone .tbar{flex:none;height:88px;display:grid;grid-template-columns:repeat(5,1fr);padding:8px 6px 30px;align-items:start}
+.tbar .ti{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--ink-2);padding-top:4px}
+.tbar .ti svg.lucide{width:23px;height:23px}
+.tbar .ti.on{color:var(--ink);font-weight:600}
+.tbar .scanw{padding-top:0}
+.tbar .scan{display:grid;place-items:center;width:52px;height:40px;background:var(--act);color:var(--act-ink)}
+.tbar .scan svg.lucide{width:22px;height:22px;stroke-width:2}
+.phone .ttl{display:flex;align-items:baseline;justify-content:space-between;margin:6px 0 16px}
+.phone .ttl h1{font-size:30px;font-weight:600;line-height:1.2}
+.phone .rows li.ap{flex-wrap:wrap}
+.phone .rows li.ap .acts{width:100%;justify-content:flex-end}
+.branchb{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:16px}
+.branchb svg.lucide{width:18px;height:18px}
+.ib{display:grid;place-items:center;width:40px;height:40px}
+
+/* desktop */
+.scr.desktop{display:grid;grid-template-columns:256px minmax(0,1fr)}
+.desktop .side{display:flex;flex-direction:column;padding:22px 14px 18px;min-height:0}
+.desktop .side .logo{display:block;height:28px;margin:2px 12px 22px}
+.desktop .side .logo svg{height:28px;width:auto;display:block}
+.desktop .side .branchb{margin:0 12px 18px;font-size:15px}
+.desktop .nav{display:flex;flex-direction:column;gap:2px}
+.desktop .nav a{position:relative;display:flex;align-items:center;gap:12px;height:42px;padding:0 12px;color:var(--ink-2);font-size:15px}
+.desktop .nav a.on{color:var(--ink);font-weight:600}
+.desktop .sep{height:1px;background:var(--rule);margin:12px 12px}
+.desktop .me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:14px}
+.desktop .me .av{display:grid;place-items:center;width:34px;height:34px;font-weight:600}
+.desktop .me small{display:block;font-size:12px}
+.desktop .main{min-width:0;overflow:hidden;padding:0 36px 36px}
+.desktop .top{height:92px;display:flex;align-items:center;gap:16px}
+.desktop .top h1{font-size:28px;font-weight:600;line-height:1.2}
+.desktop .search{margin-inline-start:auto;display:flex;align-items:center;gap:10px;width:400px;height:44px;padding:0 14px;color:var(--ink-2);font-size:14px}
+.desktop .search kbd{margin-inline-start:auto;font:inherit;font-size:12px;padding:1px 7px;direction:ltr}
+.dg{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px;align-items:start}
+.dg .blk:first-child{margin-top:0}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{font-weight:500;color:var(--ink-2);font-size:13px;text-align:start;padding:0 12px 10px;white-space:nowrap}
+.tbl td{padding:13px 12px;white-space:nowrap}
+.tbl .e{text-align:end}
+.tbl td.e .money{justify-content:flex-end}
+
+/* ipad pos */
+.scr.ipad{display:grid;grid-template-rows:64px minmax(0,1fr)}
+.pt{display:flex;align-items:center;justify-content:space-between;padding:0 20px}
+.pt .s,.pt .e{display:flex;align-items:center;gap:12px}
+.pt .s svg.mk{width:30px;height:30px}
+.pt .s>b{font-size:19px}
+.pt .shift{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2)}
+.pt .shift svg.lucide{width:16px;height:16px}
+.pbody{display:grid;grid-template-columns:minmax(0,1fr) 410px;min-height:0}
+.cat{padding:18px 20px;min-width:0;overflow:hidden}
+.scanf{display:flex;align-items:center;gap:12px;height:58px;padding:0 18px;font-size:16px;color:var(--ink-2)}
+.scanf svg.lucide{width:24px;height:24px;color:var(--ink)}
+.chipsr{display:flex;gap:8px;margin:14px 0 14px}
+.scr .chip{display:inline-flex;align-items:center;height:38px;padding:0 14px;font-size:14px;color:var(--ink-2)}
+.tk{min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.cust{display:flex;align-items:center;gap:12px}
+.cust .grow b{display:block;font-size:15px}
+.link{font-size:14px;font-weight:600;color:var(--ink)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.seg button{height:48px;font-size:15px;font-weight:500}
+
+/* device */
+.dh h1{font-size:28px;font-weight:600;line-height:1.25;margin-top:6px}
+.imeir{display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding:10px 14px}
+.imeir .imei{font-size:19px;font-weight:500}
+.imeir small{display:block;font-size:12px}
+.where{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;font-weight:500}
+.dacts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+
+/* add-ons */
+.ag{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:32px;align-items:start}
+.hint{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;font-size:14px;margin-bottom:18px}
+.hint svg.lucide{margin-top:2px}
+.addons>li{display:grid;grid-template-columns:44px minmax(0,1fr) 120px 112px 150px;gap:16px;align-items:center;padding:16px 0}
+.addons .aic{display:grid;place-items:center;width:44px;height:44px}
+.addons .grow b{font-size:16px}
+.addons .apr{display:flex;flex-direction:column;align-items:flex-start}
+.addons .apr .money{font-size:17px;font-weight:600}
+.addons .apr small{font-size:12px}
+.addons .aac{display:flex;justify-content:flex-end}
+.addons .conf{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;margin-top:2px;font-size:14px}
+.stepper{display:inline-flex;align-items:center;gap:4px}
+.stepper button{display:grid;place-items:center;width:36px;height:36px}
+.stepper svg.lucide{width:16px;height:16px}
+.stepper .num{min-width:28px;text-align:center;font-weight:600}
+
+/* =========================================================
+   Direction A: الإيصال (paper, ink, receipt)
+   ========================================================= */
+.d-a{--bg:#FBF8F5;--sheet:#FFFFFF;--ink:#1A1633;--ink-2:#6A6677;--ink-3:#9C98A6;--rule:#E8E2DA;--rule-2:#CBC1B4;--act:#F04E1A;--act-ink:#FFFFFF;--ok:#1C7A4F;--wait:#9A5A07;--bad:#BB3126;--font:'IBM Plex Sans Arabic',system-ui,sans-serif}
+.d-a .btn{border-radius:4px}
+.d-a .btn.sec{box-shadow:inset 0 0 0 1px var(--rule-2);color:var(--ink)}
+.d-a .btn.ink{background:var(--ink);color:#FBF8F5}
+.d-a .sec-t{display:flex;align-items:baseline;gap:8px;font-size:15px;font-weight:600;padding-bottom:8px;border-bottom:1.5px solid var(--ink)}
+.d-a .sec-t .cnt{font-weight:500;color:var(--ink-2)}
+.d-a .rows li{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--rule);padding:11px 0;min-height:58px}
+.d-a .lead{font-size:24px;font-weight:600;min-width:30px;line-height:1}
+.d-a .lead.ok{color:var(--ok)}.d-a .lead.wait{color:var(--wait)}
+.d-a .st{font-size:13px;font-weight:600;white-space:nowrap}
+.d-a .st.ok{color:var(--ok)}.d-a .st.wait{color:var(--wait)}.d-a .st.bad{color:var(--bad)}
+.d-a .ld{display:flex;align-items:baseline;gap:8px}
+.d-a .ld .fill{flex:1;min-width:14px;border-bottom:2px dotted var(--rule-2);transform:translateY(-.28em)}
+.d-a .sheet-w{filter:drop-shadow(0 0 .7px rgba(26,22,51,.35)) drop-shadow(0 8px 12px rgba(26,22,51,.06))}
+.d-a .sheet{background:var(--sheet);padding:24px 20px 26px;
+  -webkit-mask:radial-gradient(circle 5px at 50% 0,#0000 97%,#000) 50% 0/16px 51% repeat-x,radial-gradient(circle 5px at 50% 100%,#0000 97%,#000) 50% 100%/16px 51% repeat-x;
+  mask:radial-gradient(circle 5px at 50% 0,#0000 97%,#000) 50% 0/16px 51% repeat-x,radial-gradient(circle 5px at 50% 100%,#0000 97%,#000) 50% 100%/16px 51% repeat-x}
+.d-a .r-head{display:flex;justify-content:space-between;font-size:13px;color:var(--ink-2);margin-bottom:10px}
+.d-a .r-head b{color:var(--ink)}
+.d-a .receipt .ld{padding:5px 0}
+.d-a .receipt .big{font-size:15px;padding:2px 0 12px;margin-bottom:6px;border-bottom:1.5px dashed var(--rule-2)}
+.d-a .receipt .big .money{font-size:32px;font-weight:600;line-height:1.1}
+.d-a .r-foot{margin-top:12px;font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:6px}
+.d-a .r-foot svg.lucide{width:15px;height:15px}
+.d-a .tbar{border-top:1px solid var(--rule);background:var(--bg)}
+.d-a .tbar .ti.on span{box-shadow:0 1.5px 0 var(--ink)}
+.d-a .tbar .scan{border-radius:4px}
+.d-a .side{border-inline-end:1px solid var(--rule)}
+.d-a .nav a{border-inline-start:2px solid transparent}
+.d-a .nav a.on{border-inline-start-color:var(--ink)}
+.d-a .me .av{border-radius:4px;background:var(--ink);color:#FBF8F5}
+.d-a .search{background:#fff;box-shadow:inset 0 0 0 1px var(--rule-2);border-radius:4px}
+.d-a .search kbd{box-shadow:inset 0 0 0 1px var(--rule-2);border-radius:3px}
+.d-a .tbl thead th{border-bottom:1.5px solid var(--ink)}
+.d-a .tbl td{border-bottom:1px solid var(--rule)}
+.d-a .dg-main .receipt{max-width:none}
+.d-a .wide{display:grid;grid-template-columns:1.2fr 1fr;gap:28px;align-items:end}
+.d-a .wide .ld{padding:6px 0}
+.d-a .pt{border-bottom:1px solid var(--rule)}
+.d-a .pt .shift{font-weight:500}
+.d-a .scanf{background:#fff;box-shadow:inset 0 0 0 1.5px var(--ink);border-radius:4px}
+.d-a .chip{border-radius:4px}
+.d-a .chip.on{background:var(--ink);color:#FBF8F5}
+.d-a .plist li{display:grid;grid-template-columns:minmax(0,1fr) 90px 110px;gap:16px;align-items:center;min-height:62px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.d-a .plist li b{display:block;font-size:16px}
+.d-a .plist .q{font-size:13px;color:var(--ink-2)}
+.d-a .plist .q.low{color:var(--bad);font-weight:600}
+.d-a .plist .p{text-align:end;font-size:17px;font-weight:600}
+.d-a .plist .p .money{justify-content:flex-end}
+.d-a .tk{background:#F3EEE7;border-inline-start:1px solid var(--rule);padding:16px 22px 20px;gap:14px}
+.d-a .tk .sheet{padding:22px 18px 22px}
+.d-a .tl li{padding:7px 0}
+.d-a .tl li b{font-size:15px}
+.d-a .tl .sub{display:block;font-size:12.5px;color:var(--ink-2)}
+.d-a .cut{border-top:1.5px dashed var(--rule-2);margin:10px 0}
+.d-a .tot{font-size:16px;font-weight:600;padding-top:6px}
+.d-a .tot .money{font-size:26px}
+.d-a .vat{font-size:12.5px;color:var(--ink-2);margin-top:4px}
+.d-a .seg button{border-radius:4px;box-shadow:inset 0 0 0 1px var(--rule-2);background:#fff}
+.d-a .seg button.on{background:var(--ink);color:#FBF8F5;box-shadow:none}
+.d-a .pay{display:flex;flex-direction:column;gap:10px;margin-top:auto}
+.d-a .dh .kind{font-size:13px;color:var(--ink-2)}
+.d-a .imeir{padding:10px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.d-a .where{color:var(--ok)}
+.d-a .dm{margin-top:16px}
+.d-a .dm .ld{padding:4px 0;font-size:14px}
+.d-a .dm .ld.big .money{font-size:22px;font-weight:600}
+.d-a .tape{padding:18px 16px 20px}
+.d-a .ll li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px dashed var(--rule-2)}
+.d-a .ll li:last-child{border-bottom:0}
+.d-a .ll time{font-size:12.5px;color:var(--ink-2);padding-top:2px}
+.d-a .ll b{font-size:15px}
+.d-a .ll p{font-size:13px;color:var(--ink-2)}
+.d-a .ll li.next b{color:var(--ink-2)}
+.d-a .hint{background:#fff;box-shadow:inset 0 0 0 1px var(--rule)}
+.d-a .addons>li{border-bottom:1px solid var(--rule)}
+.d-a .addons>li:first-child{border-top:1.5px solid var(--ink)}
+.d-a .addons .aic{box-shadow:inset 0 0 0 1px var(--rule-2);border-radius:4px}
+.d-a .addons .conf{background:#fff;box-shadow:inset 0 0 0 1px var(--rule-2)}
+.d-a .stepper button{box-shadow:inset 0 0 0 1px var(--rule-2);border-radius:4px}
+.d-a .bill .ld{padding:5px 0;font-size:14px}
+.d-a .bill h3{font-size:16px;margin-bottom:10px}
+.d-a .bill .tot .money{font-size:28px}
+.d-a .bill .bn{font-size:12.5px;color:var(--ink-2);margin-top:12px}
+
+/* =========================================================
+   Direction B: الدرج (navy means money; bright work surface)
+   ========================================================= */
+.d-b{--bg:#F1F1F5;--panel:#FFFFFF;--ink:#17152B;--ink-2:#66637A;--ink-3:#9B98AC;--rule:#E7E6ED;--navy:#1A1633;--navy-2:#272249;--navy-3:#3A3466;--on-navy:#FBF8F5;--on-navy-2:#ADA9C6;--act:#F04E1A;--act-ink:#FFFFFF;--ok:#18875A;--wait:#AD6C08;--bad:#CC3A2D;--font:'Readex Pro',system-ui,sans-serif}
+.d-b .btn{border-radius:12px}
+.d-b .btn.sec{background:#fff;box-shadow:inset 0 0 0 1px var(--rule);color:var(--ink)}
+.d-b .btn.ink{background:var(--navy);color:var(--on-navy)}
+.d-b .blk{background:var(--panel);border-radius:18px;padding:16px 18px 4px;margin-top:12px}
+.d-b .sec-t{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;margin-bottom:2px}
+.d-b .sec-t .cnt{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 6px;border-radius:7px;background:var(--bg);font-size:12px;font-weight:600}
+.d-b .rows li{display:flex;align-items:center;gap:12px;min-height:58px;padding:10px 0;border-top:1px solid var(--rule)}
+.d-b .rows li:first-child{border-top:0}
+.d-b .lead{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;font-size:17px;font-weight:600}
+.d-b .lead.ok{background:color-mix(in oklab,var(--ok) 12%,white);color:var(--ok)}
+.d-b .lead.wait{background:color-mix(in oklab,var(--wait) 12%,white);color:var(--wait)}
+.d-b .tag{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;border-radius:8px;font-size:12.5px;font-weight:500;white-space:nowrap}
+.d-b .tag.ok{background:color-mix(in oklab,var(--ok) 12%,white);color:var(--ok)}
+.d-b .tag.wait{background:color-mix(in oklab,var(--wait) 12%,white);color:var(--wait)}
+.d-b .tag.bad{background:color-mix(in oklab,var(--bad) 11%,white);color:var(--bad)}
+.d-b .tag.off{background:var(--bg);color:var(--ink-2)}
+.d-b .drawer{background:var(--navy);color:var(--on-navy);border-radius:22px;padding:20px 20px 16px}
+.d-b .drawer .l{font-size:14px;color:var(--on-navy-2)}
+.d-b .drawer .big{font-size:42px;font-weight:600;line-height:1.15;margin:4px 0 2px;letter-spacing:-.01em}
+.d-b .drawer .up{font-size:13px;color:#73D6A3}
+.d-b .drawer dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--navy-3)}
+.d-b .drawer dt{font-size:12px;color:var(--on-navy-2)}
+.d-b .drawer dd{font-size:18px;font-weight:600}
+.d-b .drawer .f{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--on-navy-2);margin-top:14px}
+.d-b .drawer .f svg.lucide{width:16px;height:16px}
+.d-b .wide{display:grid;grid-template-columns:1.2fr 1fr;gap:24px;align-items:end}
+.d-b .wide dl{margin-top:0;border-top:0;padding-top:0}
+.d-b .tbar{background:#fff;border-top:1px solid var(--rule)}
+.d-b .tbar .ti.on svg.lucide{color:var(--navy)}
+.d-b .tbar .ti.on::before{content:"";position:absolute;top:-8px;width:28px;height:3px;border-radius:0 0 3px 3px;background:var(--navy)}
+.d-b .tbar .scan{width:56px;height:44px;border-radius:14px}
+.d-b .abar .ib{background:#fff;border-radius:12px}
+.d-b .side{background:#fff}
+.d-b .nav a{border-radius:12px}
+.d-b .nav a.on{background:var(--bg)}
+.d-b .me .av{border-radius:12px;background:var(--bg)}
+.d-b .search{background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1px var(--rule)}
+.d-b .search kbd{background:var(--bg);border-radius:6px}
+.d-b .tbl td{border-top:1px solid var(--rule)}
+.d-b .inv{padding-bottom:8px}
+.d-b .pt{background:#fff;border-bottom:1px solid var(--rule)}
+.d-b .pt .shift{background:var(--bg);padding:4px 10px;border-radius:9px}
+.d-b .scanf{background:#fff;border-radius:16px;box-shadow:inset 0 0 0 1.5px var(--rule)}
+.d-b .chip{border-radius:12px;background:#fff}
+.d-b .chip.on{background:var(--ink);color:#fff}
+.d-b .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.d-b .tile{background:#fff;border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-height:132px}
+.d-b .tile .k{font-size:12px;color:var(--ink-2)}
+.d-b .tile b{font-size:16px;line-height:1.35}
+.d-b .tile .v{font-size:13px;color:var(--ink-2)}
+.d-b .tile .bt{margin-top:auto;display:flex;align-items:baseline;justify-content:space-between;padding-top:10px}
+.d-b .tile .bt .money{font-size:18px;font-weight:600}
+.d-b .tile .bt small{font-size:12.5px}
+.d-b .tile .bt small.low{color:var(--bad);font-weight:500}
+.d-b .tk{background:var(--navy);color:var(--on-navy);padding:18px 20px 20px;gap:12px}
+.d-b .tk .cust{background:var(--navy-2);border-radius:14px;padding:10px 12px}
+.d-b .tk .cust small{color:var(--on-navy-2)}
+.d-b .tk .link{color:var(--on-navy)}
+.d-b .tk .tl li{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--navy-3)}
+.d-b .tk .tl .sub{display:block;font-size:12.5px;color:var(--on-navy-2)}
+.d-b .tk .tl .money{font-weight:600}
+.d-b .tk .sums{margin-top:auto}
+.d-b .tk .sums .r{display:flex;justify-content:space-between;font-size:14px;color:var(--on-navy-2);padding:3px 0}
+.d-b .tk .tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px}
+.d-b .tk .tot>span:first-child{font-size:16px}
+.d-b .tk .tot .money{font-size:40px;font-weight:600;line-height:1.1}
+.d-b .tk .vat{font-size:12.5px;color:var(--on-navy-2);margin-top:2px}
+.d-b .seg button{background:var(--navy-2);border-radius:12px;color:var(--on-navy)}
+.d-b .seg button.on{background:var(--on-navy);color:var(--navy);font-weight:600}
+.d-b .pay{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.d-b .dh .kind{font-size:13px;color:var(--ink-2)}
+.d-b .imeir{background:#fff;border-radius:14px}
+.d-b .where{color:var(--ok)}
+.d-b .dmw{margin-top:14px}
+.d-b .dm .big{font-size:34px}
+.d-b .rail{position:relative;padding-inline-start:26px}
+.d-b .rail::before{content:"";position:absolute;inset-inline-start:7px;top:10px;bottom:28px;width:2px;background:var(--rule)}
+.d-b .rail li{position:relative;padding:8px 0 10px}
+.d-b .rail li::before{content:"";position:absolute;inset-inline-start:-26px;top:13px;width:16px;height:16px;border-radius:50%;background:var(--navy);box-shadow:0 0 0 4px #fff}
+.d-b .rail li.next::before{background:#fff;box-shadow:inset 0 0 0 2px var(--ink-3),0 0 0 4px #fff}
+.d-b .rail time{font-size:12.5px;color:var(--ink-2)}
+.d-b .rail b{display:block;font-size:15px}
+.d-b .rail p{font-size:13px;color:var(--ink-2)}
+.d-b .rail li.next b{color:var(--ink-2)}
+.d-b .hint{background:#fff;border-radius:16px}
+.d-b .addons{background:#fff;border-radius:18px;padding:4px 20px}
+.d-b .addons>li{border-top:1px solid var(--rule)}
+.d-b .addons>li:first-child{border-top:0}
+.d-b .addons .aic{background:var(--bg);border-radius:12px}
+.d-b .addons .conf{background:var(--bg);border-radius:14px}
+.d-b .stepper button{background:var(--bg);border-radius:10px}
+.d-b .bill .l{font-size:15px;color:var(--on-navy);font-weight:600;margin-bottom:12px}
+.d-b .bill .r{display:flex;justify-content:space-between;padding:6px 0;font-size:14px;color:var(--on-navy-2)}
+.d-b .bill .r .money{color:var(--on-navy)}
+.d-b .bill .hr{border-top:1px solid var(--navy-3);margin:8px 0}
+.d-b .bill .tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px}
+.d-b .bill .tot .money{font-size:36px;font-weight:600}
+.d-b .bill .bn{font-size:12.5px;color:var(--on-navy-2);margin-top:12px}
+
+/* =========================================================
+   Direction C: البكسل (the logo's squares become the system)
+   ========================================================= */
+.d-c{--bg:#FFFFFF;--mist:#F4F3F8;--mist-2:#E8E6EF;--ink:#1A1633;--ink-2:#67637B;--ink-3:#A09DB0;--rule:#ECEAF1;--act:#F04E1A;--act-ink:#FFFFFF;--ok:#11905C;--wait:#C27E05;--bad:#D03B2D;--font:'Alexandria',system-ui,sans-serif;font-size:14.5px}
+.d-c b{font-weight:600}
+.d-c .btn{border-radius:8px}
+.d-c .btn.sec{background:var(--mist);color:var(--ink)}
+.d-c .btn.ink{background:var(--ink);color:#fff}
+.d-c .px{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--ink);flex:none}
+.d-c .px.o{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.d-c .px.ok{background:var(--ok)}.d-c .px.wait{background:var(--wait)}.d-c .px.bad{background:var(--bad)}
+.d-c .sec-t{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;margin-bottom:4px}
+.d-c .sec-t .cnt{color:var(--ink-2);font-weight:500}
+.d-c .rows li{display:flex;align-items:center;gap:12px;min-height:58px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.d-c .lead{display:flex;align-items:center;gap:8px;font-size:20px;font-weight:600;min-width:44px}
+.d-c .st{display:inline-flex;align-items:center;gap:7px;font-size:13px;white-space:nowrap}
+.d-c .pxq{display:inline-flex;align-items:center;gap:3px}
+.d-c .pxq .num{margin-inline-start:6px;font-size:13px;color:var(--ink-2)}
+.d-c .pxq.low .num{color:var(--bad);font-weight:600}
+.d-c .kc{background:var(--mist);border-radius:14px;padding:18px 18px 16px}
+.d-c .kc .l{font-size:13.5px;color:var(--ink-2)}
+.d-c .kc .big{font-size:38px;font-weight:600;line-height:1.2;margin-top:2px}
+.d-c .kc .up{font-size:12.5px;color:var(--ok)}
+.d-c .hours{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:4px;margin-top:16px}
+.d-c .hours .h{aspect-ratio:1;border-radius:3px;background:var(--mist-2)}
+.d-c .hours .l1{background:color-mix(in oklab,var(--ink) 20%,var(--mist))}
+.d-c .hours .l2{background:color-mix(in oklab,var(--ink) 42%,var(--mist))}
+.d-c .hours .l3{background:color-mix(in oklab,var(--ink) 68%,var(--mist))}
+.d-c .hours .l4{background:var(--ink)}
+.d-c .hours .now{box-shadow:0 0 0 2px var(--mist),0 0 0 3.5px var(--ink)}
+.d-c .hours .fut{background:transparent;box-shadow:inset 0 0 0 1.5px var(--mist-2)}
+.d-c .hax{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-2);margin-top:6px}
+.d-c .kc dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--mist-2)}
+.d-c .kc dt{font-size:12px;color:var(--ink-2)}
+.d-c .kc dd{font-size:17px;font-weight:600}
+.d-c .wide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px;align-items:end}
+.d-c .wide .hours{margin-top:0}
+.d-c .tbar{border-top:1px solid var(--rule)}
+.d-c .tbar .ti.on .px{position:absolute;top:-6px;width:8px;height:8px}
+.d-c .tbar .scan{width:52px;height:52px;border-radius:9px;margin-top:-10px}
+.d-c .side{border-inline-end:1px solid var(--rule)}
+.d-c .nav a{border-radius:8px}
+.d-c .nav a.on{background:var(--mist)}
+.d-c .nav a{padding-inline-start:22px}
+.d-c .nav a .pxm{position:absolute;inset-inline-start:8px;width:7px;height:7px;border-radius:2px}
+.d-c .nav a.on .pxm{background:var(--ink)}
+.d-c .me .av{border-radius:8px;background:var(--mist)}
+.d-c .search{background:var(--mist);border-radius:8px}
+.d-c .search kbd{background:#fff;border-radius:5px}
+.d-c .tbl thead th{border-bottom:1px solid var(--rule)}
+.d-c .tbl td{border-bottom:1px solid var(--rule)}
+.d-c .pt{border-bottom:1px solid var(--rule)}
+.d-c .scanf{background:var(--mist);border-radius:10px}
+.d-c .chip{border-radius:8px}
+.d-c .chip.on{background:var(--ink);color:#fff}
+.d-c .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.d-c .tile{border-radius:12px;box-shadow:inset 0 0 0 1px var(--rule);padding:14px;display:flex;flex-direction:column;gap:2px;min-height:124px}
+.d-c .tile b{font-size:15px;line-height:1.35}
+.d-c .tile .v{font-size:12.5px;color:var(--ink-2)}
+.d-c .tile .bt{margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding-top:10px}
+.d-c .tile .bt .money{font-size:16.5px;font-weight:600}
+.d-c .tk{background:var(--mist);padding:18px 20px 20px;gap:12px}
+.d-c .tk .cust{background:#fff;border-radius:10px;padding:10px 12px}
+.d-c .tk .tl li{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--mist-2)}
+.d-c .tk .tl .px{margin-top:7px}
+.d-c .tk .tl .sub{display:block;font-size:12px;color:var(--ink-2)}
+.d-c .tk .tl .money{font-weight:600}
+.d-c .tk .sums{margin-top:auto}
+.d-c .tk .sums .r{display:flex;justify-content:space-between;font-size:13.5px;color:var(--ink-2);padding:3px 0}
+.d-c .tk .tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px}
+.d-c .tk .tot>span:first-child{font-size:15px;font-weight:600}
+.d-c .tk .tot .money{font-size:34px;font-weight:600;line-height:1.1}
+.d-c .tk .vat{font-size:12px;color:var(--ink-2);margin-top:2px}
+.d-c .seg button{background:#fff;border-radius:9px}
+.d-c .seg button.on{background:var(--ink);color:#fff;font-weight:600}
+.d-c .pay{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.d-c .dh .kind{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--ink-2)}
+.d-c .imeir{background:var(--mist);border-radius:10px}
+.d-c .where .px{background:var(--ok)}
+.d-c .dmw{margin-top:14px}
+.d-c .track{position:relative;display:flex;justify-content:space-between;margin:14px 2px 6px}
+.d-c .track::before{content:"";position:absolute;top:11px;right:12px;left:12px;height:2px;background:var(--mist-2)}
+.d-c .track .tp{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-2);width:48px}
+.d-c .track .tp .px{width:24px;height:24px;border-radius:5px;box-shadow:0 0 0 3px #fff}
+.d-c .track .tp .px.o{background:#fff;box-shadow:inset 0 0 0 2px var(--ink-3),0 0 0 3px #fff}
+.d-c .llc li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.d-c .llc .px{margin-top:7px}
+.d-c .llc .hd{display:flex;justify-content:space-between;align-items:baseline}
+.d-c .llc b{font-size:14.5px}
+.d-c .llc time{font-size:12px;color:var(--ink-2)}
+.d-c .llc p{font-size:13px;color:var(--ink-2)}
+.d-c .hint{background:var(--mist);border-radius:12px}
+.d-c .addons>li{border-bottom:1px solid var(--rule)}
+.d-c .addons .aic{background:var(--mist);border-radius:10px}
+.d-c .addons .conf{background:var(--mist);border-radius:12px}
+.d-c .stepper button{background:var(--mist);border-radius:8px}
+.d-c .bill{background:var(--mist);border-radius:14px;padding:20px}
+.d-c .bill h3{font-size:15px;margin-bottom:10px}
+.d-c .bill .r{display:flex;justify-content:space-between;padding:6px 0;font-size:14px;color:var(--ink-2)}
+.d-c .bill .r .money{color:var(--ink)}
+.d-c .bill .hr{border-top:1px solid var(--mist-2);margin:8px 0}
+.d-c .bill .tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px}
+.d-c .bill .tot .money{font-size:32px;font-weight:600}
+.d-c .bill .bn{font-size:12px;color:var(--ink-2);margin-top:12px}
+/* =========================================================
+   Final: B (الدرج) + C's device life line as the one signature
+   ========================================================= */
+.d-f{--mist-2:#E3E2EA;--font:'Noto Kufi Arabic',system-ui,sans-serif;--act-ink:#17152B;--ink-3:#66637A;--ok:#137049;--wait:#8F5700;--bad:#B3261E;--line-strong:#8C89A0}
+.d-f .btn.ink{background:var(--act);color:var(--act-ink)}
+.d-f .search{box-shadow:inset 0 0 0 1px var(--line-strong)}
+.d-f .scanf{box-shadow:inset 0 0 0 1px var(--line-strong)}
+.d-f .px{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--navy);flex:none}
+.d-f .px.o{background:#fff;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.d-f .track{position:relative;display:flex;justify-content:space-between;margin:14px 2px 8px}
+.d-f .track::before{content:"";position:absolute;top:11px;right:12px;left:12px;height:2px;background:var(--mist-2)}
+.d-f .track .tp{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-2);width:48px}
+.d-f .track .tp .px{width:24px;height:24px;border-radius:5px;box-shadow:0 0 0 3px #fff}
+.d-f .track .tp .px.o{box-shadow:inset 0 0 0 2px var(--ink-3),0 0 0 3px #fff}
+.d-f .llc li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--rule)}
+.d-f .llc .px{margin-top:7px}
+.d-f .llc .hd{display:flex;justify-content:space-between;align-items:baseline}
+.d-f .llc b{font-size:15px}
+.d-f .llc time{font-size:12.5px;color:var(--ink-2)}
+.d-f .llc p{font-size:13px;color:var(--ink-2)}
+</style>
+</head>
+<body>
+<header class="bh">
+  <div class="brand"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#1A1633"/><rect x="24" y="24" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/><rect x="58.67" y="24" width="17.33" height="17.33" rx="2.77" fill="#F04E1A"/><rect x="41.33" y="41.33" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/><rect x="24" y="58.67" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/><rect x="58.67" y="58.67" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/></svg>PIXA v2: اتجاه التصميم</div>
+  <div class="sub">نفس الشاشات ونفس البيانات بثلاث لغات بصرية</div>
+  <nav class="tabs" role="tablist" aria-label="العرض">
+    <button role="tab" data-v="overview" aria-selected="true">نظرة واحدة</button>
+    <button role="tab" data-v="a" aria-selected="false">أ: الإيصال</button>
+    <button role="tab" data-v="b" aria-selected="false">ب: الدرج</button>
+    <button role="tab" data-v="c" aria-selected="false">ج: البكسل</button>
+    <button role="tab" data-v="choice" aria-selected="false">الاختيار</button>
+  </nav>
+</header>
+<main class="board" id="board"></main>
+<div class="lb" id="lb" hidden><div class="lbc">اضغط في أي مكان أو Esc للإغلاق</div><div class="lbx" id="lbx"></div></div>
+
+<script type="module">
+let lucide = null;
+try { lucide = await import('https://esm.sh/lucide@0.469.0'); } catch (e) { /* icons stay empty */ }
+
+/* ---------- helpers ---------- */
+const SAR = '<svg class="sar" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2v15l5.5-1.2"/><path d="M14.5 3.5v9.3"/><path d="M3.5 9.8 20.5 6.1"/><path d="M3.5 14.2 20.5 10.5"/><path d="M16 20 21 18.9"/></svg>';
+const f = (n, d = 0) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const m = (n, d = 0) => `<span class="money"><span class="num">${n < 0 ? '−' + f(-n, d) : f(n, d)}</span>${SAR}</span>`;
+const ic = (n) => `<i data-lucide="${n}"></i>`;
+const MARK = (cls = '') => `<svg class="mk ${cls}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#1A1633"/><rect x="24" y="24" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/><rect x="58.67" y="24" width="17.33" height="17.33" rx="2.77" fill="#F04E1A"/><rect x="41.33" y="41.33" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/><rect x="24" y="58.67" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/><rect x="58.67" y="58.67" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/></svg>`;
+const LOCKUP = `<svg viewBox="0 0 310 100" aria-label="PIXA"><rect width="100" height="100" rx="22" fill="#1A1633"/><rect x="24" y="24" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/><rect x="58.67" y="24" width="17.33" height="17.33" rx="2.77" fill="#F04E1A"/><rect x="41.33" y="41.33" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/><rect x="24" y="58.67" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/><rect x="58.67" y="58.67" width="17.33" height="17.33" rx="2.77" fill="#FBF8F5"/><g transform="translate(128 26) scale(0.48)"><path fill="#1A1633" fill-rule="evenodd" d="M0 0H54A32 32 0 0 1 54 64H26V100H0ZM26 24V40H52A8 8 0 0 0 52 24Z"/><rect x="104" y="0" width="26" height="100" fill="#1A1633"/><rect x="150" y="0" width="33.33" height="33.33" rx="5.33" fill="#1A1633"/><rect x="216.67" y="0" width="33.33" height="33.33" rx="5.33" fill="#F04E1A"/><rect x="183.33" y="33.33" width="33.33" height="33.33" rx="5.33" fill="#1A1633"/><rect x="150" y="66.67" width="33.33" height="33.33" rx="5.33" fill="#1A1633"/><rect x="216.67" y="66.67" width="33.33" height="33.33" rx="5.33" fill="#1A1633"/><path fill="#1A1633" d="M268 100L304 0H332L368 100H341L318 32L295 100Z"/></g></svg>`;
+
+/* ---------- demo content (one shop, used by every direction) ---------- */
+const NAV = [['sun','اليوم'],['scan-barcode','البيع'],['receipt','المبيعات'],['wrench','الصيانة'],['package','المخزون'],['users','العملاء'],['chart-column','التقارير'],['store','المتجر']];
+const NAV2 = [['puzzle','الإضافات'],['settings','الإعدادات']];
+const TABS = [['sun','اليوم'],['scan-barcode','البيع'],['scan-line','مسح'],['wrench','الصيانة'],['ellipsis','المزيد']];
+const INV = [['1284','4:12 م','عميل نقدي','فهد','مدى',6346],['1283','3:47 م','نورة القحطاني','فهد','نقد',129],['1282','3:20 م','عميل نقدي','مازن','مدى ونقد',1399],['1281','2:58 م','خالد العتيبي','مازن','مدى',4999],['1280','2:31 م','عميل نقدي','فهد','نقد',98],['1279','1:15 م','سعد الدوسري','فهد','تحويل بنكي',3799]];
+const LOW = [['AirPods Pro 3',2],['شاحن Anker 30W',3],['لزقة iPhone 17 Pro',1]];
+const PRODUCTS = [
+  {k:'جهاز',n:'iPhone 17 Pro Max',v:'256GB، فضي',p:5349,q:4},
+  {k:'جهاز',n:'iPhone 17',v:'256GB، أسود',p:3799,q:6},
+  {k:'جهاز',n:'Galaxy S26 Ultra',v:'256GB، أسود',p:4999,q:3},
+  {k:'جهاز',n:'Galaxy A56',v:'128GB، رمادي',p:1399,q:9},
+  {k:'مستعمل',n:'iPhone 15 Pro',v:'256GB، فحص مكتمل',p:2799,q:1},
+  {k:'إكسسوار',n:'AirPods Pro 3',v:'Apple',p:999,q:2},
+  {k:'إكسسوار',n:'شاحن Anker 30W',v:'USB-C',p:89,q:3},
+  {k:'إكسسوار',n:'كفر MagSafe شفاف',v:'iPhone 17 Pro Max',p:129,q:14},
+  {k:'إكسسوار',n:'لزقة شاشة زجاج',v:'iPhone 17 Pro Max',p:49,q:40},
+];
+const TICKET = [
+  {n:'iPhone 17 Pro Max',sub:'256GB، فضي',imei:'35 491827 663014 2',q:1,p:5349,unit:true},
+  {n:'AirPods Pro 3',sub:'',q:1,p:999},
+  {n:'لزقة شاشة زجاج',sub:'iPhone 17 Pro Max، 49 للقطعة',q:2,p:98},
+];
+const LIFE = [
+  {d:'12 نوفمبر',s:'شراء',t:'شراء من عميل',x:`بـ${m(2100)}، سجّله فهد. رقم هوية البائع محفوظ.`},
+  {d:'12 نوفمبر',s:'فحص',t:'فحص',x:'البطارية 87%، والشاشة أصلية، وFace ID يعمل.'},
+  {d:'14 نوفمبر',s:'صيانة',t:'صيانة',x:`تغيير البطارية في التذكرة 388، بتكلفة ${m(180)}.`},
+  {d:'20 نوفمبر',s:'تحويل',t:'تحويل',x:'من فرع النسيم إلى فرع العليا، التحويل 51.'},
+  {d:'21 نوفمبر',s:'عرض',t:'عرض للبيع',x:`بسعر ${m(2799)}.`},
+];
+const ADDONS = [
+  {ic:'wrench',n:'الصيانة',d:'التذاكر، وموافقة العميل، والعربون، والقطع، ولوحة الفني.',p:49,st:'on'},
+  {ic:'building-2',n:'فرع إضافي',d:'فرع بورديته وترقيم فواتيره، والتحويلات بين الفروع.',p:99,unit:'لكل فرع',st:'qty',qty:1,note:'فرع النسيم'},
+  {ic:'store',n:'المتجر الإلكتروني',d:'متجر بهوية محلك من نفس المخزون، بالدفع الإلكتروني والشحن.',p:79,st:'off'},
+  {ic:'gift',n:'الولاء والتسويق',d:'النقاط بثلاثة مستويات، والكوبونات، والعروض، والحملات.',p:39,st:'confirm'},
+  {ic:'calculator',n:'المحاسبة',d:'مساحة المحاسب، وقيد لكل وردية، والمصروفات، والتصدير.',p:49,st:'off'},
+  {ic:'message-circle',n:'رصيد الرسائل',d:'إيصال واتساب، وتحديثات الصيانة، والحملات.',st:'usage',bal:320},
+];
+const HOURS = [1,2,1,3,2,2,4,3,0,0,0,0,0];
+
+/* ---------- shared pieces ---------- */
+const B = (dir) => dir === 'f' ? 'b' : dir;
+const sbar = () => `<div class="sbar"><span class="ltr">4:21</span><span class="sig"><svg viewBox="0 0 18 12" width="18" height="12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5" width="3" height="7" rx="1" fill="currentColor"/><rect x="10" y="2" width="3" height="10" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><span class="batt"></span></span></div>`;
+const secT = (t, c) => `<h2 class="sec-t"><span>${t}</span>${c ? `<span class="cnt num">${c}</span>` : ''}</h2>`;
+function tbar(dir, on) {
+  dir = B(dir);
+  return `<nav class="tbar">${TABS.map(([i, t], k) => k === 2
+    ? `<div class="ti scanw"><span class="scan">${ic(i)}</span><span>${t}</span></div>`
+    : `<div class="ti ${t === on ? 'on' : ''}">${dir === 'c' && t === on ? '<span class="px"></span>' : ''}${ic(i)}<span>${t}</span></div>`).join('')}</nav>`;
+}
+function side(dir, on) {
+  dir = B(dir);
+  const a = (list) => list.map(([i, t]) => `<a class="${t === on ? 'on' : ''}">${dir === 'c' ? '<span class="pxm"></span>' : ''}${ic(i)}<span>${t}</span></a>`).join('');
+  return `<aside class="side"><span class="logo">${LOCKUP}</span>
+    <button class="branchb">${ic('map-pin')}<span>فرع العليا</span>${ic('chevron-down')}</button>
+    <nav class="nav">${a(NAV)}</nav><div class="sep"></div><nav class="nav">${a(NAV2)}</nav>
+    <div class="me"><span class="av">ع</span><div><b>عبدالرحمن</b><small>المالك</small></div></div></aside>`;
+}
+function mark(dir, kind, text) {            // a status, in each direction's own way
+  dir = B(dir);
+  if (dir === 'c') return `<span class="st"><span class="px ${kind}"></span>${text}</span>`;
+  if (dir === 'b') return `<span class="tag ${kind}">${text}</span>`;
+  return `<span class="st ${kind}">${text}</span>`;
+}
+function qty(dir, q) {
+  dir = B(dir);
+  if (dir === 'c') return `<span class="pxq ${q <= 2 ? 'low' : ''}">${Array.from({length: 5}, (_, i) => `<span class="px ${i < q ? '' : 'o'}"></span>`).join('')}<span class="num">${q}</span></span>`;
+  return mark(dir, q <= 1 ? 'bad' : 'wait', `بقي <span class="num">${q}</span>`);
+}
+
+/* ---------- KPI block: the signature of each direction ---------- */
+function kpi(dir, wide = false) {
+  dir = B(dir);
+  if (dir === 'a') {
+    const lines = `<div class="ld"><span>الفواتير</span><span class="fill"></span><span class="num">23</span></div>
+      <div class="ld"><span>الربح</span><span class="fill"></span>${m(2310)}</div>
+      <div class="ld"><span>في الدرج الآن</span><span class="fill"></span>${m(6850)}</div>`;
+    const head = `<div class="r-head"><b>جوالات المدار</b><span>فرع العليا، الأحد 6 ديسمبر</span></div>`;
+    const big = `<div class="ld big"><span>مبيعات اليوم</span><span class="fill"></span>${m(18420)}</div>`;
+    const foot = `<p class="r-foot">${ic('clock')}وردية فهد مفتوحة منذ 9:02 ص، والمبيعات أعلى من أمس بـ12%</p>`;
+    return `<div class="sheet-w"><div class="sheet receipt">${head}${wide ? `<div class="wide"><div>${big}<p class="r-foot" style="margin-top:4px">أعلى من أمس بـ12%</p></div><div>${lines}</div></div><p class="r-foot">${ic('clock')}وردية فهد مفتوحة منذ 9:02 ص</p>` : big + lines + foot}</div></div>`;
+  }
+  if (dir === 'b') {
+    const dl = `<dl><div><dt>الفواتير</dt><dd class="num">23</dd></div><div><dt>الربح</dt><dd>${m(2310)}</dd></div><div><dt>في الدرج</dt><dd>${m(6850)}</dd></div></dl>`;
+    const top = `<div class="l">مبيعات اليوم</div><div class="big">${m(18420)}</div><div class="up">أعلى من أمس بـ12%</div>`;
+    return `<div class="drawer">${wide ? `<div class="wide"><div>${top}</div>${dl}</div>` : top + dl}<div class="f">${ic('clock')}وردية فهد مفتوحة منذ 9:02 ص</div></div>`;
+  }
+  const hours = `<div><div class="hours" aria-label="المبيعات حسب الساعة">${HOURS.map((v, i) => `<span class="h l${v}${i === 7 ? ' now' : ''}${i > 7 ? ' fut' : ''}"></span>`).join('')}</div><div class="hax"><span>9 ص</span><span>3 م</span><span>9 م</span></div></div>`;
+  const top = `<div class="l">مبيعات اليوم</div><div class="big">${m(18420)}</div><div class="up">أعلى من أمس بـ12%</div>`;
+  const dl = `<dl><div><dt>الفواتير</dt><dd class="num">23</dd></div><div><dt>الربح</dt><dd>${m(2310)}</dd></div><div><dt>في الدرج</dt><dd>${m(6850)}</dd></div></dl>`;
+  return `<div class="kc">${wide ? `<div class="wide"><div>${top}</div>${hours}</div>` : top + hours}${dl}</div>`;
+}
+
+function approvals(dir) {
+  return `<section class="blk">${secT('يحتاج موافقتك', '2')}<ul class="rows">
+    <li class="ap"><div class="grow"><b>خصم ${m(150)} على Galaxy S26 Ultra</b><small>طلبه مازن قبل 4 دقائق</small></div><div class="acts"><button class="btn sec sm">ارفض</button><button class="btn ink sm">وافق</button></div></li>
+    <li class="ap"><div class="grow"><b>مرتجع iPhone 16 بقيمة ${m(2450)}</b><small>طلبه فهد قبل 18 دقيقة</small></div><div class="acts"><button class="btn sec sm">راجِع</button></div></li>
+  </ul></section>`;
+}
+function repairs(dir) {
+  dir = B(dir);
+  const lead = (n, k) => dir === 'c' ? `<span class="lead"><span class="px ${k}"></span><span class="num">${n}</span></span>` : `<span class="lead ${k} num">${n}</span>`;
+  return `<section class="blk">${secT('الصيانة')}<ul class="rows">
+    <li>${lead(4, 'ok')}<div class="grow"><b>جاهزة للتسليم</b><small>أُرسلت للعملاء رسالة «جاهز»</small></div>${ic('chevron-left')}</li>
+    <li>${lead(2, 'wait')}<div class="grow"><b>تنتظر موافقة العميل</b><small>أقدمها منذ يومين</small></div>${ic('chevron-left')}</li>
+  </ul></section>`;
+}
+function low(dir) {
+  return `<section class="blk">${secT('قارب على النفاد')}<ul class="rows">${LOW.map(([n, q]) => `<li><div class="grow"><b>${n}</b></div>${qty(dir, q)}</li>`).join('')}</ul></section>`;
+}
+function invoices(dir) {
+  return `<section class="blk inv">${secT('آخر الفواتير')}<table class="tbl"><thead><tr><th>الفاتورة</th><th>الوقت</th><th>العميل</th><th>الكاشير</th><th>الدفع</th><th class="e">المبلغ</th></tr></thead><tbody>${INV.map(r => `<tr><td class="num">${r[0]}</td><td class="num">${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td><td class="e">${m(r[5])}</td></tr>`).join('')}</tbody></table></section>`;
+}
+
+/* ---------- the five screens ---------- */
+const S = {};
+S.todayPhone = (dir) => `${sbar()}
+  <div class="abar"><button class="branchb">${ic('map-pin')}<span>فرع العليا</span>${ic('chevron-down')}</button><span class="grow"></span><button class="ib">${ic('search')}</button><button class="ib">${ic('bell')}</button></div>
+  <div class="pb"><div class="ttl"><h1>اليوم</h1><span class="muted sm">الأحد 6 ديسمبر</span></div>${kpi(dir)}${approvals(dir)}${repairs(dir)}${low(dir)}</div>
+  ${tbar(dir, 'اليوم')}`;
+
+S.todayDesktop = (dir) => `${side(dir, 'اليوم')}<main class="main">
+  <header class="top"><div><h1>اليوم</h1><p class="muted sm">الأحد 6 ديسمبر</p></div><div class="search">${ic('search')}<span>ابحث برقم IMEI أو فاتورة أو جوال عميل</span><kbd>⌘K</kbd></div><button class="btn pri">${ic('plus')}بيع جديد</button></header>
+  <div class="dg"><div class="dg-main">${kpi(dir, true)}${invoices(dir)}</div><div class="dg-side">${approvals(dir)}${repairs(dir)}${low(dir)}</div></div></main>`;
+
+function catalog(dir) {
+  dir = B(dir);
+  if (dir === 'a') return `<ul class="plist">${PRODUCTS.map(p => `<li><div><b>${p.n}</b><small>${p.v}</small></div><span class="q ${p.q <= 2 ? 'low' : ''}">${p.k === 'مستعمل' ? 'قطعة واحدة' : `<span class="num">${p.q}</span> متوفر`}</span><span class="p">${m(p.p)}</span></li>`).join('')}</ul>`;
+  if (dir === 'b') return `<div class="tiles">${PRODUCTS.map(p => `<div class="tile"><span class="k">${p.k}</span><b>${p.n}</b><span class="v">${p.v}</span><div class="bt">${m(p.p)}<small class="${p.q <= 2 ? 'low' : ''}"><span class="num">${p.q}</span> متوفر</small></div></div>`).join('')}</div>`;
+  return `<div class="tiles">${PRODUCTS.map(p => `<div class="tile"><b>${p.n}</b><span class="v">${p.v}</span><div class="bt">${m(p.p)}${qty('c', p.q)}</div></div>`).join('')}</div>`;
+}
+function ticket(dir) {
+  dir = B(dir);
+  const cust = `<div class="cust">${ic('user')}<div class="grow"><b>عبدالله</b><small class="ltr">05•• ••• 471</small></div><button class="link">تغيير</button></div>`;
+  const pay = `<div class="pay"><div class="seg"><button>نقد</button><button class="on">مدى</button><button>تقسيم الدفع</button></div><button class="btn pri lg">ادفع ${m(6346)}</button></div>`;
+  if (dir === 'a') {
+    const lines = TICKET.map(l => `<li><div class="ld"><span><b>${l.n}</b>${l.q > 1 ? ` × <span class="num">${l.q}</span>` : ''}</span><span class="fill"></span>${m(l.p)}</div>${l.sub ? `<span class="sub">${l.sub}</span>` : ''}${l.imei ? `<span class="sub">IMEI <span class="imei">${l.imei}</span></span>` : ''}</li>`).join('');
+    return `${cust}<div class="sheet-w"><div class="sheet"><div class="r-head"><b>فاتورة جديدة</b><span>فرع العليا</span></div><ul class="tl">${lines}</ul><div class="cut"></div>
+      <div class="ld"><span>المجموع</span><span class="fill"></span>${m(6446)}</div>
+      <div class="ld"><span>خصم، وافق عليه عبدالرحمن</span><span class="fill"></span>${m(-100)}</div>
+      <div class="ld tot"><span>الإجمالي</span><span class="fill"></span>${m(6346)}</div>
+      <p class="vat">يشمل ضريبة القيمة المضافة 15%: ${m(827.74, 2)}</p></div></div>${pay}`;
+  }
+  const lines = TICKET.map(l => `<li>${dir === 'c' ? `<span class="px ${l.unit ? '' : 'o'}"></span>` : ''}<div class="grow"><b>${l.n}</b>${l.q > 1 ? ` <span class="num">× ${l.q}</span>` : ''}${l.sub ? `<span class="sub">${l.sub}</span>` : ''}${l.imei ? `<span class="sub">IMEI <span class="imei">${l.imei}</span></span>` : ''}</div>${m(l.p)}</li>`).join('');
+  return `${cust}<ul class="tl">${lines}</ul><div class="sums"><div class="r"><span>المجموع</span>${m(6446)}</div><div class="r"><span>خصم، وافق عليه عبدالرحمن</span>${m(-100)}</div>
+    <div class="tot"><span>الإجمالي</span>${m(6346)}</div><p class="vat">يشمل ضريبة القيمة المضافة 15%: ${m(827.74, 2)}</p></div>${pay}`;
+}
+S.pos = (dir) => `<header class="pt"><div class="s">${MARK()}<b>البيع</b><span class="shift">${ic('clock')}وردية فهد منذ 9:02 ص</span></div><div class="e"><button class="btn sec sm">${ic('pause')}المعلّقة <span class="num">1</span></button><button class="btn sec sm">أقفل الوردية</button></div></header>
+  <div class="pbody"><section class="cat"><div class="scanf">${ic('scan-line')}<span>امسح الباركود أو الـIMEI، أو اكتب اسم المنتج</span></div>
+  <div class="chipsr"><button class="chip on">الكل</button><button class="chip">أجهزة</button><button class="chip">مستعمل</button><button class="chip">إكسسوارات</button><button class="chip">قطع وخدمات</button></div>${catalog(dir)}</section>
+  <aside class="tk">${ticket(dir)}</aside></div>`;
+
+function lifeline(dir) {
+  if (dir === 'f') dir = 'c';
+  if (dir === 'a') return `<section class="blk">${secT('سيرة الجهاز')}<div class="sheet-w" style="margin-top:12px"><div class="sheet tape"><ol class="ll">${LIFE.map(e => `<li><time>${e.d}</time><div><b>${e.t}</b><p>${e.x}</p></div></li>`).join('')}<li class="next"><time>لاحقًا</time><div><b>البيع</b><p>لم يُبع بعد</p></div></li></ol></div></div></section>`;
+  if (dir === 'b') return `<section class="blk">${secT('سيرة الجهاز')}<ol class="rail" style="margin-top:8px">${LIFE.map(e => `<li><time>${e.d}</time><b>${e.t}</b><p>${e.x}</p></li>`).join('')}<li class="next"><time>لاحقًا</time><b>البيع</b><p>لم يُبع بعد</p></li></ol></section>`;
+  return `<section class="blk">${secT('سيرة الجهاز')}<div class="track">${LIFE.map(e => `<div class="tp"><span class="px"></span><span>${e.s}</span></div>`).join('')}<div class="tp"><span class="px o"></span><span>بيع</span></div></div>
+    <ol class="llc">${LIFE.map(e => `<li><span class="px"></span><div><div class="hd"><b>${e.t}</b><time>${e.d}</time></div><p>${e.x}</p></div></li>`).join('')}</ol></section>`;
+}
+function devMoney(dir) {
+  dir = B(dir);
+  if (dir === 'a') return `<div class="dm"><div class="ld big"><span>سعر البيع</span><span class="fill"></span>${m(2799)}</div><div class="ld"><span>التكلفة مع الصيانة</span><span class="fill"></span>${m(2280)}</div><div class="ld"><span>الربح المتوقع</span><span class="fill"></span>${m(519)}</div></div>`;
+  if (dir === 'b') return `<div class="dmw"><div class="drawer dm"><div class="l">سعر البيع</div><div class="big">${m(2799)}</div><dl><div><dt>التكلفة</dt><dd>${m(2280)}</dd></div><div><dt>الربح</dt><dd>${m(519)}</dd></div><div><dt>الضمان</dt><dd>سنة</dd></div></dl></div></div>`;
+  return `<div class="dmw"><div class="kc"><div class="l">سعر البيع</div><div class="big" style="font-size:30px">${m(2799)}</div><dl><div><dt>التكلفة</dt><dd>${m(2280)}</dd></div><div><dt>الربح</dt><dd>${m(519)}</dd></div><div><dt>الضمان</dt><dd>سنة</dd></div></dl></div></div>`;
+}
+S.device = (dir) => `${sbar()}
+  <div class="abar">${ic('arrow-right')}<span class="muted">المخزون</span><span class="grow"></span><button class="ib">${ic('printer')}</button><button class="ib">${ic('ellipsis')}</button></div>
+  <div class="pb"><div class="dh"><p class="kind">${B(dir) === 'c' ? '<span class="px o"></span>' : ''}مستعمل، فحص مكتمل</p><h1>iPhone 15 Pro</h1><p class="muted">256GB، تيتانيوم طبيعي</p>
+  <div class="imeir"><div><small>IMEI</small><span class="imei">35 209312 418225 3</span></div><button class="ib">${ic('copy')}</button></div>
+  <p class="where">${B(dir) === 'c' ? '<span class="px"></span>' : ic('circle-check')}في المخزون، فرع العليا</p></div>
+  ${devMoney(dir)}<div class="dacts"><button class="btn pri lg">بيع</button><button class="btn sec lg">${ic('arrow-left-right')}انقل</button></div>${lifeline(dir)}</div>`;
+
+function bill(dir) {
+  dir = B(dir);
+  const rows = [['الباقة', 149], ['الصيانة', 49], ['فرع إضافي × 1', 99]];
+  if (dir === 'a') return `<div class="sheet-w"><div class="sheet bill"><h3>فاتورتك الشهرية</h3>${rows.map(([t, v]) => `<div class="ld"><span>${t}</span><span class="fill"></span>${m(v)}</div>`).join('')}<div class="cut"></div>
+    <div class="ld"><span>قبل الضريبة</span><span class="fill"></span>${m(297)}</div><div class="ld"><span>الضريبة 15%</span><span class="fill"></span>${m(44.55, 2)}</div>
+    <div class="ld tot"><span>الإجمالي</span><span class="fill"></span>${m(341.55, 2)}</div><p class="bn">يتجدد في 1 يناير من بطاقة مدى المنتهية بـ4471.</p></div></div>`;
+  const inner = `${rows.map(([t, v]) => `<div class="r"><span>${t}</span>${m(v)}</div>`).join('')}<div class="hr"></div><div class="r"><span>قبل الضريبة</span>${m(297)}</div><div class="r"><span>الضريبة 15%</span>${m(44.55, 2)}</div>
+    <div class="tot"><span>الإجمالي</span>${m(341.55, 2)}</div><p class="bn">يتجدد في 1 يناير من بطاقة مدى المنتهية بـ4471.</p>`;
+  if (dir === 'b') return `<div class="drawer bill"><div class="l">فاتورتك الشهرية</div>${inner}</div>`;
+  return `<div class="bill"><h3>فاتورتك الشهرية</h3>${inner}</div>`;
+}
+function addonRow(dir, a) {
+  const state = a.st === 'on' || a.st === 'qty' ? mark(dir, 'ok', 'مفعّلة') : a.st === 'usage' ? `<span class="muted sm">رصيدك <span class="num">${a.bal}</span> رسالة</span>` : a.st === 'confirm' ? '' : `<span class="muted sm">غير مفعّلة</span>`;
+  const price = a.st === 'usage' ? `<span class="muted sm">بالاستهلاك</span>` : `${m(a.p)}<small>${a.unit || 'شهريًا'}</small>`;
+  const action = a.st === 'qty' ? `<div class="stepper"><button aria-label="أنقص">${ic('minus')}</button><span class="num">${a.qty}</span><button aria-label="زد">${ic('plus')}</button></div>`
+    : a.st === 'on' ? `<button class="btn sec sm">أزل</button>` : a.st === 'usage' ? `<button class="btn sec sm">اشحن الرصيد</button>` : a.st === 'confirm' ? '' : `<button class="btn sec sm">${ic('plus')}أضف</button>`;
+  const conf = a.st === 'confirm' ? `<div class="conf"><p>تبدأ اليوم. تدفع ${m(37.62, 2)} شاملة الضريبة عن بقية ديسمبر، ثم ${m(44.85, 2)} شهريًا.</p><div class="acts"><button class="btn sec sm">إلغاء</button><button class="btn pri sm">أضف الولاء والتسويق</button></div></div>` : '';
+  return `<li><span class="aic">${ic(a.ic)}</span><div class="grow"><b>${a.n}</b><p>${a.d}</p>${a.note ? `<small>${a.note}</small>` : ''}</div><div class="apr">${price}</div><div class="ast">${state}</div><div class="aac">${action}</div>${conf}</li>`;
+}
+S.addons = (dir) => `${side(dir, 'الإضافات')}<main class="main">
+  <header class="top"><div><h1>الإضافات</h1><p class="muted sm">الباقة تكفي يوم المحل كاملًا. أضف ما يحتاجه محلك، وأزله متى شئت، والإزالة تسري في نهاية الشهر.</p></div></header>
+  <div class="ag"><section><div class="hint">${ic('lightbulb')}<p><b><span class="num">41</span> عميلًا</b> اشتروا منك أكثر من مرة هذا الشهر. «الولاء والتسويق» يكافئهم بالنقاط.</p></div>
+  <ul class="addons">${ADDONS.map(a => addonRow(dir, a)).join('')}</ul></section><aside>${bill(dir)}</aside></div></main>`;
+
+/* ---------- directions: what each one stands for ---------- */
+const DIRS = {
+  a: {letter: 'أ', name: 'الإيصال',
+    idea: 'الورق والحبر. كل شاشة تُقرأ مثل إيصال مرتب: أرقام على خط واحد، ونقاط تصل الاسم بالمبلغ، وخطوط رفيعة بدل البطاقات. والبرتقالي لزر واحد فقط.',
+    colors: [['ورق', '#FBF8F5', 'الخلفية'], ['حبر', '#1A1633', 'النص والعناوين'], ['رصاص', '#6A6677', 'النص الثانوي'], ['فاصل', '#CBC1B4', 'الخطوط والنقاط'], ['إشارة', '#F04E1A', 'الفعل الرئيسي فقط']],
+    font: 'IBM Plex Sans Arabic', fontNote: 'IBM Plex Sans Arabic بأوزان 400 و600، وأرقامه بعرض متساوٍ.',
+    radii: [4, 4, 0], shape: 'زوايا 4px للأزرار والحقول، ولا بطاقات ولا ظلال. الأقسام تفصلها خطوط رفيعة.',
+    sig: 'الإيصال: الملخص والسلة وسيرة الجهاز مطبوعة على ورق بحواف مثقّبة.'},
+  b: {letter: 'ب', name: 'الدرج',
+    idea: 'الكحلي للمال وحده: الدرج، والسلة، والإجمالي، وفاتورة الاشتراك. وما سواه سطح عمل فاتح وهادئ بأزرار كبيرة للمس، فيعرف الكاشير الإجمالي بلمحة من بعيد.',
+    colors: [['كحلي', '#1A1633', 'المال: الدرج والسلة والإجمالي'], ['سطح', '#F1F1F5', 'خلفية العمل'], ['أبيض', '#FFFFFF', 'الألواح والقوائم'], ['رمادي', '#66637A', 'النص الثانوي'], ['برتقالي', '#F04E1A', 'الفعل الرئيسي فقط']],
+    font: 'Readex Pro', fontNote: 'Readex Pro: عربي ولاتيني صُمما معًا للقراءة السهلة، بفتحات واسعة تُقرأ من مسافة.',
+    radii: [12, 18, 22], shape: 'زوايا 12px للأزرار و18px للألواح و22px للدرج. بلا ظلال: الفصل باللون لا بالظل.',
+    sig: 'الدرج الكحلي: حيث يوجد المال يوجد الكحلي، والإجمالي بأكبر خط في الشاشة.'},
+  c: {letter: 'ج', name: 'البكسل',
+    idea: 'مربعات الشعار نظامًا للواجهة. مربع صغير بدل كل نقطة حالة، وساعات اليوم وسيرة الجهاز صفوف من المربعات. والبرتقالي مربع واحد في كل شاشة: الفعل التالي.',
+    colors: [['أبيض', '#FFFFFF', 'الخلفية'], ['ضباب', '#F4F3F8', 'المساحات المجمّعة'], ['كحلي', '#1A1633', 'النص والمربعات الممتلئة'], ['رمادي', '#67637B', 'النص الثانوي'], ['برتقالي', '#F04E1A', 'المربع الواحد: الفعل التالي']],
+    font: 'Alexandria', fontNote: 'Alexandria: عربي ولاتيني هندسي، قريب من هندسة حروف الشعار.',
+    radii: [8, 12, 3], shape: 'مربعات بزوايا نسبة الشعار (16%)، على شبكة 8px. بلا ظلال.',
+    sig: 'سيرة الجهاز بالمربعات: كل حدث مربع ممتلئ، والبيع القادم مربع فارغ.'},
+};
+
+/* ---------- board ---------- */
+const SIZES = {phone: [390, 844], ipad: [1180, 820], desktop: [1440, 900]};
+function frame(kind, dir, screen, label) {
+  const [w, h] = SIZES[kind];
+  return `<figure class="frame f-${kind}" tabindex="0" role="button" aria-label="${label}، كبّر" data-kind="${kind}"><div class="fb"><div class="scr ${kind} d-${B(dir)}${dir === 'f' ? ' d-f' : ''}" style="width:${w}px;height:${h}px">${S[screen](dir)}</div></div><figcaption>${label}<span class="ltr">${w}×${h}</span></figcaption></figure>`;
+}
+function dirView(k) {
+  const d = DIRS[k];
+  const sw = d.colors.map(([n, hex, r]) => `<div class="sw"><i style="background:${hex}"></i><div><b>${n}</b> <code>${hex}</code><span>${r}</span></div></div>`).join('');
+  return `<section class="view" id="v-${k}" hidden>
+    <div class="dvh"><div><div class="t"><span class="letter">${d.letter}</span><h2>${d.name}</h2></div><p>${d.idea}</p></div>
+    <div class="tok"><section><h4>الألوان</h4>${sw}</section>
+      <section><h4>الخط</h4><div class="spec" style="font-family:'${d.font}'"><div class="s1">بيع جديد</div><div class="s2">امسح الباركود أو الـIMEI</div><div class="s3">18,420</div><div class="s4">35 209312 418225 3</div></div><p class="spec"><span class="fn">${d.fontNote}</span></p></section>
+      <section><h4>الشكل والعنصر المميز</h4><div class="shapes">${d.radii.map((r, i) => `<i style="width:${[44, 64, 84][i]}px;height:${[36, 48, 60][i]}px;border-radius:${r}px"></i>`).join('')}</div><p class="note">${d.shape}</p><p class="note" style="margin-top:8px"><b>${d.sig}</b></p></section></div></div>
+    <div class="frames">${frame('phone', k, 'todayPhone', 'اليوم على الجوال')}${frame('desktop', k, 'todayDesktop', 'اليوم على الكمبيوتر')}${frame('ipad', k, 'pos', 'البيع على آيباد أفقي')}${frame('phone', k, 'device', 'صفحة الجهاز وسيرته')}${frame('desktop', k, 'addons', 'الإضافات')}</div></section>`;
+}
+function overview() {
+  return `<section class="view" id="v-overview"><div class="vh"><h2>ثلاثة اتجاهات لنفس المحل</h2><p>نفس الشاشات والبيانات والتنقل في الاتجاهات الثلاثة، والشعار ثابت: الكحلي والبرتقالي والورقي. يتغير مقدار كل لون ودوره، والخط، والشكل، والعنصر المميز. اضغط أي شاشة لتكبيرها.</p></div>
+    <div class="ov">${['a', 'b', 'c'].map(k => { const d = DIRS[k]; return `<div class="ovc"><h3><span class="letter">${d.letter}</span>${d.name}</h3><div class="strip">${d.colors.map(c => `<span style="background:${c[1]};flex:${c[1] === '#F04E1A' ? 1 : 3}"></span>`).join('')}</div><p>${d.idea}</p><div class="ovf">${frame('phone', k, 'todayPhone', 'اليوم')}${frame('ipad', k, 'pos', 'البيع')}</div><button class="open" data-v="${k}">افتح الاتجاه ${d.letter}</button></div>`; }).join('')}</div></section>`;
+}
+function choice() {
+  const rows = [
+    ['يحل المشكلات الأربع: الألوان، والقالب العام، والزحمة، والجوال والآيباد', '3.5', '4', '4.5'],
+    ['القراءة بالعربي', '5', '5', '3.5'],
+    ['سرعة الصندوق', '3', '5', '4'],
+    ['التباين: أزواج النص تحت 4.5 من 13 زوجًا (أ 3، ب 7، ج 8)', '4', '3.5', '3'],
+    ['ملاءمة الشعار', '3', '4', '5'],
+  ];
+  return `<section class="view" id="v-choice" hidden>
+    <div class="vh"><h2>الاختيار: «الدرج»، ومعه سيرة الجهاز من «البكسل»</h2><p>قيّمت الاتجاهات بالمعايير المعلنة في القرار 10 من الخطة، من 5 لكل معيار. والنتيجة تُبنى عليها tokens نظام التصميم في المرحلة 2.4.</p></div>
+    <div class="choice">
+      <div class="card"><h3>التقييم</h3><table class="score"><thead><tr><th>المعيار</th><th>أ الإيصال</th><th>ب الدرج</th><th>ج البكسل</th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td><td class="n win">${r[2]}</td><td class="n">${r[3]}</td></tr>`).join('')}
+        <tr class="sum"><td>المجموع من 25</td><td class="n">18.5</td><td class="n win">21.5</td><td class="n">20</td></tr></tbody></table>
+        <h3 style="margin-top:22px">لماذا «الدرج»</h3><ul>
+          <li><b>الكحلي يعني المال.</b> قاعدة يفهمها الكاشير من أول يوم: أينما رأى الكحلي فهناك مبلغ، في الدرج والسلة والإجمالي وفاتورة الاشتراك.</li>
+          <li><b>الإجمالي أكبر رقم في شاشة البيع،</b> ويُقرأ من مسافة على الآيباد.</li>
+          <li><b>أزرار وبلاطات كبيرة</b> تناسب اللمس والقارئ معًا.</li></ul>
+        <h3 style="margin-top:18px">تصحيحان بعد الفحص</h3><ul>
+          <li><b>الخط: Noto Kufi Arabic بدل Readex Pro.</b> قسته في المتصفح: أرقام Readex Pro اللاتينية بعرض متغير، ولا يدعم الأرقام المتساوية. والأرقام المتساوية شرط في الخطة، حتى تصطف المبالغ في الجداول ولا يهتز الإجمالي وهو يتغير. وNoto Kufi Arabic أقرب البدائل إلى شكله المفتوح، وأرقامه متساوية دون إعداد.</li>
+          <li><b>التباين:</b> النص الأبيض على البرتقالي 3.6 فقط، فصار نص الزر كحليًا (4.9). وغمّقت ألوان الحالة حتى تتجاوز 5 على خلفياتها، وألغيت الرمادي الثالث، وقوّيت حدود الحقول (3.4). كل أزواج النص في الاتجاه المختار فوق 4.5.</li></ul>
+        <h3 style="margin-top:18px">ما أخذناه من «البكسل»</h3><ul>
+          <li><b>سيرة الجهاز صف من المربعات:</b> كل حدث مربع ممتلئ، والبيع القادم مربع فارغ. هذا هو العنصر المميز الوحيد كما في موجز التصميم، وهو من مربعات الشعار نفسها.</li></ul>
+        <h3 style="margin-top:18px">ولماذا لا غيرهما</h3><ul>
+          <li><b>«الإيصال»</b> أنيق في القراءة، لكنه أبطأ عند الصندوق، والورق المثقّب يصير زخرفة إذا تكرر في كل شاشة.</li>
+          <li><b>«البكسل» كاملًا</b> أقرب إلى الشعار، لكن Alexandria أثقل في النص العربي الصغير، والمربعات تشتت حين تكثر.</li></ul>
+      </div>
+      <div class="card"><h3>القواعد التي تثبت في الـtokens</h3><ul>
+          <li><b>الكحلي <span class="ltr">#1A1633</span></b> للمال فقط، ومرة واحدة في الشاشة.</li>
+          <li><b>البرتقالي <span class="ltr">#F04E1A</span></b> للفعل التالي فقط: زر واحد في كل منطقة، ونصه كحلي. ولا يُكتب به نص.</li>
+          <li><b>ألوان الحالة</b> للحالة فقط، بخلفية خفيفة ونص تباينه 5 على الأقل.</li>
+          <li><b>النص بدرجتين فقط:</b> الأساسي والثانوي.</li>
+          <li><b>لا ظلال ولا تدرجات:</b> الفصل بالمساحة واللون.</li>
+          <li><b>الزوايا:</b> 12 للأزرار، و18 للألواح، و22 للدرج.</li>
+          <li><b>المربعات</b> لسيرة الجهاز وحدها.</li>
+          <li><b>الخط:</b> Noto Kufi Arabic، بأوزان 400 و500 و600.</li></ul>
+        <h3 style="margin-top:18px">الخطوة التالية</h3>
+        <p style="margin:0;color:#4E4A63">أثبّت هذه القواعد في نظام التصميم، وأبني عليها الإطار ثم وحدة الوصول والإضافات. الوضع الداكن يُشتق من نفس الـtokens. وإن أردت اتجاهًا آخر فقل لي قبل نقطة التفتيش 2.</p></div>
+    </div>
+    <div class="vh" style="margin-top:30px"><h2>الاتجاه المختار</h2><p>«الدرج» بعد تصحيحَي الخط والتباين، وصفحة الجهاز بسيرته الجديدة.</p></div>
+    <div class="frames">${frame('phone', 'f', 'todayPhone', 'اليوم على الجوال')}${frame('ipad', 'f', 'pos', 'البيع على آيباد أفقي')}${frame('phone', 'f', 'device', 'صفحة الجهاز وسيرته')}${frame('desktop', 'f', 'addons', 'الإضافات')}</div>
+  </section>`;
+}
+const board = document.getElementById('board');
+board.innerHTML = overview() + dirView('a') + dirView('b') + dirView('c') + choice();
+if (lucide) lucide.createIcons({icons: lucide.icons});
+
+/* tabs */
+const tabs = [...document.querySelectorAll('.tabs button')];
+function show(v) {
+  tabs.forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === v)));
+  document.querySelectorAll('.view').forEach(s => { s.hidden = s.id !== 'v-' + v; });
+  window.scrollTo({top: 0});
+}
+tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+board.addEventListener('click', e => { const o = e.target.closest('.open'); if (o) show(o.dataset.v); });
+
+/* lightbox */
+const lb = document.getElementById('lb'), lbx = document.getElementById('lbx');
+function openFrame(fr) {
+  const src = fr.querySelector('.scr'); const [w, h] = SIZES[fr.dataset.kind];
+  const s = Math.min(1, (innerWidth - 80) / w, (innerHeight - 70) / h);
+  lbx.innerHTML = ''; const c = src.cloneNode(true); c.style.transform = `scale(${s})`; lbx.appendChild(c);
+  lbx.style.width = w * s + 'px'; lbx.style.height = h * s + 'px'; lb.hidden = false;
+}
+board.addEventListener('click', e => { const fr = e.target.closest('.frame'); if (fr) openFrame(fr); });
+board.addEventListener('keydown', e => { const fr = e.target.closest('.frame'); if (fr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openFrame(fr); } });
+lb.addEventListener('click', () => { lb.hidden = true; });
+addEventListener('keydown', e => { if (e.key === 'Escape') lb.hidden = true; });
+</script>
+</body>
+</html>
