@@ -1,3 +1,11 @@
-/* No design decisions yet (plan phase 1): Tailwind's neutral defaults and its
-   system font stack only. Tokens arrive with the design system (plan 2.4). */
-@import "tailwindcss";
+/* PIXA's stylesheet: Tailwind 4, then the design system (src/design). */
+@import "tailwindcss" source(".");
+@import "./design/tokens.css";
+@import "./design/fonts.css";
+@import "./design/base.css";
+
+/* Classes come from the app's own code in src/ only. Tests, scripts and docs
+   are full of examples of forbidden classes (w-[13px], ml-2), which would
+   otherwise end up in the stylesheet. */
+@source not "./**/*.test.{ts,tsx}";
+@source not "./**/*.md";

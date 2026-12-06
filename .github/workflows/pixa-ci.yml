@@ -44,6 +44,12 @@ jobs:
       - name: Lint
         run: npm --prefix pixa run lint
 
+      # Design rules ESLint does not see: hand-written colors, arbitrary
+      # values, left/right, other icon sets, a second spinner, spacing off the
+      # grid, sizes off the type scale (docs/design/direction.md).
+      - name: Design lint
+        run: npm --prefix pixa run check:design
+
       - name: Unit tests
         run: npm --prefix pixa run test
 
@@ -62,7 +68,9 @@ jobs:
         working-directory: pixa
         run: npx playwright install --with-deps chromium webkit
 
-      - name: Playwright smoke (Chromium, WebKit)
+      # Smoke, the real font's digit widths, and the design gallery: axe in
+      # light and dark, theme switch, dialog and menu focus, touch targets.
+      - name: Playwright (Chromium, WebKit)
         run: npm --prefix pixa run test:e2e
 
       - name: Upload Playwright report

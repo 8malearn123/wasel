@@ -1,0 +1,108 @@
+/*
+ * PIXA's base layer: page defaults, the focus ring, reduced motion, and the
+ * variants and utilities the components need. No color, size or radius is
+ * written here: everything is a token from tokens.css.
+ */
+
+/* `dark:` follows PIXA's theme switch (data-theme on <html>, else the system),
+   not only the system. Components rarely need it: the tokens switch by themselves. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
+
+/* `money:` styles an element inside a money surface (MoneySurface sets
+   data-surface="money"): buttons, tabs and stats switch to their navy forms. */
+@custom-variant money (&:where([data-surface="money"] *));
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 100%;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100dvh;
+    font-size: var(--text-15);
+    line-height: var(--leading-text);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    line-height: var(--leading-heading);
+    text-wrap: balance;
+  }
+
+  /* One focus ring everywhere (direction.md rule 8): 2px, 2px away from the
+     element, in ink on light layers and on-navy on a money surface. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  [data-surface="money"] {
+    --color-focus: var(--color-on-navy);
+  }
+
+  ::selection {
+    background-color: var(--color-ink);
+    color: var(--color-panel);
+  }
+
+  /* «Reduce motion»: transitions and animations stop, the spinner included. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Opening a sheet or a dialog takes the longer of the two durations (250ms). */
+@utility duration-sheet {
+  --tw-duration: var(--duration-sheet);
+  transition-duration: var(--duration-sheet);
+}
+
+/* Menus and tooltips grow out of their trigger (Base UI sets the variable). */
+@utility origin-anchor {
+  transform-origin: var(--transform-origin);
+}
+
+/* A menu never grows past the room left in the viewport (Base UI sets the variable). */
+@utility max-h-available {
+  max-height: var(--available-height);
+}
+
+/* An amount: the number and the Riyal sign side by side, sized in em so they
+   follow any text size. Used by <Money>. */
+@utility money {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums lining-nums;
+
+  & > svg {
+    width: 0.78em;
+    height: 0.78em;
+    flex: none;
+  }
+}
