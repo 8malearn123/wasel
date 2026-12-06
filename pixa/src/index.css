@@ -1,0 +1,3 @@
+/* No design decisions yet (plan phase 1): Tailwind's neutral defaults and its
+   system font stack only. Tokens arrive with the design system (plan 2.4). */
+@import "tailwindcss";
