@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "build:dev": "vite build --mode development",
+    "build:v2": "npm --prefix pixa run build",
+    "build:all": "npm run build && npm run build:v2",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
