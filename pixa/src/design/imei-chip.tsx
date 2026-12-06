@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { IconButton } from './button';
 import { formatImei, imeiDigits } from './format-imei';
 import { useDesignStrings } from './strings';
+import { useGridCellTabIndex } from './table/grid-cell';
 
 export interface ImeiChipProps {
   /** The IMEI, with or without spaces. Copies as digits only. */
@@ -27,6 +28,8 @@ const RESET_MS = 2000;
  */
 export function ImeiChip({ imei, label, size = 'md', className }: ImeiChipProps) {
   const strings = useDesignStrings();
+  // In a DataTable cell, the copy button is reached with the arrow keys, not Tab.
+  const tabIndex = useGridCellTabIndex();
   const [state, setState] = useState<CopyState>('idle');
   const numberRef = useRef<HTMLSpanElement>(null);
 
@@ -73,6 +76,7 @@ export function ImeiChip({ imei, label, size = 'md', className }: ImeiChipProps)
       <IconButton
         label={state === 'copied' ? strings.copied : strings.copy}
         icon={state === 'copied' ? <Check size={20} /> : <Copy size={20} />}
+        tabIndex={tabIndex}
         onClick={() => void copy()}
       />
       <span aria-live="polite" className="sr-only">

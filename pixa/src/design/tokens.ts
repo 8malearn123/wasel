@@ -225,8 +225,15 @@ export const motion = {
 /** Breakpoints in px. lg and xl are ia.md's navigation steps (1024 and 1280). */
 export const breakpoints = { sm: 640, md: 768, lg: 1024, xl: 1280 } as const;
 
-/** Max widths: dialogs, a readable text measure, and a page. */
-export const containers = { dialog: 448, prose: 640, page: 1200 } as const;
+/** Max widths: dialogs, a readable text measure, a page, and a side sheet. */
+export const containers = { dialog: 448, prose: 640, page: 1200, sheet: 448 } as const;
+
+/**
+ * The frame's fixed parts (ia.md, plan 2.5). Below lg the frame has a bottom
+ * tab bar; toasts and the table's bulk bar sit above it on phones and tablets
+ * (`bottom-above-tab-bar` in base.css), the iPhone home indicator included.
+ */
+export const frame = { tabBarPx: 64 } as const;
 
 const rem = (px: number) => `${px / 16}rem`;
 
@@ -300,6 +307,7 @@ ${i}}
 ${i}/* Layout */
 ${Object.entries(breakpoints).map(([name, px]) => `${i}--breakpoint-${name}: ${rem(px)};`).join('\n')}
 ${Object.entries(containers).map(([name, px]) => `${i}--container-${name}: ${rem(px)};`).join('\n')}
+${i}--frame-tab-bar: ${rem(frame.tabBarPx)};
 }
 
 @layer theme {

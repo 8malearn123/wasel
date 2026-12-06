@@ -22,6 +22,24 @@
 @custom-variant money (&:where([data-surface="money"] *));
 
 @layer base {
+  /*
+   * The iPhone's notch and home indicator, as start and end rather than left
+   * and right (env() only has the physical four). index.html sets
+   * viewport-fit=cover, so these are real numbers on an iPhone and in the
+   * installed app, and 0 everywhere else.
+   */
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-start: env(safe-area-inset-left, 0px);
+    --safe-end: env(safe-area-inset-right, 0px);
+  }
+
+  :root[dir="rtl"] {
+    --safe-start: env(safe-area-inset-right, 0px);
+    --safe-end: env(safe-area-inset-left, 0px);
+  }
+
   html {
     font-family: var(--font-sans);
     font-size: 100%;
@@ -36,6 +54,10 @@
     min-height: 100dvh;
     font-size: var(--text-15);
     line-height: var(--leading-text);
+    /* Keeps pages out of the notch in landscape, and lets the last line
+       scroll above the home indicator. */
+    padding-inline: var(--safe-start) var(--safe-end);
+    padding-bottom: var(--safe-bottom);
   }
 
   h1,
@@ -89,6 +111,92 @@
 /* A menu never grows past the room left in the viewport (Base UI sets the variable). */
 @utility max-h-available {
   max-height: var(--available-height);
+}
+
+/*
+ * Sheets (ui/sheet.tsx), on Base UI's Drawer. The sheet slides in from the
+ * edge it is attached to (data-swipe-direction, set by the Drawer from the
+ * sheet's side) in 250ms, follows the finger while it is swiped away (the
+ * Drawer sets --drawer-swipe-movement-*), and appears at once under «reduce
+ * motion» (the rule in @layer base stops the transition).
+ */
+@utility sheet-motion {
+  transition-property: transform;
+  transition-duration: var(--duration-sheet);
+  transition-timing-function: var(--ease-standard);
+
+  &[data-swiping] {
+    transition-duration: 0ms;
+    user-select: none;
+  }
+
+  &[data-swipe-direction="down"] {
+    transform: translateY(var(--drawer-swipe-movement-y, 0px));
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      transform: translateY(100%);
+    }
+  }
+
+  &[data-swipe-direction="left"] {
+    transform: translateX(var(--drawer-swipe-movement-x, 0px));
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      transform: translateX(-100%);
+    }
+  }
+
+  &[data-swipe-direction="right"] {
+    transform: translateX(var(--drawer-swipe-movement-x, 0px));
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      transform: translateX(100%);
+    }
+  }
+}
+
+/* The page behind a sheet dims as it opens and clears as the sheet is swiped away. */
+@utility sheet-backdrop-motion {
+  opacity: calc(1 - var(--drawer-swipe-progress, 0));
+  transition: opacity var(--duration-sheet) var(--ease-standard);
+
+  &[data-swiping] {
+    transition-duration: 0ms;
+  }
+
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+  }
+}
+
+/* A bottom sheet stops short of the top, so the page shows behind it. */
+@utility max-h-sheet {
+  max-height: calc(100dvh - var(--safe-top) - var(--spacing) * 12);
+}
+
+/* A bottom sheet's insets: the home indicator below, the notch at the sides in landscape. */
+@utility safe-area-sheet-bottom {
+  padding-bottom: var(--safe-bottom);
+  padding-inline: var(--safe-start) var(--safe-end);
+}
+
+/* A side sheet's insets: the status bar and home indicator, the notch on its edge. */
+@utility safe-area-sheet-side {
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+  padding-inline-end: var(--safe-end);
+}
+
+/*
+ * Toasts and the table's bulk bar on phones and tablets: above the frame's
+ * tab bar (frame.tabBarPx in tokens.ts) and the home indicator, 12px clear.
+ */
+@utility bottom-above-tab-bar {
+  bottom: calc(var(--frame-tab-bar) + var(--safe-bottom) + var(--spacing) * 3);
 }
 
 /* An amount: the number and the Riyal sign side by side, sized in em so they

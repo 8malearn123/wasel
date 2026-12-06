@@ -70,7 +70,9 @@ From direction.md, enforced where a machine can:
    The gallery's Playwright test checks every control on a phone.
 6. **Icons from Lucide only**, at the provider's 20px and 1.75 stroke.
 7. **One focus ring:** 2px, 2px away, in ink (on-navy on a money surface).
-   It comes from `base.css`; do not remove outlines.
+   It comes from `base.css`; do not remove outlines. The one exception: a
+   DataTable cell draws its ring 2px inside, because cells touch and a ring
+   outside would be cut by the next row.
 8. **Start and end, never left and right**, so screens mirror between Arabic
    and English: `ms-2`, `ps-4`, `start-0`, `text-start`, `rounded-s-12`.
 
@@ -115,7 +117,13 @@ silently), conflicting, duplicate and deprecated classes. It reads `className`,
 | `PageHeader` | A page's h1, one line about it, and its actions |
 | `EmptyState`, `ErrorState` | What is missing and the way forward; what failed and how to fix it (`role="alert"`) |
 | `Spinner` | The only loading indicator. On its own it is a status with a name |
-| `Dialog`, `DropdownMenu`, `Tabs`, `Tooltip` (`ui/`) | shadcn/ui's, on Base UI, restyled with the tokens |
+| `ConfirmDialog` | The question before an action: the confirm button names the action, the text says what follows. See [Overlays](#overlays) |
+| `Sheet` (`ui/`) | A panel from the bottom on phones, from the end side from md. See [Overlays](#overlays) |
+| `useToast()` | A short note after an action: `toast.success('حُفظ')`, `toast.error(what, fix)`. See [Overlays](#overlays) |
+| `Stepper` | Where a multi-step flow is: «الخطوة 2 من 4» on phones, the numbered row from md |
+| `DataTable`, `FilterBar` | Lists of records, with the search, sort and filters in the URL. See [Lists](#lists) |
+| `Checkbox` (`ui/`) | Base UI's, a 24px box in a 44px target |
+| `Dialog`, `DropdownMenu`, `Tabs`, `Tooltip` (`ui/`) | shadcn/ui's, on Base UI, restyled with the tokens. `DropdownMenuRadioGroup`/`RadioItem` for a choice in a menu |
 
 ### Base UI
 
@@ -137,12 +145,99 @@ the four in `ui/`: tokens instead of colors and sizes, no arbitrary values,
 start and end instead of left and right, `className` as a plain string, a
 `data-slot` on each part, and an entry in the gallery.
 
+## Lists
+
+```tsx
+const schema: TableViewSchema = {           // once, outside the component
+  sortable: ['number', 'customer', 'total'],
+  defaultSort: { id: 'number', desc: true },
+  filters: [
+    { type: 'period', id: 'day', label: 'التاريخ' },
+    { type: 'options', id: 'status', label: 'الحالة', options: [{ value: 'paid', label: 'مدفوعة' }] },
+  ],
+};
+
+<FilterBar schema={schema} searchLabel="ابحث في الفواتير" />
+<DataTable label="فواتير المبيعات" data={sales} columns={columns} schema={schema}
+  getRowId={(sale) => sale.id} rowLabel={(sale) => `الفاتورة ${sale.number}`}
+  phone={phone} onRowOpen={open} selection={{ actions: (rows, clear) => … }} />
+```
+
+- **Columns say what they hold** (`kind`): `text`, `number`, `money`
+  (halalas), `imei`, `status`, `date`. The kind sets the cell (`<Money>`,
+  `<ImeiChip>`, `<StatusBadge>`), the sort, and the alignment: figures and
+  money at the end of the cell in digits of one width, the rest at the start.
+  `from: 'lg'` keeps a column for wider screens; `hidden` keeps it for
+  filtering only.
+- **The view lives in the URL**, so a filtered list can be shared, reloaded
+  and kept across Back: `?q=…&sort=-total&status=paid&status=credit&day=this_week`
+  (`day=2026-12-01..2026-12-06` for a custom range; `prefix` when two tables
+  share a page). Reading forgives (unknown values are dropped); writing is
+  canonical. Changes replace the history entry, so Back leaves the page
+  rather than undoing filters one by one. Selection clears when the filters
+  change, so a bulk action never reaches rows the user cannot see.
+- **The search** runs 250ms after typing stops, or on Enter. It reads Arabic
+  as it is typed: hamza forms, ى/ي, ة/ه, diacritics and tatweel do not
+  matter, nor do Arabic-Indic digits or the spaces and dashes in a number.
+- **Periods** are the shop's business days (Asia/Riyadh); the week starts on
+  Sunday. «مخصص» uses the browser's own date fields.
+- **From md (768px) a grid, below it a list of rows.** At 834 (iPad portrait)
+  the six columns of the sales ledger fit with room to spare (screenshots);
+  at 390 they would need sideways scrolling, so a phone gets rows of a
+  primary line, a muted secondary line and a trailing value instead, and a
+  sort menu for the headers it lacks. On a phone the filters open in a Sheet.
+- **The grid** is an ARIA grid after the APG pattern: one Tab stop, the
+  arrows move between cells (← towards the end, as Arabic reads), Home/End,
+  Ctrl+Home/End, PageUp/Down, Space ticks the row, Ctrl+A ticks every row the
+  filters leave, Escape unticks, Enter opens. The header is sticky.
+- **Both are virtualized against the window** (TanStack Virtual), with fixed
+  row heights (56px grid, 72px list), so the page scrolls as one and 2,000
+  rows draw about thirty. Rows on screen are memoized: keep `columns`,
+  `phone` and `onRowOpen` stable (module constants or `useMemo`).
+- **Client mode** searches, filters and sorts in the browser (TanStack
+  Table). Measured on the gallery's 2,000 invoices (`lists-perf.spec.ts`,
+  click to painted frame, median of three): 12–25ms in Chromium, 52–63ms
+  with the CPU slowed 4×, 31–47ms in WebKit; scrolling holds the frame rate.
+- **Server mode** (`server`, or `useCursorRows(key, schema, source)` on a
+  `{ items, next_cursor }` source): the server searches, filters and sorts,
+  the table shows the pages in its order and asks for the next one near the
+  end, with a retry when a page fails.
+- **States**: `status="loading"` shows the one Spinner; `status="error"` an
+  ErrorState with `onRetry`; no rows at all shows `empty` (the way to the
+  first one); filters that leave nothing say so, with «مسح الكل».
+
+## Overlays
+
+- **Sheet** (`ui/sheet.tsx`, Base UI Drawer): from the bottom on phones, from
+  the end side (the left, in Arabic) from md; `side` forces either. Radius
+  22, 250ms, swipe to close, focus held inside and given back, Escape, and
+  the home indicator's safe area. Its footer holds the actions.
+- **ConfirmDialog** (Base UI AlertDialog): the button names the action
+  («أقفل الوردية», never «موافق»; a vague label warns in development), the
+  text says what follows. An action that cannot be undone (`destructive`)
+  gets the white secondary button, not orange and not red: orange marks the
+  next step we push (rule 2) and red is a status color (rule 3); focus starts
+  on «تراجع». Otherwise the action is the orange button and takes focus. When
+  `onConfirm` returns a promise the dialog waits (busy, not dismissible),
+  closes when it resolves, and stays open when it rejects.
+- **Toast** (Base UI Toast, from `DesignProvider`): one at a time (a new one
+  replaces the last), polite, never taking focus (F6 reaches it). Success
+  uses the action's own word («احفظ» → «حُفظ») and leaves after four seconds;
+  an error says what happened and how to fix it, with no apology, and stays
+  until it is closed (WCAG 2.2.1). Above the tab bar on phones and tablets;
+  bottom of the end side from lg.
+- **Stepper**: numbered circles (squares are LifeLine's), the done ones
+  ticked, the current one ringed, the rest muted, each state also in words
+  for screen readers.
+
 ## Bundle
 
 `package.json` marks only CSS as having side effects (`"sideEffects":
 ["**/*.css"]`), so importing one component from `@/design` does not pull the
-rest into the main chunk. The gallery is a lazy route and ships in its own
-chunk.
+rest into the main chunk. The gallery is a lazy route, one chunk per page.
+The main entry is 164 KB gzipped (budget 250 KB), Base UI's Toast included
+since `DesignProvider` renders it; TanStack Table and Virtual load with the
+first page that lists something.
 
 ## Checking
 
@@ -152,5 +247,11 @@ chunk.
 | tokens.css matches tokens.ts | `scripts/build-tokens.test.ts` |
 | Money and IMEI formatting, StatusBadge tones, components, theme | `*.test.ts(x)` here, `src/lib/utils.test.ts` (`cn`) |
 | The real font's ten Latin digits have one width (400, 500, 600) | `tests/e2e/font.spec.ts` |
-| axe (no serious or critical) in light and dark, theme switch, dialog and menu focus, 44px targets | `tests/e2e/gallery.spec.ts` (Chromium and WebKit) |
-| Screenshots of the gallery at 390, 834, 1180 and 1440, light and dark | `PIXA_SHOTS_DIR=/tmp/shots npm run shots` |
+| The URL view (parse, write, round trips), periods, Arabic search, grid keys, plurals | `table/*.test.ts`, `src/app/design-strings.test.ts` |
+| DataTable and FilterBar: phone list, URL filters, sort, selection, grid keys | `table/data-table.test.tsx` |
+| ConfirmDialog, Toast and Stepper | `overlays.test.tsx` |
+| axe (no serious or critical) on every gallery page in light and dark, theme switch, dialog and menu focus, 44px targets on every page | `tests/e2e/gallery.spec.ts` (Chromium and WebKit) |
+| The grid's keyboard path to row 2,000, Enter and focus return, sort, URL through a reload, select all, the phone list and its filters sheet | `tests/e2e/lists.spec.ts` |
+| Sort and filter under 100ms on 2,000 rows, scrolling at full frame rate | `tests/e2e/lists-perf.spec.ts` (prints the numbers, also with the CPU slowed 4×) |
+| Sheet focus trap and return at 390 and 1440, confirms, toasts, stepper | `tests/e2e/overlays.spec.ts` |
+| Screenshots of every gallery page at 390, 834, 1180 and 1440, light and dark, and the opened states | `PIXA_SHOTS_DIR=/tmp/shots npm run shots` |

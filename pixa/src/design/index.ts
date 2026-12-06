@@ -20,15 +20,24 @@ export { LOCALE } from './locale';
 
 // Setup
 export { DesignProvider, type DesignProviderProps } from './provider';
-export { useDesignStrings, type DesignStrings } from './strings';
+export {
+  useDesignStrings,
+  type DesignStrings,
+  type FilterStrings,
+  type StepperStrings,
+  type TableStrings,
+} from './strings';
 
-// Formatting
+// Formatting and input
 export { formatMoney, MINUS, toHalalas, type MoneyDecimals } from './format-money';
 export { formatImei, imeiDigits, isValidImei } from './format-imei';
+export { isDigits, toAsciiDigits } from './digits';
+export { minWidthQuery, useBreakpoint, useMediaQuery, type Breakpoint } from './use-media-query';
 
 // Components
 export { Button, IconButton, type ButtonProps, type IconButtonProps } from './button';
 export { buttonClasses, type ButtonSize, type ButtonVariant } from './button-classes';
+export { ConfirmDialog, type ConfirmDialogProps } from './confirm-dialog';
 export { EmptyState, type EmptyStateProps } from './empty-state';
 export { ErrorState, type ErrorStateProps } from './error-state';
 export { Field, type FieldProps } from './field';
@@ -44,9 +53,60 @@ export { Spinner, type SpinnerProps } from './spinner';
 export { StatGroup, StatTile, type StatGroupProps, type StatTileProps } from './stat-tile';
 export { StatusBadge, type StatusBadgeProps } from './status-badge';
 export { statusTones, type StatusTone } from './status-tone';
+export { Stepper, type StepperProps, type StepperStep } from './stepper';
+export { useToast, type ToastAction, type ToastApi } from './use-toast';
+
+// Lists: DataTable, FilterBar and the view in the URL
+export {
+  columnTracks,
+  formatDay,
+  type CellValue,
+  type ColumnKind,
+  type TableColumn,
+} from './table/columns';
+export { DataTable, type DataTableProps, type DataTableSelection, type DataTableServer } from './table/data-table';
+export { FilterBar, SEARCH_DEBOUNCE_MS, type FilterBarProps } from './table/filter-bar';
+export { useGridCellTabIndex } from './table/grid-cell';
+export { moveInGrid, type GridPosition, type GridSize } from './table/grid-keys';
+export type { PhoneRow } from './table/list-view';
+export {
+  addDays,
+  dayIn,
+  inRange,
+  isIsoDate,
+  periodPresets,
+  resolvePreset,
+  SAUDI_WEEK_START,
+  SHOP_TIME_ZONE,
+  startOfMonth,
+  startOfWeek,
+  type DateRange,
+  type IsoDate,
+  type PeriodPreset,
+} from './table/period';
+export { normalizeForSearch, normalizeQuery } from './table/search';
+export { useCursorRows, type CursorPage, type CursorRows, type CursorSource } from './table/use-cursor-rows';
+export { useTableView, type TableViewActions } from './table/use-table-view';
+export {
+  activeFilterCount,
+  defaultView,
+  isNarrowed,
+  parseView,
+  writeView,
+  type FilterOption,
+  type OptionsFilter,
+  type PeriodFilter,
+  type PeriodValue,
+  type SortState,
+  type TableFilter,
+  type TableView,
+  type TableViewSchema,
+} from './table/view';
 
 // Primitives (shadcn/ui on Base UI, restyled)
+export * from './ui/checkbox';
 export * from './ui/dialog';
 export * from './ui/dropdown-menu';
+export * from './ui/sheet';
 export * from './ui/tabs';
 export * from './ui/tooltip';
