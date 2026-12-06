@@ -5,6 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import { arabicText } from './scripts/arabic-text.mjs';
 
 export default defineConfig([
   globalIgnores(['node_modules', 'test-results', 'playwright-report', 'blob-report']),
@@ -54,6 +55,8 @@ export default defineConfig([
       'better-tailwindcss/no-deprecated-classes': 'error',
     },
   },
+  // Words come from the translation catalogs, not from code (plan 2.6).
+  arabicText,
   {
     // Tooling and Playwright specs run in Node, not in the browser.
     files: ['*.config.ts', 'scripts/**/*.ts', 'tests/e2e/**/*.ts'],
