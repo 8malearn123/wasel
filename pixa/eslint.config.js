@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import { defineConfig, globalIgnores } from 'eslint/config';
+import betterTailwindcss from 'eslint-plugin-better-tailwindcss';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
@@ -24,8 +25,38 @@ export default defineConfig([
     },
   },
   {
+    // Tailwind classes in the app: a class Tailwind does not know (a typo, or
+    // a default the token file reset) does nothing, silently. This catches it.
+    // `scripts/check-design.mjs` enforces the design rules themselves.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}'],
+    extends: [betterTailwindcss.configs['correctness-error']],
+    settings: {
+      'better-tailwindcss': {
+        entryPoint: 'src/index.css',
+        // Class maps (`toneClasses`, `buttonSizeClasses`…) hold classes too.
+        selectors: {
+          extends: [
+            {
+              kind: 'variable',
+              name: '^\\w+Classes$',
+              match: [{ type: 'strings' }, { type: 'objectValues' }],
+            },
+          ],
+        },
+      },
+    },
+    rules: {
+      // Not `enforce-logical-properties`: it also rewrites the block axis
+      // (`h-11` → `block-11`). Only the inline axis flips in RTL, and
+      // check-design already rejects `ml-`, `left-`, `text-right` and kin.
+      'better-tailwindcss/no-duplicate-classes': 'error',
+      'better-tailwindcss/no-deprecated-classes': 'error',
+    },
+  },
+  {
     // Tooling and Playwright specs run in Node, not in the browser.
-    files: ['*.config.ts', 'tests/e2e/**/*.ts'],
+    files: ['*.config.ts', 'scripts/**/*.ts', 'tests/e2e/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
   {
