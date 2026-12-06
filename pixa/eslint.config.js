@@ -58,8 +58,8 @@ export default defineConfig([
   // Words come from the translation catalogs, not from code (plan 2.6).
   arabicText,
   {
-    // Tooling and Playwright specs run in Node, not in the browser.
-    files: ['*.config.ts', 'scripts/**/*.ts', 'tests/e2e/**/*.ts'],
+    // Tooling, Playwright specs and the database tests run in Node, not in the browser.
+    files: ['*.config.ts', 'scripts/**/*.ts', 'tests/e2e/**/*.ts', 'tests/db/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
   {

@@ -1,0 +1,226 @@
+// Invariant 1: a shop's data is its own. Row level security on every table
+// with a shop_id, read as each kind of caller, and the same through the
+// endpoints that take an id from the caller.
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  addBranch,
+  addMember,
+  command,
+  expectError,
+  newShop,
+  pendingInvoice,
+  query,
+  uuid,
+  type Member,
+  type Shop,
+} from './fixtures.ts';
+import { ANON, SERVICE, asUser, setupTestDb, type Caller, type TestDb } from './harness.ts';
+
+const db = setupTestDb();
+
+interface World {
+  shop: Shop;
+  manager: Member;
+  cashier: Member;
+  inactive: Member;
+  customRoleId: string;
+}
+
+/** A shop with a row in every shop table. */
+async function populatedShop(d: TestDb): Promise<World> {
+  const shop = await newShop(d);
+  const manager = await addMember(d, shop, 'manager', { pin: '2468' });
+  const cashier = await addMember(d, shop, 'cashier');
+  const inactive = await addMember(d, shop, 'accountant', { active: false });
+  await command(d, shop.owner, 'create_attachment', shop.shopId, {
+    kind: 'logo',
+    entity_type: 'shop',
+    storage_path: `logos/${shop.shopId}.png`,
+    sha256: 'd'.repeat(64),
+    mime: 'image/png',
+    bytes: 2048,
+  });
+  const role = await command<{ role_id: string }>(d, shop.owner, 'create_role', shop.shopId, {
+    name: 'مساعد',
+    permissions: [{ key: 'pos.sell', mode: 'allow' }],
+  });
+  await d.sql(
+    `insert into app.approvals (shop_id, command, perm_key, requested_by, approver_member_id, requested_value, limit_value)
+     values ($1, 'test', 'pos.discount', $2, $3, 900, 500)`,
+    [shop.shopId, cashier.memberId, manager.memberId],
+  );
+  const invoice = await pendingInvoice(d, shop);
+  await d.rpc(
+    'billing_apply',
+    {
+      event_id: `evt_${uuid()}`,
+      provider: 'demo',
+      type: 'payment_succeeded',
+      shop_id: shop.shopId,
+      invoice_id: invoice.id,
+      amount: invoice.total,
+      occurred_at: new Date().toISOString(),
+    },
+    SERVICE,
+  );
+  return { shop, manager, cashier, inactive, customRoleId: role.data.role_id };
+}
+
+let a: World;
+let b: World;
+let shopTables: string[];
+
+beforeAll(async () => {
+  a = await populatedShop(db());
+  b = await populatedShop(db());
+  const rows = await db().sql<{ t: string }>(`
+    select c.relname as t from pg_class c
+      join pg_attribute x on x.attrelid = c.oid and x.attname = 'shop_id' and not x.attisdropped
+     where c.relnamespace = 'app'::regnamespace and c.relkind in ('r', 'p')
+     order by 1`);
+  shopTables = ['shops', ...rows.map((r) => r.t)];
+});
+
+/** How many rows of the shop the caller sees in the table. */
+async function visible(as: Caller, table: string, shopId: string): Promise<number> {
+  const column = table === 'shops' ? 'id' : 'shop_id';
+  const [row] = await db().sqlAs<{ n: number }>(as, `select count(*)::int as n from app.${table} where ${column} = $1`, [shopId]);
+  return row?.n ?? -1;
+}
+
+async function matrix(as: Caller): Promise<Record<string, { own: number; other: number }>> {
+  const out: Record<string, { own: number; other: number }> = {};
+  for (const t of shopTables) out[t] = { own: await visible(as, t, a.shop.shopId), other: await visible(as, t, b.shop.shopId) };
+  return out;
+}
+
+describe('row level security', () => {
+  it('covers every app table with a shop_id', () => {
+    expect(shopTables).toEqual(
+      expect.arrayContaining([
+        'shops', 'branches', 'issuing_units', 'registers', 'doc_counters', 'roles', 'role_permissions', 'memberships',
+        'membership_branches', 'approvals', 'attachments', 'shop_settings', 'audit_events', 'shop_subscription',
+        'shop_addons', 'billing_events', 'subscription_invoices', 'message_credit_ledger',
+      ]),
+    );
+  });
+
+  it('the owner sees every row of the shop and none of another', async () => {
+    const m = await matrix(a.shop.owner);
+    for (const [t, v] of Object.entries(m)) {
+      expect.soft(v.other, `${t}: another shop's rows`).toBe(0);
+      expect.soft(v.own, `${t}: own rows`).toBeGreaterThan(0);
+    }
+  });
+
+  it('staff see their shop, but the audit log needs audit.view and invoices need billing.manage', async () => {
+    const restricted = (perm: 'audit' | 'billing', t: string) =>
+      perm === 'audit' ? t === 'audit_events' : ['billing_events', 'subscription_invoices'].includes(t);
+    for (const [member, hidden] of [
+      [a.manager, ['billing']],
+      [a.cashier, ['billing', 'audit']],
+    ] as const) {
+      const m = await matrix(member.caller);
+      for (const [t, v] of Object.entries(m)) {
+        expect.soft(v.other, `${t}: another shop's rows`).toBe(0);
+        const shouldHide = hidden.some((h) => restricted(h, t));
+        if (shouldHide) expect.soft(v.own, `${t}: hidden from this role`).toBe(0);
+        else expect.soft(v.own, `${t}: own rows`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('an inactive member and a stranger see nothing; catalogs stay readable', async () => {
+    for (const caller of [a.inactive.caller, asUser(uuid())]) {
+      const m = await matrix(caller);
+      expect(Object.entries(m).filter(([, v]) => v.own + v.other > 0)).toEqual([]);
+      const [features] = await db().sqlAs<{ n: number }>(caller, 'select count(*)::int as n from app.features');
+      expect(features?.n).toBeGreaterThan(0);
+    }
+  });
+
+  it('anon reads no table at all', async () => {
+    for (const t of [...shopTables, 'features', 'addons', 'addon_features', 'permissions']) {
+      await expect(db().sqlAs(ANON, `select 1 from app.${t} limit 1`), t).rejects.toMatchObject({ code: '42501' });
+    }
+  });
+
+  it('the hidden columns stay hidden from the shop’s own owner', async () => {
+    await expect(
+      db().sqlAs(a.shop.owner, 'select pin_hash from app.memberships where shop_id = $1', [a.shop.shopId]),
+    ).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      db().sqlAs(a.shop.owner, 'select card_token_ref from app.shop_subscription where shop_id = $1', [a.shop.shopId]),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('nobody writes a table directly', async () => {
+    await expect(
+      db().sqlAs(a.shop.owner, `update app.shops set trade_name = 'x' where id = $1`, [a.shop.shopId]),
+    ).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      db().sqlAs(a.shop.owner, `insert into app.roles (shop_id, name) values ($1, 'x')`, [a.shop.shopId]),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+describe('ids from another shop', () => {
+  it('another shop: shop_not_member, for commands and queries', async () => {
+    await expectError(query(db(), a.shop.owner, 'get_shop', b.shop.shopId), 'shop_not_member');
+    await expectError(
+      command(db(), a.shop.owner, 'update_settings', b.shop.shopId, { section: 'sales', version: 1, values: {} }),
+      'shop_not_member',
+    );
+    await expectError(db().rpc('get_session', { shop_id: b.shop.shopId }, a.shop.owner), 'shop_not_member');
+  });
+
+  it("another shop's role: not_found", async () => {
+    await expectError(
+      command(db(), a.shop.owner, 'update_role', a.shop.shopId, { role_id: b.customRoleId, version: 1, name: 'x' }),
+      'not_found',
+      { entity: 'role' },
+    );
+    await expectError(command(db(), a.shop.owner, 'delete_role', a.shop.shopId, { role_id: b.customRoleId }), 'not_found', {
+      entity: 'role',
+    });
+    await expectError(
+      command(db(), a.shop.owner, 'create_role', a.shop.shopId, { name: 'نسخة', copy_from_role_id: b.customRoleId, permissions: [] }),
+      'not_found',
+      { entity: 'role' },
+    );
+  });
+
+  it("another shop's branch, a branch not assigned, and an inactive branch", async () => {
+    const second = await addBranch(db(), a.shop, 'B02');
+    const closed = await addBranch(db(), a.shop, 'B03', { active: false });
+    const params = { section: 'sales', version: 1, values: {} };
+    await expectError(
+      command(db(), a.shop.owner, 'update_settings', a.shop.shopId, { ...params, branch_id: b.shop.branchId }),
+      'branch_not_allowed',
+    );
+    await expectError(query(db(), a.cashier.caller, 'get_shop', a.shop.shopId, { branch_id: second }), 'branch_not_allowed');
+    await expectError(query(db(), a.shop.owner, 'get_shop', a.shop.shopId, { branch_id: closed }), 'branch_inactive');
+    expect((await query(db(), a.shop.owner, 'get_shop', a.shop.shopId, { branch_id: second })).data).toBeTruthy();
+  });
+
+  it('a branch over the quota answers queries and refuses commands', async () => {
+    const shop = await newShop(db());
+    const over = await addBranch(db(), shop, 'B02', { addon: 'canceled' });
+    expect((await query(db(), shop.owner, 'get_shop', shop.shopId, { branch_id: over })).data).toBeTruthy();
+    await expectError(
+      command(db(), shop.owner, 'update_settings', shop.shopId, { section: 'sales', version: 1, values: {}, branch_id: over }),
+      'quota_exceeded',
+      { quota: 'branches', limit: 1 },
+    );
+    const session = await db().rpc<{ active: { branches: { id: string; operable: boolean }[] } }>(
+      'get_session',
+      { shop_id: shop.shopId },
+      shop.owner,
+    );
+    expect(session.data.active.branches.find((x) => x.id === over)?.operable).toBe(false);
+  });
+
+  it('an inactive member: member_inactive', async () => {
+    await expectError(query(db(), a.inactive.caller, 'get_shop', a.shop.shopId), 'member_inactive');
+  });
+});
