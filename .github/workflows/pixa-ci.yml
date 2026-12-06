@@ -1,0 +1,129 @@
+name: pixa-ci
+
+# Quality gate for PIXA v2 (pixa/, served at /v2). v1 is frozen: it is only
+# built here, so the shared deployment and its routing can be checked.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pixa:
+    name: pixa-ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: pixa/.nvmrc
+          # jsdom and React Router need a recent 22.x, not whatever the runner cached.
+          check-latest: true
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            pixa/package-lock.json
+
+      - name: Install v1 (root) dependencies
+        run: npm ci
+
+      - name: Install pixa dependencies
+        run: npm --prefix pixa ci
+
+      - name: Typecheck
+        run: npm --prefix pixa run typecheck
+
+      - name: Lint
+        run: npm --prefix pixa run lint
+
+      - name: Unit tests
+        run: npm --prefix pixa run test
+
+      - name: Build v1, then v2 into dist/v2
+        run: npm run build:all
+
+      # TODO(plan 2.3, phase 3): the main bundle must not contain PGlite; it
+      # loads lazily from /v2/assets/. Runs here because it needs this build.
+      # - name: Main bundle has no PGlite
+      #   run: npm --prefix pixa run check:bundle
+
+      - name: Routing check (vercel.json against dist/)
+        run: npm --prefix pixa run check:routing
+
+      - name: Install Playwright browsers
+        working-directory: pixa
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Playwright smoke (Chromium, WebKit)
+        run: npm --prefix pixa run test:e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            pixa/playwright-report/
+            pixa/test-results/
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Later jobs (plan 2.3). Each one is switched on by the phase that brings
+  # the code it checks.
+  # ---------------------------------------------------------------------------
+
+  # TODO(plan 2.3, phase 3): SQL tests on PGlite, the Postgres the demo runs
+  # in the browser.
+  # sql-pglite:
+  #   name: sql (PGlite)
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v7
+  #     - uses: actions/setup-node@v7
+  #       with:
+  #         node-version-file: pixa/.nvmrc
+  #         cache: npm
+  #         cache-dependency-path: pixa/package-lock.json
+  #     - run: npm --prefix pixa ci
+  #     - run: npm --prefix pixa run test:db
+
+  # TODO(plan 2.3, phase 3): the same SQL tests on real Postgres 17 from
+  # `supabase start`, required from the first PR that adds SQL: PGlite runs a
+  # different Postgres version than Supabase. A throwaway local database only:
+  # no secrets, never v1's live project.
+  # sql-postgres-17:
+  #   name: sql (Postgres 17)
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v7
+  #     - uses: supabase/setup-cli@v1
+  #     - run: supabase start
+  #       working-directory: pixa
+  #     - uses: actions/setup-node@v7
+  #       with:
+  #         node-version-file: pixa/.nvmrc
+  #         cache: npm
+  #         cache-dependency-path: pixa/package-lock.json
+  #     - run: npm --prefix pixa ci
+  #     - run: npm --prefix pixa run test:db:postgres
+
+  # TODO(plan 2.3, phase 3): forbidden SQL. Fails on SQL that Supabase cannot
+  # run or that needs superuser (e.g. ALTER SYSTEM, CREATE ROLE ... SUPERUSER,
+  # COPY ... PROGRAM, extensions Supabase does not offer).
+  # sql-forbidden:
+  #   name: sql (forbidden statements)
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v7
+  #     - uses: actions/setup-node@v7
+  #       with:
+  #         node-version-file: pixa/.nvmrc
+  #     - run: node pixa/scripts/check-sql.mjs pixa/supabase/migrations
