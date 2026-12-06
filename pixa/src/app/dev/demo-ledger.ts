@@ -1,4 +1,5 @@
-import { addDays, dayIn, SHOP_TIME_ZONE, type IsoDate, type StatusTone } from '@/design';
+import { addDays, type IsoDate, type StatusTone } from '@/design';
+import { businessDayOf } from '@/i18n';
 
 /**
  * A made-up sales ledger for the gallery: the same 2,000 invoices on every
@@ -73,7 +74,7 @@ export function withCheckDigit(fourteen: string): string {
   return `${fourteen}${(10 - (sum % 10)) % 10}`;
 }
 
-export function makeLedger(count: number, today: IsoDate = dayIn(SHOP_TIME_ZONE), seed = 2026): Sale[] {
+export function makeLedger(count: number, today: IsoDate = businessDayOf(Date.now()), seed = 2026): Sale[] {
   const random = seeded(seed);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)] as T;
   const sales: Sale[] = [];

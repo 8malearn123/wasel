@@ -36,6 +36,9 @@ export const ar = {
     label: 'اللغة',
     ar: 'العربية',
     en: 'English',
+    /** The other language did not load (offline): what happened, and how to fix it. */
+    switchFailed: 'تعذّر تغيير اللغة',
+    switchFailedFix: 'تأكد من الاتصال، ثم أعد المحاولة.',
   },
 
   /** The sections of docs/design/ia.md, and the mobile tab bar's own items. */
@@ -255,12 +258,105 @@ export const ar = {
     dateTime: '{date}، {time}',
   },
 
-  /** The design system's own words (src/design/strings.ts). Its close button is `actions.close.label`. */
+  /**
+   * The design system's own words (src/design/strings.ts, wired in
+   * src/app/design-strings.ts). Its close button is `actions.close.label`,
+   * its retry `actions.retry.label`.
+   */
   design: {
     currency: 'ريال',
     copy: 'انسخ الرقم',
     copied: 'نُسخ الرقم',
     copyFailed: 'تعذّر النسخ تلقائيًا. الرقم محدد، فانسخه يدويًا.',
     loading: 'جارٍ التحميل',
+    /** ConfirmDialog's way back. Not «ألغِ»: beside «ألغِ الطلب» it would read as the action itself. */
+    goBack: 'تراجع',
+    /** The region the toasts appear in (F6 reaches it). */
+    notifications: 'الإشعارات',
+
+    /** DataTable. */
+    table: {
+      selectAll: 'اختر كل النتائج',
+      /** A row's checkbox, by the row's own name («الفاتورة 1024»). */
+      selectRow: 'اختر {row}',
+      /** The bulk bar. */
+      selected: 'المحدد: {count}',
+      clearSelection: 'ألغِ التحديد',
+      /** Above the rows, when nothing narrows them. */
+      results: pluralAr({
+        zero: 'لا نتائج',
+        one: 'نتيجة واحدة',
+        two: 'نتيجتان',
+        few: '{count} نتائج',
+        many: '{count} نتيجة',
+        other: '{count} نتيجة',
+      }),
+      /** Above the rows, when the search or the filters narrow them. */
+      shownOfTotal: '{shown} من {total}',
+      /** The sort menu on phones, where there are no column headers. */
+      sort: 'الترتيب',
+      /** One of its options: «الإجمالي: الأكثر أولًا». */
+      sortOption: '{column}: {order}',
+      sortOrder: {
+        text: { ascending: 'من أ إلى ي', descending: 'من ي إلى أ' },
+        number: { ascending: 'الأقل أولًا', descending: 'الأكثر أولًا' },
+        date: { ascending: 'الأقدم أولًا', descending: 'الأحدث أولًا' },
+      },
+      noResults: 'لا توجد نتائج',
+      noResultsFix: 'جرّب كلمة أخرى، أو أزل بعض الفلاتر.',
+      loadingMore: 'جارٍ تحميل المزيد',
+      loadMoreFailed: 'تعذّر تحميل بقية النتائج. تأكد من الاتصال، ثم أعد المحاولة.',
+    },
+
+    /** FilterBar. */
+    filters: {
+      /** The filters sheet's title on a phone. */
+      title: 'الفلاتر',
+      /** The button that opens it, as screen readers name it. */
+      button: pluralAr({
+        zero: 'الفلاتر',
+        one: 'الفلاتر، فلتر واحد مفعّل',
+        two: 'الفلاتر، فلتران مفعّلان',
+        few: 'الفلاتر، {count} فلاتر مفعّلة',
+        many: 'الفلاتر، {count} فلترًا مفعّلًا',
+        other: 'الفلاتر، {count} فلتر مفعّل',
+      }),
+      clearAll: 'مسح الكل',
+      /** A summary chip's remove button. */
+      remove: 'أزل «{filter}»',
+      /** The search, as a summary chip. */
+      search: 'البحث: {query}',
+      /** A filter, as a summary chip: «الحالة: مدفوعة، آجلة». */
+      chip: '{filter}: {values}',
+      /** Between the values of one filter; a space follows it. */
+      separator: '،',
+      showResults: 'اعرض النتائج',
+      /** The summary's name. */
+      active: 'الفلاتر المفعّلة',
+      period: {
+        all: 'كل الأيام',
+        today: 'اليوم',
+        yesterday: 'أمس',
+        thisWeek: 'هذا الأسبوع',
+        thisMonth: 'هذا الشهر',
+        custom: 'مخصص',
+        /** The custom range's two date fields. */
+        from: 'من',
+        to: 'إلى',
+        /** The custom range as a summary chip. */
+        range: '{from} – {to}',
+        since: 'من {day}',
+        until: 'حتى {day}',
+      },
+    },
+
+    /** Stepper. */
+    stepper: {
+      /** The compact form on a phone. */
+      stepOf: 'الخطوة {step} من {total}',
+      done: 'مكتملة',
+      current: 'الحالية',
+      upcoming: 'لم تبدأ',
+    },
   },
 } as const;

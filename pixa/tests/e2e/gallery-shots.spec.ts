@@ -85,8 +85,8 @@ const states: { slug: string; path: string; widths: readonly number[]; open: (pa
     path: '/lists?q=عبدالله&status=paid&sort=-total',
     widths: [390, 1440],
     open: async (page) => {
-      await page.getByRole('checkbox', { name: /^اختر الفاتورة/ }).nth(1).click();
-      await page.getByRole('checkbox', { name: /^اختر الفاتورة/ }).nth(2).click();
+      await page.getByRole('checkbox', { name: /الفاتورة/ }).nth(0).click();
+      await page.getByRole('checkbox', { name: /الفاتورة/ }).nth(1).click();
       await page.locator('[data-slot="data-table-bulk-bar"]').waitFor();
     },
   },

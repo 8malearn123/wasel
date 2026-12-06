@@ -20,6 +20,7 @@ import {
   type Updater,
 } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
+import { LOCALE } from '../locale';
 import { firstSortIsDescending, isSearchable, isSortable, type TableColumn } from './columns';
 import { inRange, resolvePreset, type DateRange, type IsoDate } from './period';
 import { normalizeForSearch, normalizeQuery } from './search';
@@ -28,7 +29,8 @@ import { periodIsActive, type TableView, type TableViewSchema } from './view';
 /** The hidden column that holds each row's searchable text, normalized once. */
 export const SEARCH_COLUMN = '__search';
 
-const collator = new Intl.Collator('ar', { numeric: true, sensitivity: 'base' });
+// Arabic collation whatever the app's language: the data (names, products) is Arabic.
+const collator = new Intl.Collator(LOCALE, { numeric: true, sensitivity: 'base' });
 
 /** Arabic alphabetical order, numbers inside text by value («فاتورة 9» before «فاتورة 10»). */
 const sortCollated: SortFn<TableFeatures, RowData> = (rowA, rowB, columnId) =>

@@ -291,6 +291,7 @@ function GridRowView<T extends RowData>({
   activeCol,
   onRowOpen,
 }: GridRowProps<T>) {
+  const { format } = useDesignStrings();
   const offset = checkboxLabel === undefined ? 0 : 1;
   const tabIndexAt = (col: number): 0 | -1 => (col === activeCol ? 0 : -1);
   return (
@@ -332,7 +333,7 @@ function GridRowView<T extends RowData>({
               isEndAligned(column.kind) && 'justify-end text-end tabular-nums',
             )}
           >
-            <GridCellContext value={tabIndex}>{renderCell(column, row.original)}</GridCellContext>
+            <GridCellContext value={tabIndex}>{renderCell(column, row.original, format)}</GridCellContext>
           </div>
         );
       })}

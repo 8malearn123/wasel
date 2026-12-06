@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { ImeiChip } from '../imei-chip';
-import { LOCALE } from '../locale';
 import { Money } from '../money';
 import { StatusBadge } from '../status-badge';
+import type { DesignFormat } from '../strings';
 import type { StatusTone } from '../status-tone';
 import type { Breakpoint } from '../use-media-query';
 
@@ -99,32 +99,24 @@ export function firstSortIsDescending(kind: ColumnKind): boolean {
   return kind === 'number' || kind === 'money' || kind === 'date';
 }
 
-const numberFormat = new Intl.NumberFormat(LOCALE);
-const dateFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-
-/** «2026-12-06» → «6 ديسمبر 2026». The day is a calendar day, so it is read and shown in UTC. */
-export function formatDay(day: string): string {
-  const date = new Date(`${day.slice(0, 10)}T00:00:00Z`);
-  return Number.isNaN(date.getTime()) ? day : dateFormat.format(date);
-}
-
-/** The cell a column's kind draws, unless the column brings its own. */
-export function renderCell<T>(column: TableColumn<T>, row: T): ReactNode {
+/** The cell a column's kind draws, unless the column brings its own. Days and numbers in the app's language. */
+export function renderCell<T>(column: TableColumn<T>, row: T, format: DesignFormat): ReactNode {
   if (column.cell) return column.cell(row);
   const value = column.value(row);
   switch (column.kind) {
     case 'money':
       return typeof value === 'number' ? <Money halalas={value} decimals="always" /> : null;
     case 'number':
-      return typeof value === 'number' ? <span className="tabular-nums">{numberFormat.format(value)}</span> : null;
+      return typeof value === 'number' ? <span className="tabular-nums">{format.number(value)}</span> : null;
     case 'imei':
-      return value ? <ImeiChip imei={String(value)} /> : null;
+      // On the row's own color, so a selected or hovered row has no white box in it.
+      return value ? <ImeiChip imei={String(value)} className="bg-transparent" /> : null;
     case 'status': {
       const status = column.status?.(row);
       return status ? <StatusBadge tone={status.tone}>{status.label}</StatusBadge> : null;
     }
     case 'date':
-      return value ? <span className="whitespace-nowrap">{formatDay(String(value))}</span> : null;
+      return value ? <span className="whitespace-nowrap">{format.day(String(value))}</span> : null;
     case 'text':
       // dir="auto": «iPhone 17 Pro Max» is cut at its own end, with its «…».
       return value === null || value === undefined ? null : (

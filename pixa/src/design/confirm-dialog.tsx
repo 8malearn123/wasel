@@ -42,9 +42,6 @@ export interface ConfirmDialogProps {
   className?: string;
 }
 
-/** Labels that confirm nothing in particular. */
-const vagueLabels = new Set(['موافق', 'نعم', 'تأكيد', 'أكّد', 'ok', 'yes', 'confirm']);
-
 /**
  * «Are you sure?» for actions that are hard or impossible to undo: closing a
  * shift, deleting a product, refunding a sale. It is an alert dialog: it
@@ -77,10 +74,6 @@ export function ConfirmDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const isOpen = open ?? uncontrolledOpen;
-
-  if (import.meta.env.DEV && vagueLabels.has(confirmLabel.trim().toLowerCase())) {
-    console.warn(`ConfirmDialog: «${confirmLabel}» does not name the action. Use the action's own verb, as on the button that opened it.`);
-  }
 
   function setOpen(next: boolean) {
     // While the action runs, the dialog cannot be dismissed.

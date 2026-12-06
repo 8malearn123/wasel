@@ -2,9 +2,10 @@
  * Date ranges for filters: «اليوم», «أمس», «هذا الأسبوع», «هذا الشهر» and a
  * custom range picked with two native date inputs.
  *
- * Days are business days in the shop's time zone (contracts §1.8: Asia/Riyadh
- * by default), written YYYY-MM-DD. The arithmetic is on calendar days only, so
- * it never depends on the browser's own time zone or on daylight saving.
+ * Days are business days in the shop's time zone (contracts 1.8: Asia/Riyadh
+ * by default; `businessDayOf` from @/i18n gives today's), written YYYY-MM-DD.
+ * The arithmetic is on calendar days only, so it never depends on the
+ * browser's own time zone or on daylight saving.
  */
 
 export const periodPresets = ['today', 'yesterday', 'this_week', 'this_month', 'custom'] as const;
@@ -20,13 +21,10 @@ export interface DateRange {
   to: IsoDate | null;
 }
 
-/** The shop's default time zone (contracts §1.8). */
-export const SHOP_TIME_ZONE = 'Asia/Riyadh';
-
 /**
  * The first day of the week, 0 for Sunday. Saudi Arabia's week starts on
- * Sunday (CLDR, and the Sunday–Thursday working week), so «هذا الأسبوع» is
- * Sunday to today.
+ * Sunday (CLDR's firstDay for SA, checked in period.test.ts, and the
+ * Sunday–Thursday working week), so «هذا الأسبوع» is Sunday to today.
  */
 export const SAUDI_WEEK_START = 0;
 
@@ -64,20 +62,6 @@ export function startOfWeek(date: IsoDate, weekStartsOn: number = SAUDI_WEEK_STA
 
 export function startOfMonth(date: IsoDate): IsoDate {
   return `${date.slice(0, 8)}01`;
-}
-
-const dayFormats = new Map<string, Intl.DateTimeFormat>();
-
-/** The business day a moment falls on, in a time zone: 2026-12-05T22:30Z is 2026-12-06 in Riyadh. */
-export function dayIn(timeZone: string, moment: Date | string | number = new Date()): IsoDate {
-  let format = dayFormats.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-    dayFormats.set(timeZone, format);
-  }
-  const parts = format.formatToParts(new Date(moment));
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
-  return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
 /** The days a relative preset covers, from today in the shop. */

@@ -15,10 +15,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
   );
 }
 
-/** The design system in the app's language: its direction, and its words from the catalog. */
+/** The design system in the app's language: its direction, its words from the catalog, and its formatters. */
 function LocalizedDesign({ children }: { children: ReactNode }) {
-  const { direction, t } = useI18n();
-  const strings = useMemo(() => designStrings(t), [t]);
+  const { direction, t, format } = useI18n();
+  const strings = useMemo(() => designStrings(t, format), [t, format]);
   return (
     <DesignProvider direction={direction} strings={strings}>
       {children}

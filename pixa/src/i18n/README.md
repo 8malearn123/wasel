@@ -26,7 +26,8 @@ function Found({ count, at }: { count: number; at: string }) {
   before the first paint, and main.tsx waits for `restoreLanguage()` before
   the first render, so nothing flashes. Other tabs follow.
 - Arabic is in the main bundle; English is its own chunk, fetched only when
-  someone picks it. If it cannot load (offline), the language stays.
+  someone picks it. If it cannot load (offline), the language stays, and
+  `<LanguageSwitch>` says so in a toast, with how to fix it.
 
 ## Add a key
 

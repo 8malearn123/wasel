@@ -8,7 +8,6 @@ import { Input } from '../input';
 import { useDesignStrings, type DesignStrings } from '../strings';
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '../ui/sheet';
 import { useBreakpoint } from '../use-media-query';
-import { formatDay } from './columns';
 import { periodPresets, type PeriodPreset } from './period';
 import { useTableView, type TableViewActions } from './use-table-view';
 import {
@@ -56,16 +55,14 @@ export function FilterBar({ schema, searchLabel, searchPlaceholder, className }:
         <SearchField label={searchLabel} placeholder={searchPlaceholder} query={view.q} onSearch={actions.setQuery} />
         {!wide && schema.filters.length > 0 ? (
           <Sheet>
-            <SheetTrigger className={buttonClasses()}>
+            {/* Its name says how many are on; the badge shows it. */}
+            <SheetTrigger className={buttonClasses()} aria-label={strings.filters.button(count)}>
               <SlidersHorizontal />
               {strings.filters.filters}
               {count > 0 ? (
-                <>
-                  <span aria-hidden className="flex h-6 min-w-6 items-center justify-center rounded-8 bg-ink px-1 text-12 text-panel tabular-nums">
-                    {count}
-                  </span>
-                  <span className="sr-only">{`، ${strings.filters.activeCount(count)}`}</span>
-                </>
+                <span aria-hidden className="flex h-6 min-w-6 items-center justify-center rounded-8 bg-ink px-1 text-12 text-panel tabular-nums">
+                  {strings.format.number(count)}
+                </span>
               ) : null}
             </SheetTrigger>
             <SheetContent>
@@ -258,11 +255,7 @@ function PeriodGroup({
 
 /** A period as words: «هذا الأسبوع», «1 ديسمبر 2026 – 6 ديسمبر 2026», «من 1 ديسمبر 2026». */
 function describePeriod(value: PeriodValue, strings: DesignStrings): string {
-  if (value.preset !== 'custom') return strings.filters.period[value.preset];
-  if (value.from && value.to) return `${formatDay(value.from)} – ${formatDay(value.to)}`;
-  if (value.from) return `${strings.filters.period.from} ${formatDay(value.from)}`;
-  if (value.to) return `${strings.filters.period.to} ${formatDay(value.to)}`;
-  return strings.filters.period.custom;
+  return value.preset === 'custom' ? strings.filters.range(value.from, value.to) : strings.filters.period[value.preset];
 }
 
 function ActiveFilters({ schema, view, actions }: { schema: TableViewSchema; view: TableView; actions: TableViewActions }) {
@@ -274,13 +267,13 @@ function ActiveFilters({ schema, view, actions }: { schema: TableViewSchema; vie
       const picked = view.options[filter.id];
       if (!picked?.length) continue;
       const labels = filter.options.filter((option) => picked.includes(option.value)).map((option) => option.label);
-      chips.push({ key: filter.id, text: `${filter.label}: ${labels.join('، ')}`, remove: () => actions.clearFilter(filter.id) });
+      chips.push({ key: filter.id, text: strings.filters.chip(filter.label, labels), remove: () => actions.clearFilter(filter.id) });
     } else {
       const period = view.periods[filter.id];
       if (!periodIsActive(period) || !period) continue;
       chips.push({
         key: filter.id,
-        text: `${filter.label}: ${describePeriod(period, strings)}`,
+        text: strings.filters.chip(filter.label, [describePeriod(period, strings)]),
         remove: () => actions.clearFilter(filter.id),
       });
     }

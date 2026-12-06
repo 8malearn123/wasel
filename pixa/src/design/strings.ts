@@ -2,13 +2,14 @@ import { createContext, useContext } from 'react';
 import type { PeriodPreset } from './table/period';
 
 /**
- * The few words the design system needs inside its own components (an
- * accessible name, a «copied» confirmation). Components hard-code no
- * user-facing text: the app passes these through <DesignProvider>, and plan
- * 2.6 fills them from the translation catalog.
+ * The words the design system needs inside its own components (an accessible
+ * name, a «copied» confirmation), and its two formatters. Components
+ * hard-code no user-facing text: the app passes these through
+ * <DesignProvider>, from the catalog in its language
+ * (src/app/design-strings.ts, keys `design.*`).
  *
- * Words that carry a number are functions, so the app can apply Arabic plural
- * rules (one, two, few, many) and format the number with LOCALE.
+ * Words that carry a number or a name are functions, so the catalog can pick
+ * the plural form and put the value where its language puts it.
  */
 export interface DesignStrings {
   /** Read after every amount, for the Riyal sign: «ريال». */
@@ -27,9 +28,18 @@ export interface DesignStrings {
   cancel: string;
   /** The name of the region toasts appear in (F6 reaches it from the keyboard). */
   notifications: string;
+  /** Days and plain numbers in the app's language (useFormat()). Money is <Money>'s own. */
+  format: DesignFormat;
   table: TableStrings;
   filters: FilterStrings;
   stepper: StepperStrings;
+}
+
+export interface DesignFormat {
+  /** A business day, YYYY-MM-DD, as it reads: «6 ديسمبر 2026». */
+  day: (day: string) => string;
+  /** A plain number: «1,250». */
+  number: (value: number) => string;
 }
 
 export interface TableStrings {
@@ -41,11 +51,13 @@ export interface TableStrings {
   selected: (count: number) => string;
   /** Unticks every row. */
   clearSelection: string;
-  /** Above the rows: «2,000 فاتورة» or, when filtered, «128 من 2,000». */
+  /** Above the rows: «2,000 نتيجة» or, when narrowed, «128 من 2,000». */
   rowCount: (shown: number, total: number) => string;
   /** The sort menu on phones, where there are no column headers. */
   sort: string;
-  /** The sort menu's options, by the kind of column. */
+  /** One option of the sort menu: «الإجمالي: الأكثر أولًا». */
+  sortOption: (column: string, order: string) => string;
+  /** The sort menu's orders, by the kind of column. */
   sortOrder: Record<'text' | 'number' | 'date', { ascending: string; descending: string }>;
   /** When the search and filters leave no rows. */
   noResults: string;
@@ -58,22 +70,26 @@ export interface TableStrings {
 }
 
 export interface FilterStrings {
-  /** The button that opens the filters on a phone, and the sheet's title. */
+  /** The filters sheet's title on a phone. */
   filters: string;
-  /** The button's count, read with it: «3 مفعّلة». */
-  activeCount: (count: number) => string;
+  /** The button that opens it, named with how many are on: «الفلاتر، فلتران مفعّلان». */
+  button: (activeCount: number) => string;
   /** Removes every filter and the search. */
   clearAll: string;
   /** A summary chip's remove button: «أزل «الحالة: مدفوعة»». */
-  remove: (filter: string) => string;
+  remove: (chip: string) => string;
   /** The search, as a summary chip: «البحث: أحمد». */
   searchChip: (query: string) => string;
+  /** A filter, as a summary chip: «الحالة: مدفوعة، آجلة». */
+  chip: (filter: string, values: readonly string[]) => string;
   /** Closes the filters sheet. */
   showResults: string;
-  /** The heading over the active filters. */
+  /** The summary's name. */
   active: string;
-  /** The date range filter. */
+  /** The period chips, and the custom range's two date fields. */
   period: Record<PeriodPreset | 'all', string> & { from: string; to: string };
+  /** A custom range as a summary chip, from YYYY-MM-DD days: «1 ديسمبر 2026 – 6 ديسمبر 2026», «من 1 ديسمبر 2026». */
+  range: (from: string | undefined, to: string | undefined) => string;
 }
 
 export interface StepperStrings {

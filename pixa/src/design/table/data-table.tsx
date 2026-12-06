@@ -1,6 +1,7 @@
 import type { RowData } from '@tanstack/react-table';
 import { ArrowDownUp, RotateCw, SearchX, X } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { businessDayOf } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { Button, IconButton } from '../button';
 import { buttonClasses } from '../button-classes';
@@ -19,7 +20,7 @@ import { useBreakpoint } from '../use-media-query';
 import { firstSortIsDescending, isSortable, sortWording, type TableColumn } from './columns';
 import { GridView } from './grid-view';
 import { ListView, type PhoneRow } from './list-view';
-import { dayIn, SHOP_TIME_ZONE, type IsoDate } from './period';
+import type { IsoDate } from './period';
 import { useTableModel } from './table-model';
 import { useTableView } from './use-table-view';
 import { isNarrowed, type SortState, type TableViewSchema } from './view';
@@ -71,7 +72,11 @@ export interface DataTableProps<T extends RowData> {
   /** When there are no rows at all (not when the filters leave none): an EmptyState with the way to the first row. */
   empty?: ReactNode;
   server?: DataTableServer;
-  /** Today in the shop, for «اليوم» and «هذا الأسبوع». Asia/Riyadh's today by default. */
+  /**
+   * Today in the shop, for «اليوم» and «هذا الأسبوع»: the business day of the
+   * server's clock when the page has it (contracts 1.8). By default, today in
+   * Asia/Riyadh by the device's clock.
+   */
   today?: IsoDate;
   className?: string;
 }
@@ -113,7 +118,9 @@ export function DataTable<T extends RowData>({
   const lg = useBreakpoint('lg');
   const xl = useBreakpoint('xl');
   const [view, actions] = useTableView(schema);
-  const shopToday = useMemo(() => today ?? dayIn(SHOP_TIME_ZONE), [today]);
+  // Read once, when the table mounts: «اليوم» stays the day the page opened on.
+  const [deviceToday] = useState(() => businessDayOf(Date.now()));
+  const shopToday = today ?? deviceToday;
 
   const table = useTableModel({
     data,
@@ -249,7 +256,7 @@ export function DataTable<T extends RowData>({
                     : ([false, true] as const);
                   return orders.map((desc) => (
                     <DropdownMenuRadioItem key={`${column.id}-${desc}`} value={`${desc ? '-' : ''}${column.id}`}>
-                      {`${column.header}: ${desc ? wording.descending : wording.ascending}`}
+                      {strings.table.sortOption(column.header, desc ? wording.descending : wording.ascending)}
                     </DropdownMenuRadioItem>
                   ));
                 })}

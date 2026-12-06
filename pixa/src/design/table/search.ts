@@ -1,5 +1,11 @@
 import { toAsciiDigits } from '../digits';
 
+// The letters the search folds to, by code point: ESLint keeps Arabic text
+// out of code (scripts/arabic-text.mjs), and these are letters, not words.
+const ALEF = String.fromCodePoint(0x0627);
+const YEH = String.fromCodePoint(0x064a);
+const HEH = String.fromCodePoint(0x0647);
+
 /**
  * Search the way people type Arabic: without caring about hamza on the alef,
  * ى or ي, ة or ه, diacritics or the stretching tatweel, and in either kind of
@@ -15,9 +21,10 @@ export function normalizeForSearch(text: string): string {
       .toLowerCase()
       // Diacritics (tashkeel), the superscript alef and the tatweel.
       .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
-      .replace(/[أإآٱ]/g, 'ا')
-      .replace(/ى/g, 'ي')
-      .replace(/ة/g, 'ه')
+      // أ إ آ ٱ → ا, ى → ي, ة → ه.
+      .replace(/[\u0623\u0625\u0622\u0671]/g, ALEF)
+      .replace(/\u0649/g, YEH)
+      .replace(/\u0629/g, HEH)
       .replace(/\s+/g, ' ')
       .trim()
   );

@@ -11,9 +11,14 @@ import { Button, Money, MoneySurface, StatGroup, StatTile } from '@/design';
 
 The app wraps everything in `<DesignProvider strings={…}>` once
 (`src/app/providers.tsx`). It sets the text direction for Base UI, Lucide's
-defaults (20px, stroke 1.75), the tooltip delay, and the few words the
-components need (`strings.ts`). Components hard-code no user-facing text.
-Tests use `renderWithDesign` from `src/test/render.tsx`.
+defaults (20px, stroke 1.75), the tooltip delay, and the words and
+formatters the components need (`strings.ts`), in the app's language:
+`designStrings(t, format)` (`src/app/design-strings.ts`) builds them from the
+catalog's `design.*` keys and `useFormat()` (`src/i18n/README.md`).
+Components hard-code no user-facing text. Tests use `renderWithDesign` from
+`src/test/render.tsx`, with the Arabic catalog. t() wraps a text value that
+is not plain Arabic words («الفاتورة 1024», «iPhone 17») in a bidi isolate,
+so match such text with `bare()` from the same file.
 
 ## Tokens
 
@@ -148,20 +153,24 @@ start and end instead of left and right, `className` as a plain string, a
 ## Lists
 
 ```tsx
-const schema: TableViewSchema = {           // once, outside the component
+const t = useT();
+const schema = useMemo<TableViewSchema>(() => ({   // changes only with the language
   sortable: ['number', 'customer', 'total'],
   defaultSort: { id: 'number', desc: true },
   filters: [
-    { type: 'period', id: 'day', label: 'التاريخ' },
-    { type: 'options', id: 'status', label: 'الحالة', options: [{ value: 'paid', label: 'مدفوعة' }] },
+    { type: 'period', id: 'day', label: t('sales.day') },
+    { type: 'options', id: 'status', label: t('sales.status'), options: [{ value: 'paid', label: t('sales.paid') }] },
   ],
-};
+}), [t]);
 
-<FilterBar schema={schema} searchLabel="ابحث في الفواتير" />
-<DataTable label="فواتير المبيعات" data={sales} columns={columns} schema={schema}
-  getRowId={(sale) => sale.id} rowLabel={(sale) => `الفاتورة ${sale.number}`}
+<FilterBar schema={schema} searchLabel={t('sales.search')} />
+<DataTable label={t('screens.sales.title')} data={sales} columns={columns} schema={schema}
+  getRowId={(sale) => sale.id} rowLabel={(sale) => t('sales.row', { number: sale.number })}
   phone={phone} onRowOpen={open} selection={{ actions: (rows, clear) => … }} />
 ```
+
+(The keys are examples. The gallery writes its Arabic directly, as
+`src/app/dev/` may.)
 
 - **Columns say what they hold** (`kind`): `text`, `number`, `money`
   (halalas), `imei`, `status`, `date`. The kind sets the cell (`<Money>`,
@@ -179,8 +188,13 @@ const schema: TableViewSchema = {           // once, outside the component
 - **The search** runs 250ms after typing stops, or on Enter. It reads Arabic
   as it is typed: hamza forms, ى/ي, ة/ه, diacritics and tatweel do not
   matter, nor do Arabic-Indic digits or the spaces and dashes in a number.
-- **Periods** are the shop's business days (Asia/Riyadh); the week starts on
-  Sunday. «مخصص» uses the browser's own date fields.
+- **Periods** are the shop's business days (`YYYY-MM-DD` in
+  `SHOP_TIME_ZONE`, Asia/Riyadh, from `businessDayOf` in `@/i18n`), and the
+  week starts on Sunday, as CLDR has it for Saudi Arabia (`period.test.ts`
+  checks). «اليوم» is read once when the table mounts; pass the server's
+  day as `today` when the screen has it (contracts 1.8). «مخصص» uses the
+  browser's own date fields. Days and plain numbers in cells, chips and
+  counts come from `useFormat()` (`strings.format`).
 - **From md (768px) a grid, below it a list of rows.** At 834 (iPad portrait)
   the six columns of the sales ledger fit with room to spare (screenshots);
   at 390 they would need sideways scrolling, so a phone gets rows of a
@@ -193,7 +207,7 @@ const schema: TableViewSchema = {           // once, outside the component
 - **Both are virtualized against the window** (TanStack Virtual), with fixed
   row heights (56px grid, 72px list), so the page scrolls as one and 2,000
   rows draw about thirty. Rows on screen are memoized: keep `columns`,
-  `phone` and `onRowOpen` stable (module constants or `useMemo`).
+  `phone` and `onRowOpen` stable (`useMemo` on `t` when they hold words).
 - **Client mode** searches, filters and sorts in the browser (TanStack
   Table). Measured on the gallery's 2,000 invoices (`lists-perf.spec.ts`,
   click to painted frame, median of three): 12–25ms in Chromium, 52–63ms
@@ -213,8 +227,7 @@ const schema: TableViewSchema = {           // once, outside the component
   22, 250ms, swipe to close, focus held inside and given back, Escape, and
   the home indicator's safe area. Its footer holds the actions.
 - **ConfirmDialog** (Base UI AlertDialog): the button names the action
-  («أقفل الوردية», never «موافق»; a vague label warns in development), the
-  text says what follows. An action that cannot be undone (`destructive`)
+  («أقفل الوردية», never «موافق»), the text says what follows. An action that cannot be undone (`destructive`)
   gets the white secondary button, not orange and not red: orange marks the
   next step we push (rule 2) and red is a status color (rule 3); focus starts
   on «تراجع». Otherwise the action is the orange button and takes focus. When
@@ -247,7 +260,9 @@ first page that lists something.
 | tokens.css matches tokens.ts | `scripts/build-tokens.test.ts` |
 | Money and IMEI formatting, StatusBadge tones, components, theme | `*.test.ts(x)` here, `src/lib/utils.test.ts` (`cn`) |
 | The real font's ten Latin digits have one width (400, 500, 600) | `tests/e2e/font.spec.ts` |
-| The URL view (parse, write, round trips), periods, Arabic search, grid keys, plurals | `table/*.test.ts`, `src/app/design-strings.test.ts` |
+| The URL view (parse, write, round trips), periods and the Saudi week, Arabic search, grid keys | `table/*.test.ts` |
+| The design words in Arabic and English: plurals, isolates, chips, ranges, «تراجع» | `src/app/design-strings.test.ts` |
+| The language switch's toast when English cannot load | `src/app/language-switch.test.tsx` |
 | DataTable and FilterBar: phone list, URL filters, sort, selection, grid keys | `table/data-table.test.tsx` |
 | ConfirmDialog, Toast and Stepper | `overlays.test.tsx` |
 | axe (no serious or critical) on every gallery page in light and dark, theme switch, dialog and menu focus, 44px targets on every page | `tests/e2e/gallery.spec.ts` (Chromium and WebKit) |

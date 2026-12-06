@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { holdsFocus, openGallery, watchForErrors } from './support';
+import { holdsFocus, keysKeepFocusIn, openGallery, watchForErrors } from './support';
 
 const LEDGER = 'فواتير المبيعات';
 
@@ -133,7 +133,8 @@ test.describe('the ledger from md: a grid', () => {
     await expect(page.getByRole('columnheader', { name: 'العميل' })).toHaveAttribute('aria-sort', 'ascending');
     await expect(count).toHaveText(narrowed ?? '');
     // The summary names what narrows the list.
-    await expect(page.getByRole('button', { name: 'أزل «البحث: عبدالله»' })).toBeVisible();
+    // «أزل «البحث: عبدالله»», with the chip's text isolated inside it.
+    await expect(page.getByRole('button', { name: 'البحث: عبدالله' })).toBeVisible();
 
     // «مسح الكل» clears the search and the filters, and keeps the sort.
     await bar.getByRole('button', { name: 'مسح الكل' }).click();
@@ -181,10 +182,10 @@ test.describe('the ledger on a phone: a list of rows', () => {
     const sheet = page.getByRole('dialog', { name: 'الفلاتر' });
     await expect(sheet).toBeVisible();
     await expect.poll(() => holdsFocus(sheet)).toBe(true);
-    for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
-      await page.keyboard.press(key);
-      expect(await holdsFocus(sheet), `focus left the sheet after ${key}`).toBe(true);
-    }
+    await keysKeepFocusIn(page, sheet, [
+      ...Array<string>(12).fill('Tab'),
+      ...Array<string>(3).fill('Shift+Tab'),
+    ]);
 
     // A change applies at once, under the sheet.
     await sheet.getByText('آجلة', { exact: true }).click();

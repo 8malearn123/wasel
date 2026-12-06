@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderWithDesign } from '@/test/render';
+import { bare, renderWithDesign } from '@/test/render';
 import { Button } from '../button';
 import type { TableColumn } from './columns';
 import { DataTable } from './data-table';
@@ -157,8 +157,8 @@ describe('DataTable on a phone (a list of rows)', () => {
   it('ticks rows and hands them to the bulk action, then clears', () => {
     onBulk.mockClear();
     renderWithDesign(<Ledger />, { url: '/' });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'اختر الفاتورة 1002' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'اختر الفاتورة 1004' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: bare('اختر الفاتورة 1002') }));
+    fireEvent.click(screen.getByRole('checkbox', { name: bare('اختر الفاتورة 1004') }));
     expect(screen.getByText('المحدد: 2')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'اطبع' }));
     expect(onBulk).toHaveBeenCalledWith([1002, 1004]);
@@ -174,7 +174,7 @@ describe('FilterBar', () => {
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(url()).toBe('?q=فهد');
     expect(listedNumbers()).toEqual(['1003']);
-    expect(screen.getByRole('button', { name: 'أزل «البحث: فهد»' })).toBeDefined();
+    expect(screen.getByRole('button', { name: bare('أزل «البحث: فهد»') })).toBeDefined();
   });
 
   it('runs the search 250ms after typing stops', () => {
@@ -197,8 +197,7 @@ describe('FilterBar', () => {
 
   it('opens its filters in a sheet on a phone, and counts the active ones', () => {
     renderWithDesign(<Ledger />, { url: '/?status=paid&day=this_week' });
-    const open = screen.getByRole('button', { name: /الفلاتر/ });
-    expect(open.textContent).toContain('فلتران مفعّلان');
+    const open = screen.getByRole('button', { name: 'الفلاتر، فلتران مفعّلان' });
     fireEvent.click(open);
     const sheet = screen.getByRole('dialog', { name: 'الفلاتر' });
     fireEvent.click(within(sheet).getByRole('checkbox', { name: 'آجلة' }));
@@ -264,7 +263,7 @@ describe('DataTable from md (a grid)', () => {
     const firstHeader = screen.getByRole('checkbox', { name: 'اختر كل النتائج' });
     firstHeader.focus();
     fireEvent.keyDown(firstHeader, { key: 'ArrowDown' });
-    const rowBox = screen.getByRole('checkbox', { name: 'اختر الفاتورة 1001' });
+    const rowBox = screen.getByRole('checkbox', { name: bare('اختر الفاتورة 1001') });
     expect(document.activeElement).toBe(rowBox);
     fireEvent.keyDown(rowBox, { key: 'ArrowLeft' });
     const numberCell = document.activeElement as HTMLElement;
@@ -278,7 +277,7 @@ describe('DataTable from md (a grid)', () => {
 
   it('keeps focus on an IMEI cell with no IMEI (no copy button to land on)', () => {
     renderWithDesign(<Ledger />, { url: '/' });
-    const rowBox = screen.getByRole('checkbox', { name: 'اختر الفاتورة 1002' });
+    const rowBox = screen.getByRole('checkbox', { name: bare('اختر الفاتورة 1002') });
     rowBox.focus();
     for (let step = 0; step < 3; step += 1) fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowLeft' });
     const imeiCell = document.activeElement as HTMLElement;

@@ -22,6 +22,7 @@ export { LOCALE } from './locale';
 export { DesignProvider, type DesignProviderProps } from './provider';
 export {
   useDesignStrings,
+  type DesignFormat,
   type DesignStrings,
   type FilterStrings,
   type StepperStrings,
@@ -57,13 +58,7 @@ export { Stepper, type StepperProps, type StepperStep } from './stepper';
 export { useToast, type ToastAction, type ToastApi } from './use-toast';
 
 // Lists: DataTable, FilterBar and the view in the URL
-export {
-  columnTracks,
-  formatDay,
-  type CellValue,
-  type ColumnKind,
-  type TableColumn,
-} from './table/columns';
+export { columnTracks, type CellValue, type ColumnKind, type TableColumn } from './table/columns';
 export { DataTable, type DataTableProps, type DataTableSelection, type DataTableServer } from './table/data-table';
 export { FilterBar, SEARCH_DEBOUNCE_MS, type FilterBarProps } from './table/filter-bar';
 export { useGridCellTabIndex } from './table/grid-cell';
@@ -71,13 +66,11 @@ export { moveInGrid, type GridPosition, type GridSize } from './table/grid-keys'
 export type { PhoneRow } from './table/list-view';
 export {
   addDays,
-  dayIn,
   inRange,
   isIsoDate,
   periodPresets,
   resolvePreset,
   SAUDI_WEEK_START,
-  SHOP_TIME_ZONE,
   startOfMonth,
   startOfWeek,
   type DateRange,

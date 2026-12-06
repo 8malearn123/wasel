@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { blockingViolations, holdsFocus, openGallery, watchForErrors } from './support';
+import { blockingViolations, holdsFocus, keysKeepFocusIn, openGallery, watchForErrors } from './support';
 
 const OVERLAYS = '/overlays';
 
@@ -35,10 +35,7 @@ for (const { width, height, side } of [
       await expect(sheet).toHaveCSS('border-top-left-radius', '0px');
     }
 
-    for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
-      await page.keyboard.press(key);
-      expect(await holdsFocus(sheet), `focus left the sheet after ${key}`).toBe(true);
-    }
+    await keysKeepFocusIn(page, sheet, ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']);
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(trigger).toBeFocused();

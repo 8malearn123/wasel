@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dayIn, inRange, isIsoDate, resolvePreset, SHOP_TIME_ZONE, startOfMonth, startOfWeek } from './period';
+import { LOCALES } from '@/i18n';
+import { addDays, inRange, isIsoDate, resolvePreset, SAUDI_WEEK_START, startOfMonth, startOfWeek } from './period';
 
 // 2026-12-06 is a Sunday: the first day of the Saudi week.
 const SUNDAY = '2026-12-06';
@@ -56,10 +57,16 @@ describe('resolvePreset', () => {
   });
 });
 
-describe('dayIn', () => {
-  it('reads the business day in Riyadh (UTC+3), not in the browser', () => {
-    expect(dayIn(SHOP_TIME_ZONE, '2026-12-05T20:59:59Z')).toBe('2026-12-05');
-    expect(dayIn(SHOP_TIME_ZONE, '2026-12-05T21:00:00Z')).toBe('2026-12-06');
+describe('the Saudi week', () => {
+  it('starts on Sunday, as CLDR says for SA', () => {
+    // getWeekInfo() (weekInfo in older engines): firstDay 7 is Sunday, in ISO numbering.
+    const locale = new Intl.Locale(LOCALES.ar) as Intl.Locale & {
+      getWeekInfo?: () => { firstDay: number };
+      weekInfo?: { firstDay: number };
+    };
+    const firstDay = (locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay;
+    expect(firstDay).toBe(7);
+    expect(SAUDI_WEEK_START).toBe(firstDay! % 7);
   });
 });
 

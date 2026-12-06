@@ -55,3 +55,16 @@ export async function blockingViolations(page: Page) {
 export function holdsFocus(locator: Locator): Promise<boolean> {
   return locator.evaluate((element) => element.contains(document.activeElement));
 }
+
+/**
+ * Presses each key in turn and checks that focus stays inside a modal. Tab
+ * past either end lands on Base UI's focus guard, just outside the popup,
+ * which hands focus back on the next animation frame: so wait for it, rather
+ * than read the very moment after the key.
+ */
+export async function keysKeepFocusIn(page: Page, modal: Locator, keys: readonly string[]) {
+  for (const key of keys) {
+    await page.keyboard.press(key);
+    await expect.poll(() => holdsFocus(modal), { message: `focus left after ${key}` }).toBe(true);
+  }
+}

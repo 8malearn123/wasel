@@ -4,17 +4,14 @@ import {
   Button,
   Checkbox,
   DataTable,
-  dayIn,
   EmptyState,
   FilterBar,
-  formatDay,
   ImeiChip,
   inRange,
   Money,
   normalizeForSearch,
   normalizeQuery,
   resolvePreset,
-  SHOP_TIME_ZONE,
   Sheet,
   SheetBody,
   SheetContent,
@@ -29,6 +26,7 @@ import {
   type TableColumn,
   type TableViewSchema,
 } from '@/design';
+import { businessDayOf, useFormat } from '@/i18n';
 import { makeLedger, saleMethods, saleStatuses, type Sale, type SaleMethod, type SaleStatus } from './demo-ledger';
 import { Caption, Code, GallerySection, Panel } from './gallery-layout';
 
@@ -64,9 +62,15 @@ const columns: readonly TableColumn<Sale>[] = [
   { id: 'total', header: 'الإجمالي', kind: 'money', value: (sale) => sale.total },
 ];
 
+/** The phone row's second line: the day as the app's language writes it, and the status. */
+function SaleWhen({ sale }: { sale: Sale }) {
+  const format = useFormat();
+  return `${format.date(sale.day)}، ${saleStatuses[sale.status].label}`;
+}
+
 const phone = {
   primary: (sale: Sale) => `فاتورة ${sale.number} · ${sale.customer}`,
-  secondary: (sale: Sale) => `${formatDay(sale.day)}، ${saleStatuses[sale.status].label}`,
+  secondary: (sale: Sale) => <SaleWhen sale={sale} />,
   trailing: (sale: Sale) => <Money halalas={sale.total} decimals="always" />,
 };
 
@@ -75,6 +79,7 @@ const rowId = (sale: Sale) => sale.id;
 
 function SaleSheet({ sale, onClose }: { sale: Sale | null; onClose: () => void }) {
   const toast = useToast();
+  const format = useFormat();
   return (
     <Sheet open={sale !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent>
@@ -82,7 +87,7 @@ function SaleSheet({ sale, onClose }: { sale: Sale | null; onClose: () => void }
           <>
             <SheetHeader>
               <SheetTitle>{`فاتورة ${sale.number}`}</SheetTitle>
-              <SheetDescription>{`${sale.customer}، ${formatDay(sale.day)}`}</SheetDescription>
+              <SheetDescription>{`${sale.customer}، ${format.date(sale.day)}`}</SheetDescription>
             </SheetHeader>
             <SheetBody>
               <dl className="flex flex-col">
@@ -136,7 +141,7 @@ function Ledger() {
     <GallerySection
       id="data-table"
       title="DataTable و FilterBar"
-      description="2,000 فاتورة في الذاكرة، والبحث والترتيب والفلاتر في الرابط. من 768px جدول برأس ثابت، وتحته قائمة صفوف بلا تمرير جانبي. الأسهم تتنقل بين الخلايا، والمسافة تحدد الصف، وEnter يفتحه."
+      description="2,000 فاتورة في الذاكرة، والبحث والترتيب والفلاتر في الرابط. من 768px جدول برأس ثابت، وتحته قائمة صفوف بلا تمرير جانبي. الأسهم تتنقل بين الخلايا، ومفتاح المسافة يحدد الصف، ومفتاح Enter يفتحه."
     >
       <FilterBar
         schema={ledgerSchema}
@@ -185,11 +190,14 @@ const serverSchema: TableViewSchema = {
 
 const serverColumns = columns.filter((column) => ['number', 'customer', 'day', 'status', 'total', 'phone'].includes(column.id));
 
+/** Today in the shop when the gallery loaded: the fake server's clock. */
+const galleryToday = businessDayOf(Date.now());
+
 /** A pretend server: 10,000 invoices, searched, filtered and sorted there, 50 at a time after 500ms. */
 function useFakeServer(failNextRef: RefObject<boolean>): CursorSource<Sale> {
   return useMemo(() => {
-    const all = makeLedger(10_000, dayIn(SHOP_TIME_ZONE), 7);
-    const today = dayIn(SHOP_TIME_ZONE);
+    const all = makeLedger(10_000, galleryToday, 7);
+    const today = galleryToday;
     return async ({ view, cursor, limit, signal }) => {
       await new Promise((resolve, reject) => {
         const timer = window.setTimeout(resolve, 500);
