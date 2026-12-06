@@ -154,8 +154,8 @@ function Contrast() {
                         pair.bg === 'panel' && 'border border-line',
                       )}
                     >
-                      {/* A non-text pair is a shape (a border, an outline), so its sample is one too. */}
-                      {pair.kind === 'text' ? 'نص' : <span className={cn('size-4 rounded-pixel', swatchClasses[pair.fg])} />}
+                      {/* A non-text pair is a border or an edge, so its sample is a line, not text. */}
+                      {pair.kind === 'text' ? 'نص' : <span className={cn('h-1 w-6', swatchClasses[pair.fg])} />}
                     </span>
                     <span dir="ltr" className="text-13 whitespace-nowrap">
                       {pair.fg} / {pair.bg}
@@ -284,7 +284,7 @@ function SpaceAndShape() {
             {spacingScale.map((px) => (
               <li key={px} className="flex items-center gap-3">
                 <span className="w-8 text-12 text-ink-2 tabular-nums">{px}</span>
-                <span className={cn('h-3 rounded-pixel bg-ink-2', spacingClasses[px])} />
+                <span className={cn('h-3 bg-ink-2', spacingClasses[px])} />
               </li>
             ))}
           </ul>
