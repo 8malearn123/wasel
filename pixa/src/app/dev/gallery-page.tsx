@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { PageHeader } from '@/design';
+import { LanguageSwitch } from '../language-switch';
 import { ComponentsDemo } from './components-demo';
 import { Foundations } from './foundations';
 import { SurfacesDemo } from './surfaces-demo';
@@ -23,7 +24,12 @@ export function GalleryPage() {
       <PageHeader
         title="نظام التصميم"
         description="«الدرج»: الألوان، والخط، والمكوّنات، بالفاتح والداكن."
-        actions={<ThemeSwitch />}
+        actions={
+          <>
+            <LanguageSwitch />
+            <ThemeSwitch />
+          </>
+        }
       />
       <Foundations />
       <ComponentsDemo />

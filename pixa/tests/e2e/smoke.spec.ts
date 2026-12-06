@@ -41,7 +41,7 @@ test('a deep link renders the in-app 404 page', async ({ page }) => {
   expect(response?.status()).toBe(200);
   await expect(page.getByRole('heading', { level: 1, name: NOT_FOUND })).toBeVisible();
 
-  await page.getByRole('link', { name: 'العودة إلى الرئيسية' }).click();
+  await page.getByRole('link', { name: 'ارجع إلى الرئيسية' }).click();
   await expect(page).toHaveURL(/\/v2$/);
   await expect(page.getByRole('heading', { level: 1, name: HOME })).toBeVisible();
   expect(problems).toEqual([]);

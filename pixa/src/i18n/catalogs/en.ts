@@ -1,0 +1,179 @@
+import { pluralEn } from '../plural';
+import type { Catalog } from '../types';
+
+/**
+ * The English catalog: the same keys as ar.ts, in natural English rather
+ * than word for word. Typed as `Catalog`, so a missing or extra key, or a
+ * dropped `{placeholder}`, fails `tsc`.
+ *
+ * It loads on its own (a separate chunk), only when someone picks English.
+ * British spelling ("Cancelled"), dates day first, a 12-hour clock: the
+ * conventions of English in the Gulf.
+ */
+export const en: Catalog = {
+  shell: {
+    home: {
+      title: 'PIXA — the new version is being built',
+    },
+    notFound: {
+      title: 'Page not found',
+      description: 'The link may have changed, or the page was removed.',
+      action: 'Go back home',
+    },
+    routeError: {
+      title: 'Something went wrong',
+      fix: 'Reload PIXA. If it happens again, tell us what you were doing just before.',
+      action: 'Reload PIXA',
+    },
+  },
+
+  language: {
+    label: 'Language',
+    ar: 'العربية',
+    en: 'English',
+  },
+
+  nav: {
+    today: 'Today',
+    sell: 'Sell',
+    sales: 'Sales',
+    repairs: 'Repairs',
+    inventory: 'Inventory',
+    customers: 'Customers',
+    reports: 'Reports',
+    store: 'Online store',
+    addons: 'Add-ons',
+    settings: 'Settings',
+    scan: 'Scan',
+    more: 'More',
+    account: 'Account',
+    signOut: 'Sign out',
+  },
+
+  screens: {
+    sell: {
+      parked: 'Parked sales',
+      shift: 'Shift',
+    },
+    sales: {
+      invoices: 'Invoices',
+      returns: 'Returns',
+      storeOrders: 'Store orders',
+      repairInvoices: 'Repair invoices',
+    },
+    repairs: {
+      tickets: 'Tickets',
+      board: 'Technician board',
+      warranties: 'Warranties',
+    },
+    inventory: {
+      products: 'Products',
+      devices: 'Devices',
+      receiving: 'Receiving',
+      stocktake: 'Stocktake',
+      suppliers: 'Suppliers',
+      purchaseOrders: 'Purchase orders',
+      transfers: 'Transfers',
+    },
+    customers: {
+      loyalty: 'Loyalty',
+      campaigns: 'Campaigns',
+    },
+    reports: {
+      salesProfit: 'Sales and profit',
+      vat: 'VAT',
+      inventoryValuation: 'Inventory valuation',
+      shifts: 'Shifts',
+      finance: 'Finance',
+    },
+    store: {
+      storefront: 'Storefront',
+      orders: 'Orders',
+      shipping: 'Shipping',
+    },
+    addons: {
+      monthlyBill: 'Your monthly bill',
+    },
+    settings: {
+      shop: 'Shop',
+      branches: 'Branches',
+      team: 'Team and roles',
+      subscription: 'Subscription',
+      printing: 'Printing and devices',
+      receipt: 'Receipt',
+    },
+    pages: {
+      device: 'Device',
+      deviceHistory: 'Device history',
+      invoice: 'Invoice',
+      customer: 'Customer',
+      ticket: 'Ticket',
+    },
+  },
+
+  roles: {
+    owner: 'Owner',
+    manager: 'Manager',
+    cashier: 'Cashier',
+    technician: 'Technician',
+    accountant: 'Accountant',
+  },
+
+  addons: {
+    base: 'PIXA plan',
+    extra_branch: 'Extra branch',
+    repairs: 'Repairs',
+    online_store: 'Online store',
+    loyalty_marketing: 'Loyalty and marketing',
+    accounting: 'Accounting',
+    message_credits: 'Message credits',
+  },
+
+  actions: {
+    save: { label: 'Save', done: 'Saved' },
+    cancel: { label: 'Cancel', done: 'Cancelled' },
+    close: { label: 'Close', done: 'Closed' },
+    add: { label: 'Add', done: 'Added' },
+    edit: { label: 'Edit', done: 'Edited' },
+    delete: { label: 'Delete', done: 'Deleted' },
+    search: {
+      label: 'Search',
+      done: pluralEn({ zero: 'No results', one: '1 result', other: '{count} results' }),
+    },
+    scan: { label: 'Scan', done: 'Scanned' },
+    retry: { label: 'Try again', done: 'That worked' },
+  },
+
+  counts: {
+    devices: pluralEn({ zero: 'No devices', one: '1 device', other: '{count} devices' }),
+    items: pluralEn({ zero: 'No items', one: '1 item', other: '{count} items' }),
+    invoices: pluralEn({ zero: 'No invoices', one: '1 invoice', other: '{count} invoices' }),
+  },
+
+  time: {
+    justNow: 'just now',
+    minutesAgo: pluralEn({ zero: 'less than a minute ago', one: '1 minute ago', other: '{count} minutes ago' }),
+    hoursAgo: pluralEn({ zero: 'less than an hour ago', one: '1 hour ago', other: '{count} hours ago' }),
+    daysAgo: pluralEn({ zero: 'today', one: 'yesterday', other: '{count} days ago' }),
+    inMinutes: pluralEn({ zero: 'in less than a minute', one: 'in 1 minute', other: 'in {count} minutes' }),
+    inHours: pluralEn({ zero: 'in less than an hour', one: 'in 1 hour', other: 'in {count} hours' }),
+    inDays: pluralEn({ zero: 'today', one: 'tomorrow', other: 'in {count} days' }),
+  },
+
+  format: {
+    date: '{day} {month} {year}',
+    dayMonth: '{day} {month}',
+    weekdayDate: '{weekday}, {day} {month} {year}',
+    weekdayDayMonth: '{weekday}, {day} {month}',
+    time: '{hour}:{minute} {dayPeriod}',
+    dateTime: '{date}, {time}',
+  },
+
+  design: {
+    currency: 'riyals',
+    copy: 'Copy number',
+    copied: 'Number copied',
+    copyFailed: 'Couldn’t copy automatically. The number is selected, so copy it by hand.',
+    loading: 'Loading',
+  },
+};
