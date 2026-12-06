@@ -84,54 +84,87 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Later jobs (plan 2.3). Each one is switched on by the phase that brings
-  # the code it checks.
+  # The database (plan 2.3, 3.6). The same migrations and tests on PGlite, the
+  # Postgres the demo runs in the browser, and on Supabase's own Postgres 17,
+  # where the product will run. A throwaway local database only: no secrets,
+  # never v1's live project.
   # ---------------------------------------------------------------------------
 
-  # TODO(plan 2.3, phase 3): SQL tests on PGlite, the Postgres the demo runs
-  # in the browser.
-  # sql-pglite:
-  #   name: sql (PGlite)
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v7
-  #     - uses: actions/setup-node@v7
-  #       with:
-  #         node-version-file: pixa/.nvmrc
-  #         cache: npm
-  #         cache-dependency-path: pixa/package-lock.json
-  #     - run: npm --prefix pixa ci
-  #     - run: npm --prefix pixa run test:db
+  sql-pglite:
+    name: sql (PGlite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
 
-  # TODO(plan 2.3, phase 3): the same SQL tests on real Postgres 17 from
-  # `supabase start`, required from the first PR that adds SQL: PGlite runs a
-  # different Postgres version than Supabase. A throwaway local database only:
-  # no secrets, never v1's live project.
-  # sql-postgres-17:
-  #   name: sql (Postgres 17)
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v7
-  #     - uses: supabase/setup-cli@v1
-  #     - run: supabase start
-  #       working-directory: pixa
-  #     - uses: actions/setup-node@v7
-  #       with:
-  #         node-version-file: pixa/.nvmrc
-  #         cache: npm
-  #         cache-dependency-path: pixa/package-lock.json
-  #     - run: npm --prefix pixa ci
-  #     - run: npm --prefix pixa run test:db:postgres
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: pixa/.nvmrc
+          check-latest: true
+          cache: npm
+          cache-dependency-path: pixa/package-lock.json
 
-  # TODO(plan 2.3, phase 3): forbidden SQL. Fails on SQL that Supabase cannot
-  # run or that needs superuser (e.g. ALTER SYSTEM, CREATE ROLE ... SUPERUSER,
-  # COPY ... PROGRAM, extensions Supabase does not offer).
-  # sql-forbidden:
-  #   name: sql (forbidden statements)
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v7
-  #     - uses: actions/setup-node@v7
-  #       with:
-  #         node-version-file: pixa/.nvmrc
-  #     - run: node pixa/scripts/check-sql.mjs pixa/supabase/migrations
+      - name: Install pixa dependencies
+        run: npm --prefix pixa ci
+
+      - name: SQL tests on PGlite
+        run: npm --prefix pixa run test:db
+
+  # Supabase's image as its `postgres` role, which is not a superuser, and
+  # without db/pglite/000_platform.sql: a migration that needs a superuser,
+  # or something only PGlite has, fails here. Also the concurrency tests,
+  # which need more than one connection.
+  sql-postgres-17:
+    name: sql (Postgres 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: supabase/postgres:17.12.0.006
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: pixa/.nvmrc
+          check-latest: true
+          cache: npm
+          cache-dependency-path: pixa/package-lock.json
+
+      - name: Install pixa dependencies
+        run: npm --prefix pixa ci
+
+      - name: SQL tests on Supabase's Postgres 17
+        run: npm --prefix pixa run test:db:pg17
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGDATABASE: postgres
+          PIXA_PG_ADMIN_USER: supabase_admin
+          PIXA_PG_ADMIN_PASSWORD: postgres
+          PIXA_PG_OWNER_USER: postgres
+
+  # SQL that only one of the two engines runs, that needs a superuser, or
+  # that reads the time outside private.clock_now() (D20, contracts 1.8).
+  sql-forbidden:
+    name: sql (forbidden statements)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: pixa/.nvmrc
+
+      - name: Forbidden SQL in the migrations
+        run: node pixa/scripts/check-sql.mjs pixa/supabase/migrations
