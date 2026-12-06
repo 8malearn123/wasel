@@ -1,0 +1,63 @@
+{
+  "package": "@electric-sql/pglite@0.6.1",
+  "node": "v26.0.0",
+  "machine": "Apple M4, 10 cores, 16384 MB",
+  "cold_create_ms": 387.7,
+  "cold_create_plus_migrations_ms": 405.5,
+  "template_dump": {
+    "tar_bytes": 41133568,
+    "tar_ms": 23.2,
+    "tgz_bytes": 4536423,
+    "tgz_ms": 373.5
+  },
+  "load_from_tar_ms": 61.5,
+  "load_from_tgz_ms": 103.1,
+  "clone_ms": 58.5,
+  "rpc_latency_ms": {
+    "sell_unit": {
+      "p50": 0.29,
+      "p95": 0.37
+    },
+    "list_units": {
+      "p50": 0.18,
+      "p95": 0.2
+    },
+    "one_round_trip": {
+      "sell_unit": {
+        "p50": 0.21,
+        "p95": 0.23
+      },
+      "list_units": {
+        "p50": 0.11,
+        "p95": 0.12
+      }
+    }
+  },
+  "memory_per_instance_mb": {
+    "rss": 146,
+    "array_buffers": 82.1,
+    "wasm_linear_memory": 191.1
+  },
+  "parallel_16_files": {
+    "workers_1": {
+      "wall_ms": 1995,
+      "peak_rss_per_worker_mb": 742,
+      "peak_rss_total_mb": 742
+    },
+    "workers_2": {
+      "wall_ms": 1400,
+      "peak_rss_per_worker_mb": 939,
+      "peak_rss_total_mb": 1667
+    },
+    "workers_4": {
+      "wall_ms": 1701,
+      "peak_rss_per_worker_mb": 741.8,
+      "peak_rss_total_mb": 2676
+    },
+    "workers_8": {
+      "wall_ms": 2722,
+      "peak_rss_per_worker_mb": 557.9,
+      "peak_rss_total_mb": 4142
+    }
+  }
+}

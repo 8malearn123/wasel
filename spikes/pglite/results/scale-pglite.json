@@ -1,0 +1,38 @@
+{
+  "package": "@electric-sql/pglite@0.6.1",
+  "rows": [
+    {
+      "scale": 1,
+      "units": 240,
+      "invoices": 120,
+      "database_mb": 9.12,
+      "seed_ms": 47,
+      "snapshot_tar_mb": 16.34,
+      "snapshot_gzip9_mb": 2.3,
+      "snapshot_brotli11_mb": 1.41,
+      "node_load_ms_median": 41
+    },
+    {
+      "scale": 10,
+      "units": 2400,
+      "invoices": 1200,
+      "database_mb": 11.21,
+      "seed_ms": 309,
+      "snapshot_tar_mb": 19.49,
+      "snapshot_gzip9_mb": 3.03,
+      "snapshot_brotli11_mb": 1.87,
+      "node_load_ms_median": 38
+    },
+    {
+      "scale": 25,
+      "units": 6000,
+      "invoices": 3000,
+      "database_mb": 14.73,
+      "seed_ms": 788,
+      "snapshot_tar_mb": 27.22,
+      "snapshot_gzip9_mb": 5.22,
+      "snapshot_brotli11_mb": 3.14,
+      "node_load_ms_median": 43
+    }
+  ]
+}

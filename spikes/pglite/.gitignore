@@ -1,0 +1,5 @@
+node_modules/
+# Built by `npm run snapshot` / `npm run build:web` (tens of MB of snapshots and wasm).
+web/generated/
+web/generated-*/
+dist-web/

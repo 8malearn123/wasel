@@ -1,0 +1,46 @@
+[
+  {
+    "package": "0.3.16",
+    "postgres": "PostgreSQL 17.5",
+    "server_version_num": "170005",
+    "default_user": "postgres",
+    "superuser": true,
+    "cold_create_ms": 483,
+    "migrate": "ok",
+    "migrate_ms": 16,
+    "convert_to_sha256": "dd7056f29bf6c0f8d1e541827ff6a304815b92c64dd79770301bbdcd2c2c205c"
+  },
+  {
+    "package": "0.4.6",
+    "postgres": "PostgreSQL 17.5",
+    "server_version_num": "170005",
+    "default_user": "postgres",
+    "superuser": true,
+    "cold_create_ms": 700,
+    "migrate": "ok",
+    "migrate_ms": 21,
+    "convert_to_sha256": "dd7056f29bf6c0f8d1e541827ff6a304815b92c64dd79770301bbdcd2c2c205c"
+  },
+  {
+    "package": "0.5.17",
+    "postgres": "PostgreSQL 18.7 (PGlite 0.5.17)",
+    "server_version_num": "180007",
+    "default_user": "postgres",
+    "superuser": true,
+    "cold_create_ms": 611,
+    "migrate": "ok",
+    "migrate_ms": 30,
+    "convert_to_sha256": "dd7056f29bf6c0f8d1e541827ff6a304815b92c64dd79770301bbdcd2c2c205c"
+  },
+  {
+    "package": "0.6.1",
+    "postgres": "PostgreSQL 19.0 (PGlite 0.6.1)",
+    "server_version_num": "190000",
+    "default_user": "postgres",
+    "superuser": true,
+    "cold_create_ms": 643,
+    "migrate": "ok",
+    "migrate_ms": 27,
+    "convert_to_sha256": "dd7056f29bf6c0f8d1e541827ff6a304815b92c64dd79770301bbdcd2c2c205c"
+  }
+]

@@ -1,0 +1,47 @@
+{
+  "name": "pixa-spike-pglite",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Spike: PGlite as the in-browser demo backend and Node test DB for PIXA v2, with parity checks against real Postgres 17.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:pglite": "SPIKE_BACKEND=pglite vitest run",
+    "test:pg17": "SPIKE_BACKEND=pg17 vitest run",
+    "test:all": "npm run test:pglite && npm run test:pg17",
+    "probe:versions": "tsx scripts/probe-versions.ts",
+    "bench:node": "node --expose-gc --import tsx scripts/bench-node.ts",
+    "snapshot": "tsx scripts/build-snapshot.ts",
+    "dev": "vite --config web/vite.config.ts",
+    "build:web": "npm run snapshot && vite build --config web/vite.config.ts",
+    "build:web:v046": "SPIKE_PGLITE_PKG=pglite-v04 tsx scripts/build-snapshot.ts --out web/generated-v046 && SPIKE_VARIANT=v046 vite build --config web/vite.config.ts",
+    "serve": "tsx scripts/serve.ts",
+    "smoke:browser": "tsx scripts/smoke-browser.ts",
+    "measure:browser": "tsx scripts/measure-browser.ts",
+    "summarize:browser": "tsx scripts/summarize-browser.ts",
+    "inspect:datadir": "tsx scripts/inspect-datadir.ts",
+    "probe:memory": "node --expose-gc --import tsx scripts/probe-memory.ts",
+    "probe:scale": "tsx scripts/probe-scale.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "embedded-postgres": "17.12.0-beta.19",
+    "pg": "8.23.1",
+    "pglite-v03": "npm:@electric-sql/pglite@0.3.16",
+    "pglite-v04": "npm:@electric-sql/pglite@0.4.6",
+    "pglite-v05": "npm:@electric-sql/pglite@0.5.17",
+    "playwright": "1.63.0",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

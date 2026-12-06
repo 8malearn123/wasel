@@ -1,0 +1,111 @@
+{
+  "engine": "pglite-v03 / PostgreSQL 17.5",
+  "login_role": {
+    "session_user": "postgres",
+    "after_transaction": "postgres",
+    "superuser": true,
+    "can_use_schema_auth": true
+  },
+  "permission_denied_example": {
+    "name": "error",
+    "code": "42501",
+    "message": "permission denied for table device_units",
+    "severity": "ERROR",
+    "routine": "aclcheck_error"
+  },
+  "search_path_proconfig": [
+    "search_path=\"\""
+  ],
+  "deferred_trigger_error": {
+    "name": "error",
+    "code": "P0001",
+    "message": "invoice.unbalanced",
+    "detail": "{\"paid\": 4000, \"total\": 5000, \"invoice_id\": \"73b1a2c7-2365-4e28-9a91-0494552ad7b1\"}",
+    "where": "PL/pgSQL function private.assert_invoice_balanced() line 16 at RAISE",
+    "severity": "ERROR",
+    "routine": "exec_stmt_raise"
+  },
+  "p0001_raw": {
+    "name": "error",
+    "code": "P0001",
+    "message": "unit.not_found",
+    "detail": "{\"unit_id\": \"af3ec1d6-0407-4729-9a6e-331fcdd92d03\"}",
+    "where": "PL/pgSQL function api.sell_unit(jsonb) line 58 at RAISE",
+    "severity": "ERROR",
+    "routine": "exec_stmt_raise"
+  },
+  "p0001_normalised": {
+    "key": "unit.not_found",
+    "code": "P0001",
+    "detail": {
+      "unit_id": "af3ec1d6-0407-4729-9a6e-331fcdd92d03"
+    },
+    "retryable": false
+  },
+  "parity": {
+    "server_version_num": 170005,
+    "locale": {
+      "ok": true,
+      "value": {
+        "datcollate": "C",
+        "datctype": "C.UTF-8",
+        "datlocprovider": "c"
+      }
+    },
+    "timezone": {
+      "ok": true,
+      "value": {
+        "tz": "GMT"
+      }
+    },
+    "jsonb_null_to_int": {
+      "ok": false,
+      "code": "22023",
+      "message": "cannot cast jsonb null to type integer"
+    },
+    "uuidv7": {
+      "ok": false,
+      "code": "42883",
+      "message": "function uuidv7() does not exist"
+    },
+    "virtual_generated_column": {
+      "ok": false,
+      "code": "42601",
+      "message": "syntax error at or near \")\""
+    },
+    "returning_old_new": {
+      "ok": false,
+      "code": "42P01",
+      "message": "missing FROM-clause entry for table \"old\""
+    },
+    "gen_random_uuid": {
+      "ok": true,
+      "value": {
+        "v": true
+      }
+    },
+    "sha256": {
+      "ok": true,
+      "value": {
+        "v": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+      }
+    },
+    "order_default": {
+      "ok": true,
+      "value": {
+        "v": "A B a b e f é أ ا ب"
+      }
+    },
+    "order_icu_root": {
+      "ok": false,
+      "code": "42704",
+      "message": "collation \"und-x-icu\" for encoding \"UTF8\" does not exist"
+    },
+    "deferred_trigger_role": {
+      "ok": false,
+      "code": "42501",
+      "message": "permission denied for table secret",
+      "ran_as": "role active at COMMIT (authenticated)"
+    }
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "engine": "@electric-sql/pglite / PostgreSQL 19.0 (PGlite 0.6.1)",
+  "login_role": {
+    "session_user": "postgres",
+    "after_transaction": "postgres",
+    "superuser": true,
+    "can_use_schema_auth": true
+  },
+  "permission_denied_example": {
+    "name": "error",
+    "code": "42501",
+    "message": "permission denied for table device_units",
+    "severity": "ERROR",
+    "routine": "aclcheck_error"
+  },
+  "search_path_proconfig": [
+    "search_path=\"\""
+  ],
+  "deferred_trigger_error": {
+    "name": "error",
+    "code": "P0001",
+    "message": "invoice.unbalanced",
+    "detail": "{\"paid\": 4000, \"total\": 5000, \"invoice_id\": \"9757a275-0ec3-4aa4-8630-1d5ba553123b\"}",
+    "where": "PL/pgSQL function private.assert_invoice_balanced() line 16 at RAISE",
+    "severity": "ERROR",
+    "routine": "exec_stmt_raise"
+  },
+  "p0001_raw": {
+    "name": "error",
+    "code": "P0001",
+    "message": "unit.not_found",
+    "detail": "{\"unit_id\": \"61cf896a-1f33-49cd-a967-8325c4872484\"}",
+    "where": "PL/pgSQL function api.sell_unit(jsonb) line 58 at RAISE",
+    "severity": "ERROR",
+    "routine": "exec_stmt_raise"
+  },
+  "p0001_normalised": {
+    "key": "unit.not_found",
+    "code": "P0001",
+    "detail": {
+      "unit_id": "61cf896a-1f33-49cd-a967-8325c4872484"
+    },
+    "retryable": false
+  },
+  "parity": {
+    "server_version_num": 190000,
+    "locale": {
+      "ok": true,
+      "value": {
+        "datcollate": "C",
+        "datctype": "C.UTF-8",
+        "datlocprovider": "c"
+      }
+    },
+    "timezone": {
+      "ok": true,
+      "value": {
+        "tz": "UTC"
+      }
+    },
+    "jsonb_null_to_int": {
+      "ok": true,
+      "value": {
+        "v": null
+      }
+    },
+    "uuidv7": {
+      "ok": true,
+      "value": {
+        "v": true
+      }
+    },
+    "virtual_generated_column": {
+      "ok": true,
+      "value": {
+        "v": 1
+      }
+    },
+    "returning_old_new": {
+      "ok": true,
+      "value": {
+        "o": 1,
+        "n": 2
+      }
+    },
+    "gen_random_uuid": {
+      "ok": true,
+      "value": {
+        "v": true
+      }
+    },
+    "sha256": {
+      "ok": true,
+      "value": {
+        "v": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+      }
+    },
+    "order_default": {
+      "ok": true,
+      "value": {
+        "v": "A B a b e f é أ ا ب"
+      }
+    },
+    "order_icu_root": {
+      "ok": true,
+      "value": {
+        "v": "a A b B e é f أ ا ب"
+      }
+    },
+    "deferred_trigger_role": {
+      "ok": true,
+      "ran_as": "role that queued it (definer)"
+    }
+  }
+}

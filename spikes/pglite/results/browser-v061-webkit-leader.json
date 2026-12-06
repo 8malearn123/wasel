@@ -1,0 +1,1595 @@
+{
+  "variant": "v061",
+  "pglite": "@electric-sql/pglite@0.6.1",
+  "browser": "webkit",
+  "browser_version": "26.6",
+  "transport": "leader",
+  "date": "2026-12-06T13:58:53.039Z",
+  "runs": 3,
+  "machine": {
+    "cpus": 10,
+    "model": "Apple M4",
+    "load_average_at_start": [
+      3.5,
+      13.6,
+      15.4
+    ],
+    "load_average_at_end": [
+      4.1,
+      12.3,
+      14.9
+    ]
+  },
+  "cold_warm": {
+    "cold_ready_ms_median": 318,
+    "warm_reload_ready_ms_median": 186,
+    "warm_relaunch_ready_ms_median": 257,
+    "cold_wire": {
+      "total_bytes": 6023102,
+      "requests": 7,
+      "accept_encoding": "gzip, deflate, br, zstd",
+      "by_kind": {
+        "html": {
+          "bytes": 255,
+          "encoding": "br",
+          "requests": 1
+        },
+        "app + worker js": {
+          "bytes": 101961,
+          "encoding": "br",
+          "requests": 3
+        },
+        "pglite.wasm": {
+          "bytes": 2652516,
+          "encoding": "br",
+          "requests": 1
+        },
+        "fs-bundle (pglite.data.gz)": {
+          "bytes": 1858051,
+          "encoding": null,
+          "requests": 1
+        },
+        "snapshot": {
+          "bytes": 1410319,
+          "encoding": "br",
+          "requests": 1
+        }
+      }
+    },
+    "warm_reload_wire": {
+      "total_bytes": 255,
+      "requests": 1,
+      "accept_encoding": "gzip, deflate, br, zstd",
+      "by_kind": {
+        "html": {
+          "bytes": 255,
+          "encoding": "br",
+          "requests": 1
+        }
+      }
+    },
+    "warm_relaunch_wire": {
+      "total_bytes": 4612783,
+      "requests": 6,
+      "accept_encoding": "gzip, deflate, br, zstd",
+      "by_kind": {
+        "html": {
+          "bytes": 255,
+          "encoding": "br",
+          "requests": 1
+        },
+        "app + worker js": {
+          "bytes": 101961,
+          "encoding": "br",
+          "requests": 3
+        },
+        "pglite.wasm": {
+          "bytes": 2652516,
+          "encoding": "br",
+          "requests": 1
+        },
+        "fs-bundle (pglite.data.gz)": {
+          "bytes": 1858051,
+          "encoding": null,
+          "requests": 1
+        }
+      }
+    },
+    "latency_idb": {
+      "receive_unit": {
+        "p50": 15,
+        "p95": 21
+      },
+      "sell_unit": {
+        "p50": 15,
+        "p95": 23
+      },
+      "list_units": {
+        "p50": 1,
+        "p95": 2
+      },
+      "my_shops": {
+        "p50": 0,
+        "p95": 1
+      }
+    },
+    "memory": {
+      "browser_rss_blank_page_mb": 328,
+      "browser_rss_after_cold_boot_mb": 801,
+      "delta_mb": 473,
+      "browser_rss_after_bench_mb": 947,
+      "processes": 5,
+      "wasm_heap_mb": 134.22
+    },
+    "runs": [
+      {
+        "cold": {
+          "ready_ms": 345,
+          "wall_ms": 405,
+          "boot": {
+            "variant": "v061",
+            "transport": "leader",
+            "isLeader": true,
+            "ms_since_navigation": {
+              "script_start": 46,
+              "backend_module": 52,
+              "backend_created": 52,
+              "first_rpc_done": 345
+            },
+            "boot_ms": 299,
+            "dataDir": "pixa2-demo-dfb2c0c6ebb6-snapshot-cw0"
+          },
+          "worker": {
+            "persisted": false,
+            "steps_ms": {
+              "engine_assets": 59,
+              "idb_probe": 1,
+              "snapshot_fetched": 35,
+              "pglite_created": 147,
+              "ready": 13,
+              "total": 255
+            }
+          },
+          "wire": {
+            "total_bytes": 6023102,
+            "requests": 7,
+            "accept_encoding": "gzip, deflate, br, zstd",
+            "by_kind": {
+              "html": {
+                "bytes": 255,
+                "encoding": "br",
+                "requests": 1
+              },
+              "app + worker js": {
+                "bytes": 101961,
+                "encoding": "br",
+                "requests": 3
+              },
+              "pglite.wasm": {
+                "bytes": 2652516,
+                "encoding": "br",
+                "requests": 1
+              },
+              "fs-bundle (pglite.data.gz)": {
+                "bytes": 1858051,
+                "encoding": null,
+                "requests": 1
+              },
+              "snapshot": {
+                "bytes": 1410319,
+                "encoding": "br",
+                "requests": 1
+              }
+            }
+          }
+        },
+        "warm_reload": {
+          "ready_ms": 186,
+          "wall_ms": 241,
+          "worker": {
+            "persisted": true,
+            "steps_ms": {
+              "engine_assets": 32,
+              "idb_probe": 3,
+              "pglite_created": 100,
+              "ready": 13,
+              "total": 148
+            }
+          },
+          "wire": {
+            "total_bytes": 255,
+            "requests": 1,
+            "accept_encoding": "gzip, deflate, br, zstd",
+            "by_kind": {
+              "html": {
+                "bytes": 255,
+                "encoding": "br",
+                "requests": 1
+              }
+            }
+          }
+        },
+        "warm_relaunch": {
+          "ready_ms": 269,
+          "wall_ms": 328,
+          "boot": {
+            "variant": "v061",
+            "transport": "leader",
+            "isLeader": true,
+            "ms_since_navigation": {
+              "script_start": 23,
+              "backend_module": 28,
+              "backend_created": 28,
+              "first_rpc_done": 269
+            },
+            "boot_ms": 246,
+            "dataDir": "pixa2-demo-dfb2c0c6ebb6-snapshot-cw0"
+          },
+          "worker": {
+            "persisted": true,
+            "steps_ms": {
+              "engine_assets": 71,
+              "idb_probe": 6,
+              "pglite_created": 113,
+              "ready": 13,
+              "total": 203
+            }
+          },
+          "wire": {
+            "total_bytes": 4612783,
+            "requests": 6,
+            "accept_encoding": "gzip, deflate, br, zstd",
+            "by_kind": {
+              "html": {
+                "bytes": 255,
+                "encoding": "br",
+                "requests": 1
+              },
+              "app + worker js": {
+                "bytes": 101961,
+                "encoding": "br",
+                "requests": 3
+              },
+              "pglite.wasm": {
+                "bytes": 2652516,
+                "encoding": "br",
+                "requests": 1
+              },
+              "fs-bundle (pglite.data.gz)": {
+                "bytes": 1858051,
+                "encoding": null,
+                "requests": 1
+              }
+            }
+          }
+        },
+        "latency_idb": {
+          "receive_unit": {
+            "p50": 15,
+            "p95": 21
+          },
+          "sell_unit": {
+            "p50": 15,
+            "p95": 23
+          },
+          "list_units": {
+            "p50": 1,
+            "p95": 2
+          },
+          "my_shops": {
+            "p50": 0,
+            "p95": 1
+          }
+        },
+        "memory": {
+          "browser_rss_blank_page_mb": 328,
+          "browser_rss_after_cold_boot_mb": 801,
+          "delta_mb": 473,
+          "browser_rss_after_bench_mb": 947,
+          "processes": 5,
+          "wasm_heap_mb": 134.22
+        }
+      },
+      {
+        "cold": {
+          "ready_ms": 318,
+          "wall_ms": 376,
+          "boot": {
+            "variant": "v061",
+            "transport": "leader",
+            "isLeader": true,
+            "ms_since_navigation": {
+              "script_start": 24,
+              "backend_module": 29,
+              "backend_created": 29,
+              "first_rpc_done": 318
+            },
+            "boot_ms": 294,
+            "dataDir": "pixa2-demo-dfb2c0c6ebb6-snapshot-cw1"
+          },
+          "worker": {
+            "persisted": false,
+            "steps_ms": {
+              "engine_assets": 62,
+              "idb_probe": 1,
+              "snapshot_fetched": 33,
+              "pglite_created": 140,
+              "ready": 14,
+              "total": 250
+            }
+          },
+          "wire": {
+            "total_bytes": 6023102,
+            "requests": 7,
+            "accept_encoding": "gzip, deflate, br, zstd",
+            "by_kind": {
+              "html": {
+                "bytes": 255,
+                "encoding": "br",
+                "requests": 1
+              },
+              "app + worker js": {
+                "bytes": 101961,
+                "encoding": "br",
+                "requests": 3
+              },
+              "pglite.wasm": {
+                "bytes": 2652516,
+                "encoding": "br",
+                "requests": 1
+              },
+              "fs-bundle (pglite.data.gz)": {
+                "bytes": 1858051,
+                "encoding": null,
+                "requests": 1
+              },
+              "snapshot": {
+                "bytes": 1410319,
+                "encoding": "br",
+                "requests": 1
+              }
+            }
+          }
+        },
+        "warm_reload": {
+          "ready_ms": 181,
+          "wall_ms": 236,
+          "worker": {
+            "persisted": true,
+            "steps_ms": {
+              "engine_assets": 24,
+              "idb_probe": 3,
+              "pglite_created": 102,
+              "ready": 12,
+              "total": 141
+            }
+          },
+          "wire": {
+            "total_bytes": 255,
+            "requests": 1,
+            "accept_encoding": "gzip, deflate, br, zstd",
+            "by_kind": {
+              "html": {
+                "bytes": 255,
+                "encoding": "br",
+                "requests": 1
+              }
+            }
+          }
+        },
+        "warm_relaunch": {
+          "ready_ms": 256,
+          "wall_ms": 315,
+          "boot": {
+            "variant": "v061",
+            "transport": "leader",
+            "isLeader": true,
+            "ms_since_navigation": {
+              "script_start": 21,
+              "backend_module": 26,
+              "backend_created": 26,
+              "first_rpc_done": 256
+            },
+            "boot_ms": 235,
+            "dataDir": "pixa2-demo-dfb2c0c6ebb6-snapshot-cw1"
+          },
+          "worker": {
+            "persisted": true,
+            "steps_ms": {
+              "engine_assets": 67,
+              "idb_probe": 8,
+              "pglite_created": 104,
+              "ready": 13,
+              "total": 192
+            }
+          },
+          "wire": {
+            "total_bytes": 4612783,
+            "requests": 6,
+            "accept_encoding": "gzip, deflate, br, zstd",
+            "by_kind": {
+              "html": {
+                "bytes": 255,
+                "encoding": "br",
+                "requests": 1
+              },
+              "app + worker js": {
+                "bytes": 101961,
+                "encoding": "br",
+                "requests": 3
+              },
+              "pglite.wasm": {
+                "bytes": 2652516,
+                "encoding": "br",
+                "requests": 1
+              },
+              "fs-bundle (pglite.data.gz)": {
+                "bytes": 1858051,
+                "encoding": null,
+                "requests": 1
+              }
+            }
+          }
+        }
+      },
+      {
+        "cold": {
+          "ready_ms": 314,
+          "wall_ms": 375,
+          "boot": {
+            "variant": "v061",
+            "transport": "leader",
+            "isLeader": true,
+            "ms_since_navigation": {
+              "script_start": 23,
+              "backend_module": 28,
+              "backend_created": 28,
+              "first_rpc_done": 314
+            },
+            "boot_ms": 291,
+            "dataDir": "pixa2-demo-dfb2c0c6ebb6-snapshot-cw2"
+          },
+          "worker": {
+            "persisted": false,
+            "steps_ms": {
+              "engine_assets": 61,
+              "idb_probe": 1,
+              "snapshot_fetched": 32,
+              "pglite_created": 140,
+              "ready": 14,
+              "total": 248
+            }
+          },
+          "wire": {
+            "total_bytes": 6023102,
+            "requests": 7,
+            "accept_encoding": "gzip, deflate, br, zstd",
+            "by_kind": {
+              "html": {
+                "bytes": 255,
+                "encoding": "br",
+                "requests": 1
+              },
+              "app + worker js": {
+                "bytes": 101961,
+                "encoding": "br",
+                "requests": 3
+              },
+              "pglite.wasm": {
+                "bytes": 2652516,
+                "encoding": "br",
+                "requests": 1
+              },
+              "fs-bundle (pglite.data.gz)": {
+                "bytes": 1858051,
+                "encoding": null,
+                "requests": 1
+              },
+              "snapshot": {
+                "bytes": 1410319,
+                "encoding": "br",
+                "requests": 1
+              }
+            }
+          }
+        },
+        "warm_reload": {
+          "ready_ms": 192,
+          "wall_ms": 245,
+          "worker": {
+            "persisted": true,
+            "steps_ms": {
+              "engine_assets": 31,
+              "idb_probe": 3,
+              "pglite_created": 102,
+              "ready": 13,
+              "total": 149
+            }
+          },
+          "wire": {
+            "total_bytes": 255,
+            "requests": 1,
+            "accept_encoding": "gzip, deflate, br, zstd",
+            "by_kind": {
+              "html": {
+                "bytes": 255,
+                "encoding": "br",
+                "requests": 1
+              }
+            }
+          }
+        },
+        "warm_relaunch": {
+          "ready_ms": 257,
+          "wall_ms": 316,
+          "boot": {
+            "variant": "v061",
+            "transport": "leader",
+            "isLeader": true,
+            "ms_since_navigation": {
+              "script_start": 22,
+              "backend_module": 27,
+              "backend_created": 27,
+              "first_rpc_done": 257
+            },
+            "boot_ms": 235,
+            "dataDir": "pixa2-demo-dfb2c0c6ebb6-snapshot-cw2"
+          },
+          "worker": {
+            "persisted": true,
+            "steps_ms": {
+              "engine_assets": 66,
+              "idb_probe": 6,
+              "pglite_created": 108,
+              "ready": 12,
+              "total": 192
+            }
+          },
+          "wire": {
+            "total_bytes": 4612783,
+            "requests": 6,
+            "accept_encoding": "gzip, deflate, br, zstd",
+            "by_kind": {
+              "html": {
+                "bytes": 255,
+                "encoding": "br",
+                "requests": 1
+              },
+              "app + worker js": {
+                "bytes": 101961,
+                "encoding": "br",
+                "requests": 3
+              },
+              "pglite.wasm": {
+                "bytes": 2652516,
+                "encoding": "br",
+                "requests": 1
+              },
+              "fs-bundle (pglite.data.gz)": {
+                "bytes": 1858051,
+                "encoding": null,
+                "requests": 1
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "boot_variants": {
+    "snapshot_tgz_ready_ms_median": 318,
+    "migrate_ready_ms_median": 1312,
+    "memory_only_ready_ms_median": 264,
+    "latency_memory_only": {
+      "receive_unit": {
+        "p50": 0,
+        "p95": 1
+      },
+      "sell_unit": {
+        "p50": 1,
+        "p95": 3
+      },
+      "list_units": {
+        "p50": 1,
+        "p95": 2
+      },
+      "my_shops": {
+        "p50": 0,
+        "p95": 2
+      }
+    },
+    "wasm_heap_mb_memory_only": 134.22,
+    "tgz": [
+      {
+        "ready_ms": 333,
+        "wall_ms": 391,
+        "boot": {
+          "variant": "v061",
+          "transport": "leader",
+          "isLeader": true,
+          "ms_since_navigation": {
+            "script_start": 23,
+            "backend_module": 27,
+            "backend_created": 27,
+            "first_rpc_done": 333
+          },
+          "boot_ms": 310,
+          "dataDir": "pixa2-demo-dfb2c0c6ebb6-snapshot-tgz0"
+        },
+        "worker": {
+          "persisted": false,
+          "steps_ms": {
+            "engine_assets": 67,
+            "idb_probe": 1,
+            "snapshot_fetched": 5,
+            "pglite_created": 175,
+            "ready": 14,
+            "total": 262
+          }
+        },
+        "wire": {
+          "total_bytes": 6912599,
+          "requests": 7,
+          "accept_encoding": "gzip, deflate, br, zstd",
+          "by_kind": {
+            "html": {
+              "bytes": 255,
+              "encoding": "br",
+              "requests": 1
+            },
+            "app + worker js": {
+              "bytes": 101961,
+              "encoding": "br",
+              "requests": 3
+            },
+            "pglite.wasm": {
+              "bytes": 2652516,
+              "encoding": "br",
+              "requests": 1
+            },
+            "fs-bundle (pglite.data.gz)": {
+              "bytes": 1858051,
+              "encoding": null,
+              "requests": 1
+            },
+            "snapshot": {
+              "bytes": 2299816,
+              "encoding": null,
+              "requests": 1
+            }
+          }
+        }
+      },
+      {
+        "ready_ms": 303,
+        "wall_ms": 360,
+        "boot": {
+          "variant": "v061",
+          "transport": "leader",
+          "isLeader": true,
+          "ms_since_navigation": {
+            "script_start": 22,
+            "backend_module": 28,
+            "backend_created": 28,
+            "first_rpc_done": 303
+          },
+          "boot_ms": 281,
+          "dataDir": "pixa2-demo-dfb2c0c6ebb6-snapshot-tgz1"
+        },
+        "worker": {
+          "persisted": false,
+          "steps_ms": {
+            "engine_assets": 63,
+            "idb_probe": 0,
+            "snapshot_fetched": 5,
+            "pglite_created": 150,
+            "ready": 15,
+            "total": 233
+          }
+        },
+        "wire": {
+          "total_bytes": 6912599,
+          "requests": 7,
+          "accept_encoding": "gzip, deflate, br, zstd",
+          "by_kind": {
+            "html": {
+              "bytes": 255,
+              "encoding": "br",
+              "requests": 1
+            },
+            "app + worker js": {
+              "bytes": 101961,
+              "encoding": "br",
+              "requests": 3
+            },
+            "pglite.wasm": {
+              "bytes": 2652516,
+              "encoding": "br",
+              "requests": 1
+            },
+            "fs-bundle (pglite.data.gz)": {
+              "bytes": 1858051,
+              "encoding": null,
+              "requests": 1
+            },
+            "snapshot": {
+              "bytes": 2299816,
+              "encoding": null,
+              "requests": 1
+            }
+          }
+        }
+      },
+      {
+        "ready_ms": 318,
+        "wall_ms": 376,
+        "boot": {
+          "variant": "v061",
+          "transport": "leader",
+          "isLeader": true,
+          "ms_since_navigation": {
+            "script_start": 25,
+            "backend_module": 30,
+            "backend_created": 31,
+            "first_rpc_done": 318
+          },
+          "boot_ms": 293,
+          "dataDir": "pixa2-demo-dfb2c0c6ebb6-snapshot-tgz2"
+        },
+        "worker": {
+          "persisted": false,
+          "steps_ms": {
+            "engine_assets": 81,
+            "idb_probe": 0,
+            "snapshot_fetched": 5,
+            "pglite_created": 146,
+            "ready": 14,
+            "total": 246
+          }
+        },
+        "wire": {
+          "total_bytes": 6912599,
+          "requests": 7,
+          "accept_encoding": "gzip, deflate, br, zstd",
+          "by_kind": {
+            "html": {
+              "bytes": 255,
+              "encoding": "br",
+              "requests": 1
+            },
+            "app + worker js": {
+              "bytes": 101961,
+              "encoding": "br",
+              "requests": 3
+            },
+            "pglite.wasm": {
+              "bytes": 2652516,
+              "encoding": "br",
+              "requests": 1
+            },
+            "fs-bundle (pglite.data.gz)": {
+              "bytes": 1858051,
+              "encoding": null,
+              "requests": 1
+            },
+            "snapshot": {
+              "bytes": 2299816,
+              "encoding": null,
+              "requests": 1
+            }
+          }
+        }
+      }
+    ],
+    "migrate": [
+      {
+        "ready_ms": 1307,
+        "wall_ms": 1367,
+        "boot": {
+          "variant": "v061",
+          "transport": "leader",
+          "isLeader": true,
+          "ms_since_navigation": {
+            "script_start": 23,
+            "backend_module": 28,
+            "backend_created": 28,
+            "first_rpc_done": 1307
+          },
+          "boot_ms": 1284,
+          "dataDir": "pixa2-demo-dfb2c0c6ebb6-migrate-mig0"
+        },
+        "worker": {
+          "persisted": false,
+          "steps_ms": {
+            "engine_assets": 75,
+            "idb_probe": 1,
+            "pglite_created": 674,
+            "migrations_applied": 169,
+            "seeded": 276,
+            "ready": 34,
+            "total": 1229
+          }
+        },
+        "wire": {
+          "total_bytes": 4728507,
+          "requests": 8,
+          "accept_encoding": "gzip, deflate, br, zstd",
+          "by_kind": {
+            "html": {
+              "bytes": 255,
+              "encoding": "br",
+              "requests": 1
+            },
+            "app + worker js": {
+              "bytes": 101961,
+              "encoding": "br",
+              "requests": 3
+            },
+            "pglite.wasm": {
+              "bytes": 2652516,
+              "encoding": "br",
+              "requests": 1
+            },
+            "fs-bundle (pglite.data.gz)": {
+              "bytes": 1858051,
+              "encoding": null,
+              "requests": 1
+            },
+            "initdb.wasm": {
+              "bytes": 108291,
+              "encoding": "br",
+              "requests": 1
+            },
+            "migrations (js)": {
+              "bytes": 7433,
+              "encoding": "br",
+              "requests": 1
+            }
+          }
+        }
+      },
+      {
+        "ready_ms": 1312,
+        "wall_ms": 1370,
+        "boot": {
+          "variant": "v061",
+          "transport": "leader",
+          "isLeader": true,
+          "ms_since_navigation": {
+            "script_start": 29,
+            "backend_module": 34,
+            "backend_created": 35,
+            "first_rpc_done": 1312
+          },
+          "boot_ms": 1283,
+          "dataDir": "pixa2-demo-dfb2c0c6ebb6-migrate-mig1"
+        },
+        "worker": {
+          "persisted": false,
+          "steps_ms": {
+            "engine_assets": 75,
+            "idb_probe": 1,
+            "pglite_created": 776,
+            "migrations_applied": 169,
+            "seeded": 180,
+            "ready": 29,
+            "total": 1230
+          }
+        },
+        "wire": {
+          "total_bytes": 4728507,
+          "requests": 8,
+          "accept_encoding": "gzip, deflate, br, zstd",
+          "by_kind": {
+            "html": {
+              "bytes": 255,
+              "encoding": "br",
+              "requests": 1
+            },
+            "app + worker js": {
+              "bytes": 101961,
+              "encoding": "br",
+              "requests": 3
+            },
+            "pglite.wasm": {
+              "bytes": 2652516,
+              "encoding": "br",
+              "requests": 1
+            },
+            "fs-bundle (pglite.data.gz)": {
+              "bytes": 1858051,
+              "encoding": null,
+              "requests": 1
+            },
+            "initdb.wasm": {
+              "bytes": 108291,
+              "encoding": "br",
+              "requests": 1
+            },
+            "migrations (js)": {
+              "bytes": 7433,
+              "encoding": "br",
+              "requests": 1
+            }
+          }
+        }
+      },
+      {
+        "ready_ms": 1375,
+        "wall_ms": 1434,
+        "boot": {
+          "variant": "v061",
+          "transport": "leader",
+          "isLeader": true,
+          "ms_since_navigation": {
+            "script_start": 22,
+            "backend_module": 26,
+            "backend_created": 26,
+            "first_rpc_done": 1375
+          },
+          "boot_ms": 1353,
+          "dataDir": "pixa2-demo-dfb2c0c6ebb6-migrate-mig2"
+        },
+        "worker": {
+          "persisted": false,
+          "steps_ms": {
+            "engine_assets": 91,
+            "idb_probe": 0,
+            "pglite_created": 715,
+            "migrations_applied": 217,
+            "seeded": 218,
+            "ready": 54,
+            "total": 1295
+          }
+        },
+        "wire": {
+          "total_bytes": 4728507,
+          "requests": 8,
+          "accept_encoding": "gzip, deflate, br, zstd",
+          "by_kind": {
+            "html": {
+              "bytes": 255,
+              "encoding": "br",
+              "requests": 1
+            },
+            "app + worker js": {
+              "bytes": 101961,
+              "encoding": "br",
+              "requests": 3
+            },
+            "pglite.wasm": {
+              "bytes": 2652516,
+              "encoding": "br",
+              "requests": 1
+            },
+            "fs-bundle (pglite.data.gz)": {
+              "bytes": 1858051,
+              "encoding": null,
+              "requests": 1
+            },
+            "initdb.wasm": {
+              "bytes": 108291,
+              "encoding": "br",
+              "requests": 1
+            },
+            "migrations (js)": {
+              "bytes": 7433,
+              "encoding": "br",
+              "requests": 1
+            }
+          }
+        }
+      }
+    ],
+    "memory": [
+      {
+        "ready_ms": 294,
+        "wall_ms": 351,
+        "boot": {
+          "variant": "v061",
+          "transport": "leader",
+          "isLeader": true,
+          "ms_since_navigation": {
+            "script_start": 39,
+            "backend_module": 47,
+            "backend_created": 47,
+            "first_rpc_done": 294
+          },
+          "boot_ms": 255,
+          "dataDir": null
+        },
+        "worker": {
+          "persisted": false,
+          "steps_ms": {
+            "engine_assets": 80,
+            "idb_probe": 0,
+            "snapshot_fetched": 38,
+            "pglite_created": 91,
+            "ready": 1,
+            "total": 210
+          }
+        },
+        "wire": {
+          "total_bytes": 6023102,
+          "requests": 7,
+          "accept_encoding": "gzip, deflate, br, zstd",
+          "by_kind": {
+            "html": {
+              "bytes": 255,
+              "encoding": "br",
+              "requests": 1
+            },
+            "app + worker js": {
+              "bytes": 101961,
+              "encoding": "br",
+              "requests": 3
+            },
+            "pglite.wasm": {
+              "bytes": 2652516,
+              "encoding": "br",
+              "requests": 1
+            },
+            "fs-bundle (pglite.data.gz)": {
+              "bytes": 1858051,
+              "encoding": null,
+              "requests": 1
+            },
+            "snapshot": {
+              "bytes": 1410319,
+              "encoding": "br",
+              "requests": 1
+            }
+          }
+        },
+        "latency": {
+          "receive_unit": {
+            "p50": 0,
+            "p95": 1
+          },
+          "sell_unit": {
+            "p50": 1,
+            "p95": 3
+          },
+          "list_units": {
+            "p50": 1,
+            "p95": 2
+          },
+          "my_shops": {
+            "p50": 0,
+            "p95": 2
+          }
+        },
+        "wasm_heap_mb": 134.22
+      },
+      {
+        "ready_ms": 230,
+        "wall_ms": 288,
+        "boot": {
+          "variant": "v061",
+          "transport": "leader",
+          "isLeader": true,
+          "ms_since_navigation": {
+            "script_start": 23,
+            "backend_module": 28,
+            "backend_created": 28,
+            "first_rpc_done": 230
+          },
+          "boot_ms": 207,
+          "dataDir": null
+        },
+        "worker": {
+          "persisted": false,
+          "steps_ms": {
+            "engine_assets": 65,
+            "idb_probe": 0,
+            "snapshot_fetched": 36,
+            "pglite_created": 75,
+            "ready": 0,
+            "total": 176
+          }
+        },
+        "wire": {
+          "total_bytes": 6023102,
+          "requests": 7,
+          "accept_encoding": "gzip, deflate, br, zstd",
+          "by_kind": {
+            "html": {
+              "bytes": 255,
+              "encoding": "br",
+              "requests": 1
+            },
+            "app + worker js": {
+              "bytes": 101961,
+              "encoding": "br",
+              "requests": 3
+            },
+            "pglite.wasm": {
+              "bytes": 2652516,
+              "encoding": "br",
+              "requests": 1
+            },
+            "fs-bundle (pglite.data.gz)": {
+              "bytes": 1858051,
+              "encoding": null,
+              "requests": 1
+            },
+            "snapshot": {
+              "bytes": 1410319,
+              "encoding": "br",
+              "requests": 1
+            }
+          }
+        }
+      },
+      {
+        "ready_ms": 264,
+        "wall_ms": 323,
+        "boot": {
+          "variant": "v061",
+          "transport": "leader",
+          "isLeader": true,
+          "ms_since_navigation": {
+            "script_start": 28,
+            "backend_module": 33,
+            "backend_created": 33,
+            "first_rpc_done": 264
+          },
+          "boot_ms": 236,
+          "dataDir": null
+        },
+        "worker": {
+          "persisted": false,
+          "steps_ms": {
+            "engine_assets": 79,
+            "idb_probe": 0,
+            "snapshot_fetched": 42,
+            "pglite_created": 82,
+            "ready": 0,
+            "total": 203
+          }
+        },
+        "wire": {
+          "total_bytes": 6023102,
+          "requests": 7,
+          "accept_encoding": "gzip, deflate, br, zstd",
+          "by_kind": {
+            "html": {
+              "bytes": 255,
+              "encoding": "br",
+              "requests": 1
+            },
+            "app + worker js": {
+              "bytes": 101961,
+              "encoding": "br",
+              "requests": 3
+            },
+            "pglite.wasm": {
+              "bytes": 2652516,
+              "encoding": "br",
+              "requests": 1
+            },
+            "fs-bundle (pglite.data.gz)": {
+              "bytes": 1858051,
+              "encoding": null,
+              "requests": 1
+            },
+            "snapshot": {
+              "bytes": 1410319,
+              "encoding": "br",
+              "requests": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  "latency_variants": {
+    "idb_relaxed_durability": {
+      "receive_unit": {
+        "p50": 0,
+        "p95": 2
+      },
+      "sell_unit": {
+        "p50": 1,
+        "p95": 3
+      },
+      "list_units": {
+        "p50": 1,
+        "p95": 3
+      },
+      "my_shops": {
+        "p50": 1,
+        "p95": 2
+      }
+    },
+    "idb_strict_rpc_via_transaction": {
+      "receive_unit": {
+        "p50": 28,
+        "p95": 41
+      },
+      "sell_unit": {
+        "p50": 31,
+        "p95": 40
+      },
+      "list_units": {
+        "p50": 14,
+        "p95": 20
+      },
+      "my_shops": {
+        "p50": 14,
+        "p95": 18
+      }
+    }
+  },
+  "throttled_20mbit": {
+    "ready_ms": 2940,
+    "wire": {
+      "total_bytes": 6023102,
+      "requests": 7,
+      "accept_encoding": "gzip, deflate, br, zstd",
+      "by_kind": {
+        "html": {
+          "bytes": 255,
+          "encoding": "br",
+          "requests": 1
+        },
+        "app + worker js": {
+          "bytes": 101961,
+          "encoding": "br",
+          "requests": 3
+        },
+        "pglite.wasm": {
+          "bytes": 2652516,
+          "encoding": "br",
+          "requests": 1
+        },
+        "fs-bundle (pglite.data.gz)": {
+          "bytes": 1858051,
+          "encoding": null,
+          "requests": 1
+        },
+        "snapshot": {
+          "bytes": 1410319,
+          "encoding": "br",
+          "requests": 1
+        }
+      }
+    },
+    "worker": {
+      "persisted": false,
+      "steps_ms": {
+        "engine_assets": 1995,
+        "idb_probe": 1,
+        "snapshot_fetched": 639,
+        "pglite_created": 147,
+        "ready": 14,
+        "total": 2796
+      }
+    }
+  },
+  "multitab": {
+    "election": {
+      "a_is_leader": true,
+      "b_is_leader": false,
+      "a_ready_ms": 320,
+      "b_ready_ms_as_follower": 16,
+      "b_downloaded_bytes": 255
+    },
+    "latency_follower": {
+      "receive_unit": {
+        "p50": 16,
+        "p95": 26
+      },
+      "sell_unit": {
+        "p50": 18,
+        "p95": 24
+      },
+      "list_units": {
+        "p50": 1,
+        "p95": 4
+      },
+      "my_shops": {
+        "p50": 1,
+        "p95": 2
+      }
+    },
+    "latency_leader": {
+      "receive_unit": {
+        "p50": 15,
+        "p95": 17
+      },
+      "sell_unit": {
+        "p50": 17,
+        "p95": 20
+      },
+      "list_units": {
+        "p50": 1,
+        "p95": 2
+      },
+      "my_shops": {
+        "p50": 0,
+        "p95": 1
+      }
+    },
+    "inflight_command": {
+      "first_attempt": {
+        "ok": true,
+        "value": {
+          "code": "JED-000101",
+          "number": 101,
+          "replayed": false,
+          "issued_at": "2026-12-06T13:59:22.83+00:00",
+          "invoice_id": "292a1368-7fdd-4eba-85eb-56ef17f4e9b4",
+          "total_halalas": 50000
+        },
+        "ms": 370
+      },
+      "settled_after_close_ms": 220,
+      "b_became_leader": true,
+      "b_leader_after_close_ms": 221,
+      "again_same_key": {
+        "ok": true,
+        "value": {
+          "code": "JED-000101",
+          "number": 101,
+          "replayed": true,
+          "issued_at": "2026-12-06T13:59:22.83+00:00",
+          "invoice_id": "292a1368-7fdd-4eba-85eb-56ef17f4e9b4",
+          "total_halalas": 50000
+        },
+        "ms": 14
+      },
+      "invoices_before": 160,
+      "invoices_after": 161,
+      "unit_status": "sold"
+    },
+    "inflight_query": {
+      "result": {
+        "ok": true,
+        "value": [
+          {
+            "count": 30000000
+          }
+        ],
+        "ms": 4042
+      },
+      "settled_after_close_ms": 3742,
+      "call_after": {
+        "ok": true,
+        "n": 161
+      }
+    },
+    "two_followers_through_failover": {
+      "d": {
+        "ok": true,
+        "value": {
+          "code": "JED-000102",
+          "number": 102,
+          "replayed": false,
+          "issued_at": "2026-12-06T13:59:28.124+00:00",
+          "invoice_id": "24f8633c-4a0a-42cd-87c6-81d6d52a5bb2",
+          "total_halalas": 50000
+        },
+        "ms": 370
+      },
+      "e": {
+        "ok": true,
+        "value": {
+          "code": "JED-000103",
+          "number": 103,
+          "replayed": false,
+          "issued_at": "2026-12-06T13:59:28.162+00:00",
+          "invoice_id": "9baeb199-7e3a-4c39-aab1-e3f7378b668f",
+          "total_halalas": 50000
+        },
+        "ms": 394
+      },
+      "settled_after_close_ms": 244,
+      "new_leader": "D",
+      "invoices_before": 161,
+      "invoices_after": 163,
+      "d_again_from_e_same_key": {
+        "ok": true,
+        "value": {
+          "code": "JED-000102",
+          "number": 102,
+          "replayed": true,
+          "issued_at": "2026-12-06T13:59:28.124+00:00",
+          "invoice_id": "24f8633c-4a0a-42cd-87c6-81d6d52a5bb2",
+          "total_halalas": 50000
+        },
+        "ms": 13
+      }
+    }
+  },
+  "durability": [
+    {
+      "relaxed_durability": false,
+      "tries": 3,
+      "lost": 0,
+      "results": [
+        {
+          "sold_after_reopen": true,
+          "call_ms": 26
+        },
+        {
+          "sold_after_reopen": true,
+          "call_ms": 29
+        },
+        {
+          "sold_after_reopen": true,
+          "call_ms": 25
+        }
+      ]
+    },
+    {
+      "relaxed_durability": true,
+      "tries": 3,
+      "lost": 3,
+      "results": [
+        {
+          "sold_after_reopen": false,
+          "call_ms": 12
+        },
+        {
+          "sold_after_reopen": false,
+          "call_ms": 11
+        },
+        {
+          "sold_after_reopen": false,
+          "call_ms": 10
+        }
+      ]
+    }
+  ],
+  "static_sizes": [
+    {
+      "file": "index.html",
+      "kind": "html",
+      "raw": 539,
+      "gzip": 383,
+      "brotli": 255
+    },
+    {
+      "file": "assets/__vite-browser-external-1YArKd-Z.js",
+      "kind": "app + worker js",
+      "raw": 126,
+      "gzip": 133,
+      "brotli": 108
+    },
+    {
+      "file": "assets/__vite-browser-external-9C2cWNl5.js",
+      "kind": "app + worker js",
+      "raw": 94,
+      "gzip": 107,
+      "brotli": 89
+    },
+    {
+      "file": "assets/__vite-browser-external-Bar9Gv7A.js",
+      "kind": "app + worker js",
+      "raw": 122,
+      "gzip": 129,
+      "brotli": 102
+    },
+    {
+      "file": "assets/backend-Cj9z-6yy.js",
+      "kind": "app + worker js",
+      "raw": 38180,
+      "gzip": 13111,
+      "brotli": 11753
+    },
+    {
+      "file": "assets/db.worker-CqnjaprT.js",
+      "kind": "app + worker js",
+      "raw": 531761,
+      "gzip": 142949,
+      "brotli": 88179
+    },
+    {
+      "file": "assets/index-RlfDuIzq.js",
+      "kind": "app + worker js",
+      "raw": 6271,
+      "gzip": 2611,
+      "brotli": 2333
+    },
+    {
+      "file": "assets/initdb-D0Jz49v4.wasm",
+      "kind": "initdb.wasm",
+      "raw": 299102,
+      "gzip": 128432,
+      "brotli": 108291
+    },
+    {
+      "file": "assets/leader.worker-CBmlVbsJ.js",
+      "kind": "app + worker js",
+      "raw": 524880,
+      "gzip": 142326,
+      "brotli": 87875
+    },
+    {
+      "file": "assets/memfs2opfs-Bj0IONxh.js",
+      "kind": "app + worker js",
+      "raw": 8285,
+      "gzip": 3231,
+      "brotli": 2949
+    },
+    {
+      "file": "assets/memfs2opfs-D1Xr0dC2.js",
+      "kind": "app + worker js",
+      "raw": 8281,
+      "gzip": 3228,
+      "brotli": 2942
+    },
+    {
+      "file": "assets/migrations-OCAnfWYw.js",
+      "kind": "migrations (js)",
+      "raw": 56340,
+      "gzip": 8738,
+      "brotli": 7433
+    },
+    {
+      "file": "assets/nodefs-CB-5df2b.js",
+      "kind": "app + worker js",
+      "raw": 511,
+      "gzip": 360,
+      "brotli": 314
+    },
+    {
+      "file": "assets/nodefs-De3GGUi8.js",
+      "kind": "app + worker js",
+      "raw": 515,
+      "gzip": 362,
+      "brotli": 318
+    },
+    {
+      "file": "assets/opfs-ahp-B7ZEkOEe.js",
+      "kind": "app + worker js",
+      "raw": 10173,
+      "gzip": 3067,
+      "brotli": 2757
+    },
+    {
+      "file": "assets/opfs-ahp-dPweY-fW.js",
+      "kind": "app + worker js",
+      "raw": 10169,
+      "gzip": 3063,
+      "brotli": 2758
+    },
+    {
+      "file": "assets/pglite-CWWuW5br.wasm",
+      "kind": "pglite.wasm",
+      "raw": 9465583,
+      "gzip": 3378466,
+      "brotli": 2652516
+    },
+    {
+      "file": "assets/pglite-Nhgtrg8E.data",
+      "kind": "fs-bundle raw (pglite.data)",
+      "raw": 6298042,
+      "gzip": 1858051,
+      "brotli": 1073607
+    },
+    {
+      "file": "assets/pglite.data-BzUGAYMy.gz",
+      "kind": "fs-bundle (pglite.data.gz)",
+      "raw": 1858051,
+      "gzip": 1738956,
+      "brotli": 1717489
+    },
+    {
+      "file": "assets/snapshot-BrJCvNFl.tar",
+      "kind": "snapshot",
+      "raw": 16340480,
+      "gzip": 2299816,
+      "brotli": 1410319
+    },
+    {
+      "file": "assets/snapshot.tar-RObhCG9G.gz",
+      "kind": "snapshot",
+      "raw": 2299816,
+      "gzip": 2216420,
+      "brotli": 2206399
+    }
+  ],
+  "errors": []
+}
