@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '@/app/app';
 import { applyThemeChoice, readThemeChoice } from '@/design';
+import { restoreLanguage } from '@/i18n';
 import './index.css';
 
 const container = document.getElementById('root');
@@ -10,8 +11,14 @@ if (!container) throw new Error('PIXA: #root is missing from index.html');
 // A theme chosen in an earlier visit, before the first paint of the app.
 applyThemeChoice(readThemeChoice());
 
-createRoot(container).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// The language of an earlier visit, its catalog loaded, so the first render
+// is already in it: Arabic at once, English after its small chunk. Not a
+// top-level await: that would make the bundler split the main chunk, so the
+// English chunk could never wait on a module still evaluating.
+void restoreLanguage().then(() => {
+  createRoot(container).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+});

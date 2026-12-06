@@ -3,6 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // The language of an earlier visit (src/i18n/store.ts), set before the first paint.
+      try {
+        if (localStorage.getItem('pixa2:lang') === 'en') {
+          document.documentElement.lang = 'en';
+          document.documentElement.dir = 'ltr';
+        }
+      } catch {
+        // Storage is blocked: PIXA opens in Arabic.
+      }
+    </script>
     <link rel="icon" type="image/png" href="/brand/favicon-64.png" />
     <link rel="apple-touch-icon" href="/brand/app-icon-180.png" />
     <title>PIXA</title>

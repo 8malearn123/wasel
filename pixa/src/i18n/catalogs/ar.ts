@@ -1,0 +1,266 @@
+import { pluralAr } from '../plural';
+
+/**
+ * The Arabic catalog, and the source of every key. English (en.ts) must have
+ * exactly the same keys: TypeScript fails until it does.
+ *
+ * - Each screen has one name, used in the menu, its title, search and
+ *   messages (docs/design/ia.md). Take it from `nav` and `screens`; never
+ *   write it again elsewhere.
+ * - Buttons are verbs, and an action keeps its name from the button to its
+ *   success message (`actions`).
+ * - `{name}` is a placeholder; t() requires it. A counted phrase is a
+ *   `pluralAr` with all six forms and `{count}` where the number goes.
+ *
+ * How to add a key: ../README.md.
+ */
+export const ar = {
+  shell: {
+    home: {
+      title: 'PIXA — النسخة الجديدة قيد البناء',
+    },
+    notFound: {
+      title: 'الصفحة غير موجودة',
+      description: 'ربما تغيّر الرابط أو حُذفت الصفحة.',
+      action: 'ارجع إلى الرئيسية',
+    },
+    routeError: {
+      title: 'حدث خطأ غير متوقع',
+      fix: 'أعد تحميل PIXA. وإن تكرر الخطأ، فأخبرنا بما كنت تفعله قبله.',
+      action: 'أعد تحميل PIXA',
+    },
+  },
+
+  /** Each language by its own name, the same in every catalog. */
+  language: {
+    label: 'اللغة',
+    ar: 'العربية',
+    en: 'English',
+  },
+
+  /** The sections of docs/design/ia.md, and the mobile tab bar's own items. */
+  nav: {
+    today: 'اليوم',
+    sell: 'البيع',
+    sales: 'المبيعات',
+    repairs: 'الصيانة',
+    inventory: 'المخزون',
+    customers: 'العملاء',
+    reports: 'التقارير',
+    store: 'المتجر الإلكتروني',
+    addons: 'الإضافات',
+    settings: 'الإعدادات',
+    scan: 'مسح',
+    more: 'المزيد',
+    account: 'الحساب',
+    signOut: 'سجّل الخروج',
+  },
+
+  /** The screens inside each section (one tab level at most), and the pages reached by search or scan. */
+  screens: {
+    sell: {
+      parked: 'المعلّقة',
+      shift: 'الوردية',
+    },
+    sales: {
+      invoices: 'الفواتير',
+      returns: 'المرتجعات',
+      storeOrders: 'طلبات المتجر',
+      repairInvoices: 'فواتير الصيانة',
+    },
+    repairs: {
+      tickets: 'التذاكر',
+      board: 'لوحة الفني',
+      warranties: 'الضمانات',
+    },
+    inventory: {
+      products: 'الأصناف',
+      devices: 'الأجهزة',
+      receiving: 'الاستلام',
+      stocktake: 'الجرد',
+      suppliers: 'الموردون',
+      purchaseOrders: 'أوامر الشراء',
+      transfers: 'التحويلات',
+    },
+    customers: {
+      loyalty: 'الولاء',
+      campaigns: 'الحملات',
+    },
+    reports: {
+      salesProfit: 'المبيعات والربح',
+      vat: 'الضريبة',
+      inventoryValuation: 'تقييم المخزون',
+      shifts: 'الورديات',
+      finance: 'المالية',
+    },
+    store: {
+      storefront: 'الواجهة',
+      orders: 'الطلبات',
+      shipping: 'الشحن',
+    },
+    addons: {
+      monthlyBill: 'فاتورتك الشهرية',
+    },
+    settings: {
+      shop: 'المحل',
+      branches: 'الفروع',
+      team: 'الفريق والأدوار',
+      subscription: 'الاشتراك',
+      printing: 'الطباعة والأجهزة',
+      receipt: 'الإيصال',
+    },
+    pages: {
+      device: 'الجهاز',
+      deviceHistory: 'سيرة الجهاز',
+      invoice: 'الفاتورة',
+      customer: 'العميل',
+      ticket: 'التذكرة',
+    },
+  },
+
+  /** The built-in roles, by their database keys (contracts 2.3). */
+  roles: {
+    owner: 'مالك',
+    manager: 'مدير',
+    cashier: 'كاشير',
+    technician: 'فني',
+    accountant: 'محاسب',
+  },
+
+  /** The plan and the add-ons, by their database keys (contracts 2.2). Prices live in the database. */
+  addons: {
+    base: 'باقة PIXA',
+    extra_branch: 'فرع إضافي',
+    repairs: 'الصيانة',
+    online_store: 'المتجر الإلكتروني',
+    loyalty_marketing: 'الولاء والتسويق',
+    accounting: 'المحاسبة',
+    message_credits: 'رصيد الرسائل',
+  },
+
+  /** Common actions: the button, then the success message in the same verb. */
+  actions: {
+    save: { label: 'احفظ', done: 'حُفظ' },
+    cancel: { label: 'ألغِ', done: 'أُلغي' },
+    close: { label: 'أغلق', done: 'أُغلق' },
+    add: { label: 'أضف', done: 'أُضيف' },
+    edit: { label: 'عدّل', done: 'عُدّل' },
+    delete: { label: 'احذف', done: 'حُذف' },
+    search: {
+      label: 'ابحث',
+      done: pluralAr({
+        zero: 'لا نتائج',
+        one: 'نتيجة واحدة',
+        two: 'نتيجتان',
+        few: '{count} نتائج',
+        many: '{count} نتيجة',
+        other: '{count} نتيجة',
+      }),
+    },
+    scan: { label: 'امسح', done: 'مُسح' },
+    retry: { label: 'أعد المحاولة', done: 'نجحت المحاولة' },
+  },
+
+  /** Counted things. Arabic picks the form by the last two digits: 3–10 few, 11–99 many. */
+  counts: {
+    devices: pluralAr({
+      zero: 'لا أجهزة',
+      one: 'جهاز واحد',
+      two: 'جهازان',
+      few: '{count} أجهزة',
+      many: '{count} جهازًا',
+      other: '{count} جهاز',
+    }),
+    items: pluralAr({
+      zero: 'لا قطع',
+      one: 'قطعة واحدة',
+      two: 'قطعتان',
+      few: '{count} قطع',
+      many: '{count} قطعة',
+      other: '{count} قطعة',
+    }),
+    invoices: pluralAr({
+      zero: 'لا فواتير',
+      one: 'فاتورة واحدة',
+      two: 'فاتورتان',
+      few: '{count} فواتير',
+      many: '{count} فاتورة',
+      other: '{count} فاتورة',
+    }),
+  },
+
+  /** Relative time (format.relative). A day is a calendar day in the shop's time zone. */
+  time: {
+    justNow: 'الآن',
+    minutesAgo: pluralAr({
+      zero: 'منذ أقل من دقيقة',
+      one: 'منذ دقيقة',
+      two: 'منذ دقيقتين',
+      few: 'منذ {count} دقائق',
+      many: 'منذ {count} دقيقة',
+      other: 'منذ {count} دقيقة',
+    }),
+    hoursAgo: pluralAr({
+      zero: 'منذ أقل من ساعة',
+      one: 'منذ ساعة',
+      two: 'منذ ساعتين',
+      few: 'منذ {count} ساعات',
+      many: 'منذ {count} ساعة',
+      other: 'منذ {count} ساعة',
+    }),
+    daysAgo: pluralAr({
+      zero: 'اليوم',
+      one: 'أمس',
+      two: 'منذ يومين',
+      few: 'منذ {count} أيام',
+      many: 'منذ {count} يومًا',
+      other: 'منذ {count} يوم',
+    }),
+    inMinutes: pluralAr({
+      zero: 'بعد أقل من دقيقة',
+      one: 'بعد دقيقة',
+      two: 'بعد دقيقتين',
+      few: 'بعد {count} دقائق',
+      many: 'بعد {count} دقيقة',
+      other: 'بعد {count} دقيقة',
+    }),
+    inHours: pluralAr({
+      zero: 'بعد أقل من ساعة',
+      one: 'بعد ساعة',
+      two: 'بعد ساعتين',
+      few: 'بعد {count} ساعات',
+      many: 'بعد {count} ساعة',
+      other: 'بعد {count} ساعة',
+    }),
+    inDays: pluralAr({
+      zero: 'اليوم',
+      one: 'غدًا',
+      two: 'بعد يومين',
+      few: 'بعد {count} أيام',
+      many: 'بعد {count} يومًا',
+      other: 'بعد {count} يوم',
+    }),
+  },
+
+  /**
+   * How a date and a time are put together from their parts (format-date.ts),
+   * so every browser shows the same: Intl gives the words, the order is ours.
+   */
+  format: {
+    date: '{day} {month} {year}',
+    dayMonth: '{day} {month}',
+    weekdayDate: '{weekday}، {day} {month} {year}',
+    weekdayDayMonth: '{weekday}، {day} {month}',
+    time: '{hour}:{minute} {dayPeriod}',
+    dateTime: '{date}، {time}',
+  },
+
+  /** The design system's own words (src/design/strings.ts). Its close button is `actions.close.label`. */
+  design: {
+    currency: 'ريال',
+    copy: 'انسخ الرقم',
+    copied: 'نُسخ الرقم',
+    copyFailed: 'تعذّر النسخ تلقائيًا. الرقم محدد، فانسخه يدويًا.',
+    loading: 'جارٍ التحميل',
+  },
+} as const;

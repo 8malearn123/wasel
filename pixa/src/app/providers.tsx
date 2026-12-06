@@ -1,13 +1,27 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { DesignProvider } from '@/design';
+import { I18nProvider, useI18n } from '@/i18n';
 import { designStrings } from './design-strings';
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={queryClient}>
-      <DesignProvider strings={designStrings}>{children}</DesignProvider>
+      <I18nProvider>
+        <LocalizedDesign>{children}</LocalizedDesign>
+      </I18nProvider>
     </QueryClientProvider>
+  );
+}
+
+/** The design system in the app's language: its direction, and its words from the catalog. */
+function LocalizedDesign({ children }: { children: ReactNode }) {
+  const { direction, t } = useI18n();
+  const strings = useMemo(() => designStrings(t), [t]);
+  return (
+    <DesignProvider direction={direction} strings={strings}>
+      {children}
+    </DesignProvider>
   );
 }

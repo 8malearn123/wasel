@@ -1,5 +1,9 @@
+import { useT } from '@/i18n';
+import { LanguageSwitch } from './language-switch';
+
 // Placeholder until the app shell (plan 2.5) brings the real home, «اليوم».
 export function HomePage() {
+  const t = useT();
   const brand = `${import.meta.env.BASE_URL}brand`;
   return (
     <main className="grid min-h-dvh place-items-center p-6">
@@ -13,7 +17,8 @@ export function HomePage() {
           height={60}
           className="hidden dark:block"
         />
-        <h1 className="text-20 font-medium">PIXA — النسخة الجديدة قيد البناء</h1>
+        <h1 className="text-20 font-medium">{t('shell.home.title')}</h1>
+        <LanguageSwitch />
       </div>
     </main>
   );

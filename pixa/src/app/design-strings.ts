@@ -1,11 +1,14 @@
 import type { DesignStrings } from '@/design';
+import type { Translate } from '@/i18n';
 
-/** The design system's words in Arabic. Plan 2.6 moves them into the translation catalog. */
-export const designStrings: DesignStrings = {
-  currency: 'ريال',
-  copy: 'انسخ الرقم',
-  copied: 'نُسخ الرقم',
-  copyFailed: 'تعذّر النسخ تلقائيًا. الرقم محدد، فانسخه يدويًا.',
-  loading: 'جارٍ التحميل',
-  close: 'أغلق',
-};
+/** The design system's words, from the catalog in the app's language (`design.*` and «أغلق»). */
+export function designStrings(t: Translate): DesignStrings {
+  return {
+    currency: t('design.currency'),
+    copy: t('design.copy'),
+    copied: t('design.copied'),
+    copyFailed: t('design.copyFailed'),
+    loading: t('design.loading'),
+    close: t('actions.close.label'),
+  };
+}
