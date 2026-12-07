@@ -328,9 +328,16 @@ function PaletteBody({ initialQuery, onChoose, input, close }: PaletteBodyProps)
         </Field>
         {close}
       </div>
-      <div id={listId} role="listbox" aria-label={t('frame.search.title')} className="-mx-1 flex max-h-96 flex-col gap-2 overflow-y-auto px-1">
+      <div
+        id={listId}
+        role="listbox"
+        aria-label={t('frame.search.title')}
+        aria-busy={searching}
+        className="-mx-1 flex max-h-96 flex-col gap-2 overflow-y-auto px-1"
+      >
         {group(t('frame.search.screens'), screenOptions)}
-        {group(t('frame.search.records'), recordOptions, searching ? <Spinner size="sm" /> : undefined)}
+        {/* A list holds options and their groups only: the spinner is a picture, and the count below is read once the records are in. */}
+        {group(t('frame.search.records'), recordOptions, searching ? <Spinner size="sm" decorative /> : undefined)}
       </div>
       {records.status === 'error' ? (
         <div className="flex flex-wrap items-center gap-3 rounded-12 bg-bad-tint p-3" role="alert">
