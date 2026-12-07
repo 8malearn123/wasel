@@ -157,9 +157,20 @@ export async function blockingViolations(page: Page) {
  * size. Hidden ones (the skip link until it has focus) are not targets. A
  * stretched link, whose `::after` covers the row around it (`after:absolute
  * after:inset-0`), is as big as that row.
+ *
+ * Measured at rest: a button just pressed eases back from `active:scale-98`
+ * for 150ms, and measures 2% smaller until it has. So what is still moving
+ * settles first (a second at most), save what never ends, like a spinner.
  */
-export function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+export async function smallTargets(page: Page): Promise<string[]> {
+  await page.evaluate(async () => {
+    const settling = document
+      .getAnimations()
+      .filter((animation) => animation.playState === 'running' && animation.effect?.getComputedTiming().endTime !== Infinity)
+      .map((animation) => animation.finished.catch(() => undefined));
+    await Promise.race([Promise.all(settling), new Promise((resolve) => setTimeout(resolve, 1_000))]);
+  });
+  return await page.evaluate(() => {
     const controls = document.querySelectorAll<HTMLElement>(
       'a[href], button, input:not([type="hidden"]):not(.sr-only):not([aria-hidden="true"]), [role="option"], [role="menuitem"], [role="menuitemradio"]',
     );
