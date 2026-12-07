@@ -3,8 +3,8 @@
   "installCommand": "npm install && npm --prefix pixa ci",
   "buildCommand": "npm run build:all",
   "outputDirectory": "dist",
+  "redirects": [{ "source": "/v2", "destination": "/v2/", "permanent": true }],
   "rewrites": [
-    { "source": "/v2", "destination": "/v2/index.html" },
     { "source": "/v2/((?!assets/|demo/).*)", "destination": "/v2/index.html" },
     { "source": "/((?!v2(?:/|$)).*)", "destination": "/index.html" }
   ],

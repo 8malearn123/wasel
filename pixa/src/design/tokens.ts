@@ -222,7 +222,7 @@ export const motion = {
   easing: 'cubic-bezier(0.2, 0, 0, 1)',
 } as const;
 
-/** Breakpoints in px. lg and xl are ia.md's navigation steps (1024 and 1280). */
+/** Breakpoints in px. lg is ia.md's navigation step: the tab bar below 1024, the sidebar from it. */
 export const breakpoints = { sm: 640, md: 768, lg: 1024, xl: 1280 } as const;
 
 /** Max widths: dialogs, a readable text measure, a page, and a side sheet. */

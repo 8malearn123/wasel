@@ -38,10 +38,16 @@ export async function openGallery(page: Page, path = '') {
   });
 }
 
-/** axe's serious and critical violations, WCAG 2.2 AA and best practice. */
+/**
+ * axe's serious and critical violations, WCAG 2.2 AA and best practice.
+ * Base UI's focus guards around an open popup are left out: in WebKit they
+ * are unnamed `role="button"` spans on purpose, so VoiceOver's cursor
+ * triggers the focus trap (@base-ui/react utils/FocusGuard).
+ */
 export async function blockingViolations(page: Page) {
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+    .exclude('[data-base-ui-focus-guard]')
     .analyze();
   return results.violations
     .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')

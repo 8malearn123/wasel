@@ -4,7 +4,8 @@
  *
  * Serves the repo's dist/ with ../vercel.json compiled by @vercel/routing-utils,
  * the package Vercel itself uses to compile vercel.json, in Vercel's order:
- * header rules, then the filesystem, then the rewrites in order, then 404.
+ * redirects, header rules, then the filesystem, then the rewrites in order,
+ * then 404.
  * Then it requests the URLs both apps depend on.
  *
  *   node scripts/check-routing.mjs                      run the checks
@@ -213,13 +214,17 @@ function assertBuilt() {
   }
 }
 
-/** @param {string} origin @param {string} urlPath @param {'GET' | 'HEAD'} [method] HEAD for large files */
+/**
+ * One request, its redirect not followed: a URL that should be served must not move.
+ * @param {string} origin @param {string} urlPath @param {'GET' | 'HEAD'} [method] HEAD for large files
+ */
 async function get(origin, urlPath, method = 'GET') {
-  const response = await fetch(origin + urlPath, { method });
+  const response = await fetch(origin + urlPath, { method, redirect: 'manual' });
   return {
     status: response.status,
     type: response.headers.get('content-type') ?? '',
     cache: response.headers.get('cache-control') ?? '',
+    location: response.headers.get('location') ?? '',
     body: await response.text(),
   };
 }
@@ -256,10 +261,13 @@ async function runChecks() {
       const r = await get(server.origin, url);
       check(`${url} serves v1's index.html`, r.status === 200 && r.body === v1Html, `status ${r.status}`);
     }
-    for (const url of ['/v2', '/v2/', '/v2/pos/a/b']) {
+    for (const url of ['/v2/', '/v2/pos/a/b']) {
       const r = await get(server.origin, url);
       check(`${url} serves v2's index.html`, r.status === 200 && r.body === v2Html, `status ${r.status}`);
     }
+    // The bare address is outside the service worker's scope (/v2/), so it moves there for good.
+    const bare = await get(server.origin, '/v2');
+    check('/v2 redirects for good (308) to /v2/', bare.status === 308 && bare.location === '/v2/', `status ${bare.status}, location "${bare.location}"`);
 
     const assets = [
       { app: 'v1', url: firstAsset(v1Html, /src="(\/assets\/[^"]+\.js)"/), type: /^application\/javascript/ },
@@ -280,6 +288,25 @@ async function runChecks() {
 
     const favicon = await get(server.origin, '/v2/brand/favicon-64.png');
     check('/v2/brand/favicon-64.png is served', favicon.status === 200 && favicon.type === 'image/png', `status ${favicon.status}`);
+
+    // The installable app (scripts/pwa.ts): its service worker and manifest are files, not
+    // the app's HTML, and the worker is never cached for a year, or updates would not reach it.
+    const sw = await get(server.origin, '/v2/sw.js');
+    check('/v2/sw.js is the service worker', sw.status === 200 && /^application\/javascript/.test(sw.type) && sw.body !== v2Html, `status ${sw.status}, ${sw.type}`);
+    check('/v2/sw.js is not cached for a year', sw.cache !== IMMUTABLE, `cache-control "${sw.cache}"`);
+    const manifest = await get(server.origin, '/v2/manifest.webmanifest');
+    /** @type {{ scope?: unknown, start_url?: unknown }} */
+    let parsed = {};
+    try {
+      parsed = JSON.parse(manifest.body);
+    } catch {
+      // Not JSON: the check below fails with what was served.
+    }
+    check(
+      '/v2/manifest.webmanifest is the manifest, scoped to /v2/',
+      manifest.status === 200 && manifest.type.startsWith('application/manifest+json') && parsed.scope === '/v2/' && parsed.start_url === '/v2/',
+      `status ${manifest.status}, ${manifest.type}, scope ${String(parsed.scope)}`,
+    );
 
     for (const url of ['/v2/assets/does-not-exist.js', '/v2/demo/missing.bin']) {
       const r = await get(server.origin, url);
