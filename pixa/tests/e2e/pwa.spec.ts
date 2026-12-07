@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { OPENING } from './support';
 
 /*
  * v2 as an installable app (scripts/pwa.ts): its manifest, and its service
@@ -33,8 +34,9 @@ test('the manifest installs /v2/ under its own scope, named from the catalog', a
 });
 
 test('the service worker keeps to /v2/, precaches the shell but not the demo, and opens /v2/ offline', async ({ page, context, baseURL }) => {
+  test.setTimeout(180_000);
   await page.goto('/v2/');
-  await expect(page.getByRole('heading', { level: 1, name: 'اليوم' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'اليوم' })).toBeVisible(OPENING);
 
   // Registered after the page has loaded; ready once installed, the shell in its cache.
   const scopes = await page.evaluate(async () => {
@@ -59,12 +61,14 @@ test('the service worker keeps to /v2/, precaches the shell but not the demo, an
   const dev = /\/(?:gallery-page|foundations|lists-demo|surfaces-demo|demo-page)-/;
   expect(cached.paths.filter((path) => dev.test(path))).toEqual([]);
 
-  // The next load is the worker's; then, offline, any address under /v2/ still opens.
+  // The next load is the worker's, and the demo it opens keeps its files there (the frame runs on the demo);
+  // then, offline, any address under /v2/ still opens.
   await page.reload();
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  await expect(page.getByRole('heading', { level: 1, name: 'اليوم' })).toBeVisible(OPENING);
   await context.setOffline(true);
   await page.goto('/v2/inventory/products');
-  await expect(page.getByRole('heading', { level: 1, name: 'الأصناف' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'الأصناف' })).toBeVisible(OPENING);
   await context.setOffline(false);
 });
 

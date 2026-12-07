@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { OPENING } from './support';
 
-/** Where the owner starts (the fixtures' default session), in each language. */
+/** Where the owner, the demo's first persona, starts, in each language. */
 const HOME_AR = 'اليوم';
 const HOME_EN = 'Today';
 
@@ -15,7 +16,7 @@ test('switching to English turns /v2 left to right, and the next visit stays Eng
   const html = page.locator('html');
 
   await page.goto('/v2/');
-  await expect(page.getByRole('heading', { level: 1, name: HOME_AR })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: HOME_AR })).toBeVisible(OPENING);
   await expect(html).toHaveAttribute('dir', 'rtl');
   // Arabic never fetches English.
   expect(englishRequests).toEqual([]);
@@ -29,7 +30,7 @@ test('switching to English turns /v2 left to right, and the next visit stays Eng
   expect(englishRequests).toHaveLength(1);
 
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1, name: HOME_EN })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: HOME_EN })).toBeVisible(OPENING);
   await expect(html).toHaveAttribute('dir', 'ltr');
 
   await page.getByRole('button', { name: /عبدالله/ }).click();

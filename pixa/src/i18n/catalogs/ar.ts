@@ -569,5 +569,29 @@ export const ar = {
     switchRole: { label: 'بدّل الدور', done: 'تبدّل الدور' },
     advanceDay: { label: 'قدّم الساعة يومًا', done: 'تقدّمت الساعة يومًا' },
     reset: { label: 'ابدأ الديمو من جديد', done: 'بدأ الديمو من جديد' },
+    /** The one line of the boot screen, while the demo's database opens (about 3 seconds the first time). */
+    boot: 'نجهّز المحل التجريبي…',
+    /** The way out when the database could not open here (demo_unavailable). */
+    reload: 'أعد التحميل',
+    /** The account menu's switch between the five personas, each by its role. */
+    tryAs: {
+      owner: 'جرّب كمالك',
+      manager: 'جرّب كمدير',
+      cashier: 'جرّب ككاشير',
+      technician: 'جرّب كفني',
+      accountant: 'جرّب كمحاسب',
+    },
+    /** Said once the switch is made. */
+    actingAs: {
+      owner: 'تجرّب الآن كمالك',
+      manager: 'تجرّب الآن كمدير',
+      cashier: 'تجرّب الآن ككاشير',
+      technician: 'تجرّب الآن كفني',
+      accountant: 'تجرّب الآن كمحاسب',
+    },
+    resetConfirm: {
+      title: 'ابدأ الديمو من جديد؟',
+      description: 'يعود المحل التجريبي كما كان أول مرة، في كل تبويب، وتعود مالكًا. وما غيّرته فيه يُمحى ولا يرجع.',
+    },
   },
 } as const;
