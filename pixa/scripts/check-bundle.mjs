@@ -6,7 +6,9 @@
  * 1. PGlite stays out of the app's initial chunks: the entry scripts and
  *    modulepreloads of index.html, and every chunk they import statically.
  *    The demo's database runs in its own worker chunk, which must hold it,
- *    so the markers are known to work.
+ *    so the markers are known to work. So does the demo's adapter, which
+ *    starts that worker (a chunk that names its file): it loads with the
+ *    frame's session (src/app/session-root.tsx), never up front.
  * 2. Those initial chunks weigh at most 250 kB gzipped (the plan: the
  *    frame's JavaScript under 250 KB compressed, without PGlite).
  * 3. The demo's engine and snapshot are in dist/v2/demo/ with hashed names,
@@ -19,6 +21,9 @@
  *    30 MB in the cache), demo or not; the frame caches them at run time,
  *    only when the demo opens. Without sw.js this is skipped, so the order
  *    the frame and this check land in does not matter.
+ * 5. The frame's fixtures are in no chunk at all: they are for the unit
+ *    tests and `npm run dev`, so a production build has no `?as=` switch
+ *    (src/app/session-adapter.ts).
  *
  *   npm run check:bundle
  */
@@ -37,6 +42,12 @@ export const INITIAL_GZIP_LIMIT = 250_000;
 
 /** The database worker's chunk. */
 export const WORKER_CHUNK = /^leader\.worker-[\w-]+\.js$/;
+
+/** The worker's file, as the code that starts it names it: `new Worker(new URL("…/leader.worker-<hash>.js", …))`. */
+export const WORKER_REFERENCE = /leader\.worker-[\w-]+\.js/;
+
+/** Strings only the frame's fixtures hold: their adapter's refusal, and a branch of theirs (src/app/dev/). */
+export const FIXTURE_MARKER = /not_in_fixtures|branch-naseem/;
 
 /** The files the demo's worker fetches, by their names before the hash. */
 export const DEMO_FILES = /^(snapshot|pglite|pglite\.data|initdb)-[\w-]{8,}\.(tar|wasm|gz|data)$/;
@@ -136,6 +147,14 @@ export function checkBundle(dist) {
   const chunks = initialChunks(dist);
   const offenders = chunks.filter((f) => PGLITE_MARKERS.test(readFileSync(join(dist, 'assets', f), 'utf8')));
   if (offenders.length > 0) problems.push(`PGlite is in the app's initial chunks: ${offenders.join(', ')}`);
+  const starters = chunks.filter((f) => WORKER_REFERENCE.test(readFileSync(join(dist, 'assets', f), 'utf8')));
+  if (starters.length > 0) {
+    problems.push(`the demo's adapter, which starts the database worker, is in the app's initial chunks: ${starters.join(', ')}`);
+  }
+  const fixtures = readdirSync(join(dist, 'assets')).filter(
+    (f) => f.endsWith('.js') && FIXTURE_MARKER.test(readFileSync(join(dist, 'assets', f), 'utf8')),
+  );
+  if (fixtures.length > 0) problems.push(`the frame's fixtures are in the build, for the unit tests and npm run dev only: ${fixtures.join(', ')}`);
   const bytes = chunks.reduce((sum, f) => sum + readFileSync(join(dist, 'assets', f)).length, 0);
   const gzip = chunks.reduce((sum, f) => sum + gzipSync(readFileSync(join(dist, 'assets', f))).length, 0);
   const kB = (/** @type {number} */ n) => `${(n / 1000).toFixed(0)} kB`;
@@ -160,8 +179,8 @@ export function checkBundle(dist) {
   return {
     problems,
     report:
-      `no PGlite in the ${chunks.length} initial chunk(s), ${kB(bytes)} (${kB(gzip)} gzip, limit ${kB(INITIAL_GZIP_LIMIT)}); ` +
-      `the database worker is ${workers[0] ?? '?'}; the demo's files are in demo/; ${sw}.`,
+      `no PGlite or demo adapter in the ${chunks.length} initial chunk(s), ${kB(bytes)} (${kB(gzip)} gzip, limit ${kB(INITIAL_GZIP_LIMIT)}); ` +
+      `the database worker is ${workers[0] ?? '?'}; the demo's files are in demo/; no fixtures; ${sw}.`,
   };
 }
 

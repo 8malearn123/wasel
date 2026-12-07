@@ -1,8 +1,7 @@
 import { Languages, LogOut, RotateCcw } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import {
   Button,
-  ConfirmDialog,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -18,6 +17,9 @@ import { useT } from '@/i18n';
 import { useDemoControls, useFrameSession, useFrameSignOut, type DemoControls } from '../session';
 import { useLanguageSwitch } from '../use-language-switch';
 import { useLayoutRole } from './frame-hooks';
+
+// Asked for rarely: it loads the first time.
+const StartOverDialog = lazy(async () => ({ default: (await import('./start-over-dialog')).StartOverDialog }));
 
 /** The member's name and role as the frame shows them: a built-in role by its name, a custom one by the shop's. */
 function useWho(): { name: string; role: string } {
@@ -44,31 +46,16 @@ function Avatar({ name }: { name: string }) {
   );
 }
 
-interface StartOverDialogProps {
-  demo: DemoControls;
-  /** After the demo has started over. */
-  onDone?: () => void;
-  trigger?: ReactElement;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-}
-
-/** «ابدأ الديمو من جديد؟»: it cannot be undone, so it asks first, the way back focused. */
-function StartOverDialog({ demo, onDone, ...dialog }: StartOverDialogProps) {
-  const t = useT();
-  return (
-    <ConfirmDialog
-      {...dialog}
-      destructive
-      title={t('demo.resetConfirm.title')}
-      description={t('demo.resetConfirm.description')}
-      confirmLabel={t('demo.reset.label')}
-      onConfirm={async () => {
-        await demo.startOver();
-        onDone?.();
-      }}
-    />
-  );
+/** Starting the demo over, once asked: null until then, so its dialog loads only when it is wanted. */
+function useStartOver(demo: DemoControls | null, onDone?: () => void) {
+  const [open, setOpen] = useState<boolean | null>(null);
+  const dialog =
+    demo === null || open === null ? null : (
+      <Suspense fallback={null}>
+        <StartOverDialog demo={demo} open={open} onOpenChange={setOpen} onDone={onDone} />
+      </Suspense>
+    );
+  return { ask: () => setOpen(true), dialog };
 }
 
 /**
@@ -84,7 +71,7 @@ export function AccountMenu() {
   const language = useLanguageSwitch();
   const signOut = useFrameSignOut();
   const demo = useDemoControls();
-  const [startingOver, setStartingOver] = useState(false);
+  const startOver = useStartOver(demo);
   return (
     <>
       <DropdownMenu>
@@ -115,7 +102,7 @@ export function AccountMenu() {
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
-                <DropdownMenuItem icon={<RotateCcw />} onClick={() => setStartingOver(true)}>
+                <DropdownMenuItem icon={<RotateCcw />} onClick={startOver.ask}>
                   {t('demo.reset.label')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -136,7 +123,7 @@ export function AccountMenu() {
         </DropdownMenuContent>
       </DropdownMenu>
       {/* Outside the menu, which closes as it opens. */}
-      {demo === null ? null : <StartOverDialog demo={demo} open={startingOver} onOpenChange={setStartingOver} />}
+      {startOver.dialog}
     </>
   );
 }
@@ -153,6 +140,7 @@ export function AccountBlock({ onLeave }: { onLeave?: () => void }) {
   const language = useLanguageSwitch();
   const signOut = useFrameSignOut();
   const demo = useDemoControls();
+  const startOver = useStartOver(demo, onLeave);
   return (
     <section aria-label={t('nav.account')} className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
@@ -182,7 +170,9 @@ export function AccountBlock({ onLeave }: { onLeave?: () => void }) {
       )}
       <div className="flex flex-wrap gap-2">
         {demo === null ? null : (
-          <StartOverDialog demo={demo} onDone={onLeave} trigger={<Button icon={<RotateCcw />}>{t('demo.reset.label')}</Button>} />
+          <Button icon={<RotateCcw />} onClick={startOver.ask}>
+            {t('demo.reset.label')}
+          </Button>
         )}
         <Button icon={<Languages />} lang={language.next} loading={language.pending} onClick={language.choose}>
           {language.label}
@@ -193,6 +183,7 @@ export function AccountBlock({ onLeave }: { onLeave?: () => void }) {
           </Button>
         )}
       </div>
+      {startOver.dialog}
     </section>
   );
 }

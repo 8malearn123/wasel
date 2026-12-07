@@ -53,6 +53,21 @@ describe('check-bundle', () => {
     expect(problems).toEqual([expect.stringContaining('PGlite is in the app')]);
   });
 
+  it('fails when the demo’s adapter, which starts the worker, reaches an initial chunk; lazily it may', () => {
+    const starts = 'new Worker(new URL("/v2/assets/leader.worker-EEEE5555.js",import.meta.url),{type:"module"});';
+    expect(checkBundle(fakeDist({ 'assets/demo-page-CCCC3333.js': starts })).problems).toEqual([]);
+    expect(checkBundle(fakeDist({ 'assets/shared-DDDD4444.js': starts })).problems).toEqual([
+      expect.stringContaining("the demo's adapter, which starts the database worker, is in the app's initial chunks: shared-DDDD4444.js"),
+    ]);
+  });
+
+  it('fails when the frame’s fixtures are in any chunk, lazy or not', () => {
+    const fixtures = 'throw new R("internal_error","PORT",{endpoint:e,reason:"not_in_fixtures"},!1)';
+    expect(checkBundle(fakeDist({ 'assets/demo-page-CCCC3333.js': fixtures })).problems).toEqual([
+      expect.stringContaining("the frame's fixtures are in the build"),
+    ]);
+  });
+
   it('fails over 250 kB gzipped, and counts only the initial chunks', () => {
     // Random bytes do not compress: 300 kB of them stays over the limit.
     const heavy = randomBytes(300_000).toString('base64');
