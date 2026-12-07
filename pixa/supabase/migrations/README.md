@@ -19,6 +19,9 @@ product). Nothing here is ever applied to v1's live database.
 | `20261207090100_inventory_commands.sql` | M1's catalog and stock commands: categories, products, variants, archiving, `receive_goods`, devices, `adjust_stock` |
 | `20261207090200_stocktakes_imports.sql` | The stocktake's six commands (contracts 3.8) and `import_batch` |
 | `20261207090300_inventory_queries.sql` | M1's 13 queries, and `api.search_global` finding devices and products |
+| `20261208090000_sales.sql` | M2's 14 tables and their row level security (a branch's sales, shifts and cash for its members, line costs with `cost.view`, the outbox for the services only), the guards (append-only ledgers, the shift's moves, nothing on a counted or closed shift, payments equal to the amount due at commit), the cart's pricing through `private.price_lines()`, the content hash and the demo's simulated ZATCA chain, `private.invariants_m2()` |
+| `20261208090100_sales_commands.sql` | M2's 10 commands: drawers, shifts and their cash, parked carts, `complete_sale`, `send_receipt` |
+| `20261208090200_sales_queries.sql` | M2's 9 queries, and `api.search_global` finding documents |
 
 M1 also edits three M0 files a little: `…120200_tenancy.sql` adds
 `private.my_branch_ids()`, the branches whose documents a member reads, and
@@ -27,6 +30,11 @@ shows a branch's audit events to its members only (contracts 2.3);
 (`private.attachment_entity_exists`); and `…120800_invariants.sql` turns
 `private.invariant_violations()` into a dispatcher over each module's
 `private.invariants_<module>()`.
+
+M2 adds one entity to attachments, `cash_movement` (the receipt of a
+paid-out): in the `entity_type` check of `…120200_tenancy.sql`, and in
+`create_attachment` in `…120500_m0_api.sql`, behind `pos` and any grant of
+`shift.cash_move`.
 
 The demo (its tools, state, personas and seed) is not a migration: it lives in
 `db/pglite/demo.sql` and runs on the demo snapshot only (D21). Production has

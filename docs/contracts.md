@@ -408,7 +408,7 @@ private.entitled(shop, feature) =
 - `document_no` = `code` ثم شرطة ثم الرقم بست خانات على الأقل، مثل `B01-000042`.
 - تسلسل واحد لكل الأنواع (388 و381 و383 و386) والمبسطة والقياسية، لأن ZATCA تمنع أكثر من تسلسل لوحدة الإصدار.
 - `icv` عدّاد ZATCA للوحدة نفسها، لا يُصفَّر. يتقدم مع `document_no`، إلا أن إعادة إرسال مستند رفضته ZATCA تأخذ `icv` جديدًا دون رقم مستند جديد (المرحلة 6).
-- المستندات غير الضريبية (أمر الشراء، والتحويل، والتذكرة، والجرد، والاستلام، والتسوية) ترقيمها لكل محل من `doc_counters`، ولا تحتاج وحدة إصدار: `ST-000001` للجرد، و`GR-000001` للاستلام، و`ADJ-000001` للتسوية. عدّادا الاستلام والتسوية يُنشآن أول مرة يُرقَّم فيها مستند منهما، والرقم يؤخذ آخر الأمر (1.11).
+- المستندات غير الضريبية (أمر الشراء، والتحويل، والتذكرة، والجرد، والاستلام، والتسوية، والوردية) ترقيمها لكل محل من `doc_counters`، ولا تحتاج وحدة إصدار: `ST-000001` للجرد، و`GR-000001` للاستلام، و`ADJ-000001` للتسوية، و`SH-000001` للوردية. عدّادات الاستلام والتسوية والوردية تُنشأ أول مرة يُرقَّم فيها مستند منها، والرقم يؤخذ آخر الأمر (1.11).
 
 **المستند المُصدَر لا يُمس (الثابت 4):**
 - محفّزات تمنع `update` و`delete` على `tax_documents` و`tax_document_lines` و`payments` وكل الدفاتر، وترفع `document_immutable`.
@@ -450,6 +450,13 @@ private.entitled(shop, feature) =
 - يصدر لحظة سببه، فيقع دائمًا قبل مهلة «15 يومًا بعد نهاية الشهر».
 
 **الإصدار الحقيقي:** على الخادم، يحتاج المستند وحدة إصدار `active` (`issuing_unit_not_ready`)، وملف محل مكتمل (`shop_profile_incomplete`).
+
+**الإصدار في M2:**
+- **المحل المسجل في الضريبة** يصدر من وحدة `active` أو `simulated`، وملفه مكتمل، وإلا رُفض البيع قبل أن يكتب: `issuing_unit_not_ready` (`{ branch, egs_status }`)، أو `shop_profile_incomplete` (`{ missing }`).
+- **وحدة `active`:** المحاولة الأولى `queued` في `zatca_documents`، بـ`uuid` المستند و`icv`، وصف `zatca_sign` في `outbox` لخدمة التوقيع (المرحلة 6).
+- **وحدة `simulated` (الديمو):** يوقّعها `private.zatca_simulate()` في الأمر نفسه، وحالتها `simulated`. السلسلة كالحقيقية: `pih` بصمة المستند السابق في الوحدة بترتيب `icv`، ابتداءً من PIH الأول أعلاه. والبصمة بديلة لا بصمة XML موقّع، والـQR بالوسوم 1 إلى 5 والبصمة وسمًا 6.
+- **المحل غير المسجل في الضريبة** يصدر 388 بالفئة `O` وضريبة صفر، بلا صف في `zatca_documents`، و`zatca_status: 'not_applicable'`. فدفتر البيع واحد للمحلين (الثابت 9).
+- **بصمة المحتوى:** `tax_documents.content_hash` هي SHA-256 للمستند وأسطره في JSON واحد مرتب، والأوقات نصًا بتوقيت UTC. يحسبها الأمر قبل الإدراج، وتعيد حسابها `invariant_violations()` (الثابت 4).
 
 ### 1.11 المخزون والتكلفة والأقفال
 
@@ -505,6 +512,12 @@ private.entitled(shop, feature) =
 - **الكتالوج:** أوامر الكتالوج واستيراد الأصناف تأخذ قفلًا استشاريًا للمحل (`pixa.catalog:<shop_id>`) قبل فحص الـSKU والباركود، فيُرفض الثاني من طلبين متزامنين بـ`sku_taken` لا بخطأ قيد.
 - **بدء الجرد:** `start_stocktake` يأخذ قفلًا استشاريًا للفرع (`pixa.stocktake:<branch_id>`) قبل فحص التقاطع، فلا يبدأ جردان متقاطعان معًا.
 
+**أقفال البيع والوردية (M2)، بالترتيب أعلاه:**
+- **الوحدات:** ما سمّته السلة بـ`unit_id` بترتيب `id`، `FOR NO KEY UPDATE`. والجهاز الجديد المبيع بنوعه يُختار أقدمه في الفرع (`created_at` ثم `id`) بـ`FOR NO KEY UPDATE SKIP LOCKED`، فبيعان متزامنان لنوع واحد يأخذان جهازين، ولا ينتظر أحدهما الآخر.
+- **الوردية:** البيع يقفلها `FOR SHARE` ثم يعيد فحص حالتها، فتمر مبيعات كثيرة على درج واحد معًا. والعدّ والإقفال وحركة النقد `FOR NO KEY UPDATE`، فينتظر العدّ بيعًا جاريًا، ويُرفض البيع بعده بـ`shift_counted`، وبعد الإقفال بـ`shift_closed`. والصرف يقرأ نقد الدرج تحت هذا القفل، فلا يأخذ صرفان معًا أكثر مما فيه.
+- **الدرج:** `open_shift` يقفل صف الدرج `FOR NO KEY UPDATE` قبل فحص الوردية المفتوحة، فلا تُفتح عليه ورديتان.
+- **`daily_stats`** بعد الوردية، ثم عدّاد وحدة الإصدار آخرًا.
+
 **الجهاز يُباع مرة (الثابت 1):**
 - تحديث مشروط:
   ```sql
@@ -512,7 +525,8 @@ private.entitled(shop, feature) =
    where id = $1 and status = 'in_stock' and branch_id = $2
   ```
   ثم مطابقة عدد الصفوف. الصفر يعني `unit_not_available`.
-- ومعه قيد فريد احتياطي على ربط البيع الفعّال للوحدة.
+- ومعه قيد فريد احتياطي على ربط البيع الفعّال للوحدة: `unit_sales`، صف لكل جهاز مبيع، وفريد ما دام بلا `returned_at` (M3).
+- **سطر الجهاز جهاز واحد:** `qty` = 1. الجديد المختوم يُباع بنوعه أو بعينه، والمستعمل والمجدّد والمفتوح بعينه (`unit_id`)، لأن سعره وحالته له.
 
 ### 1.12 الدفع
 
@@ -537,6 +551,13 @@ private.entitled(shop, feature) =
   - السعر لا يتغير بالوسيلة.
   - لا عرض ولا كوبون مشروط بوسيلة الدفع (`payment_surcharge_forbidden`). **افتراض:** نقرأ المنع قراءة واسعة، لأن خصمًا لوسيلة بعينها رسم على غيرها.
 - **الاسترداد النقدي:** من الوردية المفتوحة، ولا يتجاوز النقد المتوقع في الدرج (`cash_exceeds_drawer`).
+
+**في M2:**
+- **الوسائل المقبولة:** `cash` و`card` و`bank_transfer`. أما `store_credit` و`trade_in` فتحتاجان عميلًا، فتُرفضان بـ`customer_required` حتى M3. و`online_card` و`cod` للمتجر (M9)، و`tabby` و`tamara` للمرحلة 6، فتُرفض كلها بـ`tender_not_allowed`.
+- **حقول الدفعة:** `tendered` للنقد وحده، ولا يقل عن `amount`، والباقي `change` يُحفظ في الدفعة ويعود في الإيصال. والبطاقة تحتاج `card_network`، والتحويل `reference`.
+- **العدد:** عشر دفعات على الأكثر، وقد تتكرر الوسيلة، كبطاقتين.
+- **الدفعة تحمل ورديتها** (`payments.shift_id`)، وهي وردية البيع. النقد بلا وردية مفتوحة على الدرج يُرفض بـ`shift_required`. وبلا نقد يُربط البيع بوردية الدرج إن كانت مفتوحة، وإلا مضى بلا وردية، كبيع بالبطاقة والدرج مغلق.
+- **حركات الدرج** في `cash_movements`، وكلها بسبب: الرصيد الافتتاحي، والتوريد، والصرف، والنقل للخزنة، والإيداع البنكي. وعند الإقفال حركاته هو (`at_close`): فرق العدّ، والإيداع، والباقي للخزنة (3.4).
 
 ### 1.13 الصيغ والأنواع المشتركة
 
@@ -647,7 +668,7 @@ type Variant = {
 | المحل والوصول | `shops`، `branches`، `registers`، `issuing_units`، `doc_counters`، `memberships`، `membership_branches`، `roles`، `role_permissions`، `invites`، `approvals`، `audit_events`، `attachments`، `shop_settings` |
 | الاشتراك | `addons`، `addon_features`، `shop_subscription`، `shop_addons`، `billing_events`، `subscription_invoices`، `message_credit_ledger` |
 | الكتالوج والمخزون | `categories`، `products`، `product_tac_codes`، `variants`، `variant_costs`، `price_history`، `device_units`، `unit_imeis`، `unit_costs`، `unit_events`، `stock_movements`، `stock_movement_costs`، `stock_levels`، `goods_receipts`، `goods_receipt_lines`، `stock_adjustments`، `stocktakes`، `stocktake_lines`، `stocktake_counts`، `stocktake_scans`، `import_batches` |
-| البيع والمستندات | `shifts`، `shift_counts`، `cash_movements`، `sales`، `parked_carts`، `tax_documents`، `tax_document_lines`، `line_costs`، `payments`، `zatca_documents`، `outbox`، `daily_stats` |
+| البيع والمستندات | `shifts`، `shift_counts`، `cash_movements`، `sales`، `parked_carts`، `tax_documents`، `tax_document_lines`، `line_costs`، `unit_sales`، `payments`، `zatca_documents`، `outbox`، `daily_stats` |
 | العملاء | `customers`، `customer_consents`، `store_credit_ledger`، `warranties`، `trade_ins`، `trade_in_prices` |
 | الصيانة | `repair_tickets`، `repair_events`، `repair_estimates`، `repair_estimate_lines`، `repair_approvals`، `repair_parts`، `repair_secrets`، `repair_notes`، `repair_links` |
 | الشراء | `suppliers`، `purchase_orders`، `purchase_order_lines`، `supplier_bills`، `supplier_bill_lines`، `supplier_payments`، `supplier_payment_allocations`، `supplier_returns`، `supplier_return_lines`، `supplier_credits` |
@@ -661,10 +682,12 @@ type Variant = {
 - `stock_movements` و`stock_movement_costs`، و`unit_events`، و`payments`، و`cash_movements`.
 - `loyalty_ledger`، و`store_credit_ledger`، و`message_credit_ledger`.
 - `journal_lines`، و`audit_events`، و`billing_events`، و`store_payment_events`، و`approvals`.
-- `tax_documents` و`tax_document_lines` بعد الإصدار.
+- `tax_documents` و`tax_document_lines` بعد الإصدار، و`sales`، و`line_costs`، و`shift_counts`.
+- `unit_sales` لا يتغير فيه إلا تسجيل المرتجع مرة واحدة (`returned_at`، M3).
 
 **الإسقاطات** تُحدَّث داخل الأوامر نفسها، ويمكن إعادة بنائها من الدفاتر:
 - `stock_levels`، و`variant_costs`، و`daily_stats`، و`unit_imeis` (من `device_units` بمحفّز).
+- **`daily_stats`:** صف لكل فرع ويوم بتقويم المحل. البيع يضيف عدده ومستحقه وصافيه وضريبته وخصمه ووسائله، والإقفال يضيف الوردية وفرقها، في يوم وقوعهما. ويطابقه `invariant_violations()` بالمستندات والورديات.
 - أرصدة العملاء والموردين محسوبة بالاستعلام، لا مخزّنة.
 
 ### 1.15 أين يُفرض كل ثابت
@@ -673,22 +696,24 @@ type Variant = {
 
 | # | الثابت | الفرض داخل الأوامر | الفحص في `invariant_violations()` |
 |---|---|---|---|
-| 1 | الـIMEI فريد، والجهاز يُباع مرة | قيدان فريدان على `imei1` و`imei2`، وسجل `unit_imeis` الفريد للخانتين معًا، وقفل الـIMEI قبل الفحص، وتحديث مشروط بـ`in_stock`، وقيد احتياطي على البيع الفعّال | وحدة لها بيعان فعّالان، أو سجل لا يطابق أجهزته، أو جهاز بلا IMEI ولا رقم تسلسلي |
-| 2 | كل تغيير حركة بمستند، ولا سالب | `private.post_moves` وحده يكتب `stock_levels`، مع حركته، ويرفض السالب بـ`insufficient_stock`، و`check (>= 0)` | الإسقاط لا يساوي مجموع الحركات، أو حركة بلا مستند أو بلا مستوى، أو مستوى متسلسل لا يساوي أجهزته، أو حالة جهاز ليست آخر أحداثه، أو مجمع متوسط لا يساوي ما يملكه المحل |
+| 1 | الـIMEI فريد، والجهاز يُباع مرة | قيدان فريدان على `imei1` و`imei2`، وسجل `unit_imeis` الفريد للخانتين معًا، وقفل الـIMEI قبل الفحص، وتحديث مشروط بـ`in_stock`، وقيد احتياطي على البيع الفعّال (`unit_sales` الفريد ما دام بلا `returned_at`) | وحدة لها بيعان فعّالان، أو سجل لا يطابق أجهزته، أو جهاز بلا IMEI ولا رقم تسلسلي. ومن M2: جهاز `sold` بلا بيع فعّال أو بيع فعّال لجهاز غير `sold`، أو ربط بيع لا يطابق سطره، أو سطر جهاز بلا ربط، أو سطر جهاز من نوع غير نوعه |
+| 2 | كل تغيير حركة بمستند، ولا سالب | `private.post_moves` وحده يكتب `stock_levels`، مع حركته، ويرفض السالب بـ`insufficient_stock`، و`check (>= 0)` | الإسقاط لا يساوي مجموع الحركات، أو حركة بلا مستند أو بلا مستوى، أو مستوى متسلسل لا يساوي أجهزته، أو حالة جهاز ليست آخر أحداثه، أو مجمع متوسط لا يساوي ما يملكه المحل. ومن M2: حركة بيع بلا بيعها في فرعه، أو سطر فاتورة لا تساوي حركاته كميته |
 | 3 | الجرد يسجّل الفرق | `apply_stocktake` يكتب حركات فرق، لا كمية جديدة | جرد مطبّق بلا حركات تساوي فروقه، أو تسويته في فرع غير فرعه |
-| 4 | المُصدَر لا يُعدَّل | محفّزات `update` و`delete` | بصمة صف المستند تغيّرت عن بصمته المحفوظة |
-| 5 | بلا فجوات لكل وحدة إصدار | صف عدّاد بقفل، يُؤخذ آخرًا | فجوة أو تكرار في `document_no` أو `icv` |
-| 6 | الدفعات تساوي الإجمالي، والنقد في وردية مفتوحة | قيد مؤجل، وفحص الوردية | مستند لا تساوي دفعاته مستحقه، أو نقد خارج وردية مفتوحة |
-| 7 | الوردية المقفلة لا تُفتح | لا انتقال من `closed`، ومحفّز | وردية مقفلة لها حركة بعد إقفالها |
-| 8 | الضريبة بالتقريبين | `private.price_lines()` وحدها | سطر لا يحقق `amount = net + vat`، أو مستند لا يحقق BR-CO-17 |
-| 9 | دفتر بيع واحد | كل القنوات تكتب `sales` و`tax_documents` | — (بنيوي) |
+| 4 | المُصدَر لا يُعدَّل | محفّزات `update` و`delete`، وبصمة المحتوى تُحسب عند الإصدار (1.10) | بصمة المستند وأسطره لا تساوي `content_hash` المحفوظة |
+| 5 | بلا فجوات لكل وحدة إصدار | صف عدّاد بقفل، يُؤخذ آخرًا | فجوة أو تكرار في `document_no` أو `icv`، أو رقم بغير رمز وحدته، أو عدّاد لا يلي آخر رقم. والـ`icv` يعدّ محاولات ZATCA مع المستندات |
+| 6 | الدفعات تساوي الإجمالي، والنقد في وردية مفتوحة | قيد مؤجل، وفحص الوردية تحت قفلها، ومحفّز يرفض دفعة أو حركة على وردية غير `open` | مستند لا تساوي دفعاته مستحقه، أو نقد بلا وردية من فرعه، أو دفعة على غير وردية بيعها |
+| 7 | الوردية المقفلة لا تُفتح | لا انتقال من `closed`، ومحفّز يحصر الانتقالات في 3.4، وقفل الوردية (1.11) | لقطة عدّ لم تعد تساوي مجاميع ورديتها (حركة بعد العدّ)، أو حركة إقفال في غير الإقفال، أو نقد مقفلة لا يساوي رصيدها المتروك، أو حالة لا تطابق عدد عدّاتها، أو فرق مقفلة لا يساوي آخر عدّ، أو درج عليه ورديتان غير مقفلتين |
+| 8 | الضريبة بالتقريبين | `private.price_lines()` وحدها | سطر لا يحقق `total = net + vat` بتقريبه (1.7)، أو فئات لم تُقرَّب مرة لكل فئة (BR-CO-17)، أو مستند لا يساوي مجموع أسطره |
+| 9 | دفتر بيع واحد | كل القنوات تكتب `sales` و`tax_documents`، والمحل غير المسجل في الضريبة أيضًا (1.10) | بيع ليس له فاتورة 388 واحدة |
 | 10 | الولاء والكوبون عند الاكتمال، ويُعكسان عند المرتجع | الكسب في `complete_sale` و`complete_order` و`deliver_repair`، والعكس في `create_return` | نقاط مكتسبة من مستند غير مكتمل، أو مرتجع لم يعكسها |
 | 11 | الصلاحية والإضافة والحدود في القاعدة | `require_perm`، و`require_feature`، و`require_quota` | فروع فعّالة فوق الحصة |
 | 12 | التكلفة لمن يملك صلاحيتها | جداول تكلفة مستقلة بقواعد وصول `cost.view` (`variant_costs`، و`unit_costs`، و`stock_movement_costs`)، وحقول التكلفة في المخرجات `null` لغيره | اختبار مصفوفة الأدوار |
 | 13 | عزل المحلات | `shop_id` في كل جدول وكل قاعدة وصول، والتحقق من كل معرّف وارد. وداخل المحل مستندات الفرع لأعضائه (2.3): `branch_id = any ((select private.my_branch_ids())::uuid[])` في قاعدة وصول كل جدول مستند، والبحث للمحل كله | اختبار مصفوفة بين محلين، وبين فرعين لعضو محدود بالأول |
 | 14 | لا صيانة قبل موافقة مسجلة | `start_repair` و`add_repair_part` تشترطان موافقة على آخر تقدير | تذكرة تجاوزت `approved` بلا موافقة على آخر تقدير |
 | 15 | المستعمل يسجّل رقم هوية البائع بلا صورتها | `seller_id_number` إلزامي، ومرفق `id_document` مرفوض | شراء مستعمل بلا رقم هوية، أو بمرفق هوية |
-| 16 | لا رسوم على وسيلة الدفع | لا حقل رسوم، ورفض أي شرط بوسيلة الدفع | عرض أو كوبون مشروط بوسيلة دفع |
+| 16 | لا رسوم على وسيلة الدفع | لا حقل رسوم، ورفض أي شرط بوسيلة الدفع | عرض أو كوبون مشروط بوسيلة دفع. ومن M2: عمود رسوم أو عمولة في `payments` |
+
+**فحوص M2 خارج الجدول:** كل سطر فاتورة له تكلفة بيعه في `line_costs` (القرار 9). ومستندات المحل المسجل في الضريبة لها محاولاتها في `zatca_documents`، أولاها بـ`uuid` المستند و`icv`، ولا محاولات لغيره. وسلسلة الديمو المحاكاة متصلة (1.10). و`daily_stats` يساوي المستندات والورديات (1.14).
 
 ---
 
@@ -1132,8 +1157,12 @@ stateDiagram-v2
 |---|---|---|---|---|---|
 | — | `parked` | `park_cart` | `pos.sell` | السلة غير فارغة | `parked_carts`. لا مخزون ولا حجز |
 | `parked` | — | `discard_parked_cart` | `pos.sell` | — | حذف الصف المعلّق |
-| — أو `parked` | `completed` | `complete_sale` | `pos.sell`، والخصم وتغيير السعر بصلاحيتهما أو موافقة | وردية مفتوحة إن وُجد نقد. الوحدات `in_stock` في الفرع. الدفعات = المستحق. `expected_total` يطابق إن أُرسل | `sales`، فاتورة 388، الدفعات، الوحدات `sold`، `stock_movements`، `unit_events`، `line_costs`، `loyalty_ledger`، `coupon_redemptions`، `store_credit_ledger`، `trade_ins` (`completed`)، `approvals`، `outbox`، `daily_stats` |
+| — أو `parked` | `completed` | `complete_sale` | `pos.sell`، والخصم وتغيير السعر بصلاحيتهما أو موافقة | وردية مفتوحة إن وُجد نقد. الوحدات `in_stock` في الفرع. الدفعات = المستحق. `expected_amount_due` يطابق إن أُرسل | `sales`، فاتورة 388، الدفعات، الوحدات `sold`، `unit_sales`، `stock_movements`، `unit_events`، `line_costs`، `loyalty_ledger`، `coupon_redemptions`، `store_credit_ledger`، `trade_ins` (`completed`)، `approvals`، `outbox`، `daily_stats` |
 | `not_returned` | `partially_returned` أو `returned` | محسوب من `create_return` | — | — | لا شيء على البيع نفسه |
+
+**في M2:**
+- **السلة المعلّقة للفرع:** تُعلَّق في فرع الطلب، ويكملها أو يحذفها أي عضو فيه يملك `pos.sell`، لا من علّقها وحده. والتعليق يفحص الكتالوج (`not_found`)، لا التوفر، فلا يحجز شيئًا.
+- **إكمالها:** `complete_sale` بـ`parked_cart_id` يقفل صفها ويحذفه في المعاملة نفسها، فلا تُكمل مرتين. والأسطر من الطلب لا من الصف، فالواجهة تعيدها إلى السلة ثم ترسلها.
 
 ### 3.3 طلب المتجر
 
@@ -1208,9 +1237,16 @@ stateDiagram-v2
 | — | `open` | `open_shift` | `shift.open` | لا وردية مفتوحة على الدرج | `shifts`، `cash_movements` (`opening_float`)، فرق الافتتاح عن الرصيد المتروك في آخر وردية |
 | `open` | `open` | كل أمر فيه نقد | صلاحية الأمر | الوردية للدرج والفرع نفسيهما | `payments.shift_id`، `cash_movements` |
 | `open` | `counted` | `submit_shift_count` | `shift.close`. يعدّ عن غيره `shift.review` | عدّ لكل وسيلة: النقد، ومجموع دفعة البطاقات | `shift_counts` (رقم العدّ، والمعدود، ولقطة المتوقع، والفرق). لا بيع بعدها |
-| `counted` | `recount_requested` | `request_shift_recount` | `shift.review` | — | `shifts.recount_no + 1`، `approvals` |
+| `counted` | `recount_requested` | `request_shift_recount` | `shift.review` | سبب (`reason_required`) | `shifts.recount_no + 1`، وسطر التدقيق بالسبب. لا صف في `approvals`، لأن المدير يعمل بصلاحيته ولا يوافق عن غيره |
 | `recount_requested` | `counted` | `submit_shift_count` | كالسابق | — | عدّ جديد. القديم يبقى محفوظًا |
-| `counted` | `closed` | `close_shift` | `shift.close` إن كان الفرق ضمن `shift_variance_tolerance`، وإلا `shift.review` | لا مستندات معلّقة على الوردية | `closed_at`، والرصيد المتروك للوردية التالية، والإيداع، وقيد الوردية في `journal_entries` (القسم 2.1)، `daily_stats` |
+| `counted` | `closed` | `close_shift` | `shift.close` لورديته إن كان الفرق ضمن `shift_variance_tolerance`، وإلا `shift.review` | لا مستندات معلّقة على الوردية | `closed_at`، والرصيد المتروك للوردية التالية، والإيداع، وقيد الوردية في `journal_entries` (القسم 2.1)، `daily_stats` |
+
+**في M2:**
+- **الفرق** مجموع فروق الوسائل المعدودة. و«ضمن السماح» حين يكون مجموع الفروق بلا إشارتها ≤ `shift_variance_tolerance`، فلا يخفي نقص النقد زيادةٌ في البطاقة.
+- **العمى:** قبل العدّ لا يرى من لا يملك `shift.review` في `get_shift` ما دخل الدرج وما خرج منه ولا متوقعه، ولا فرق عدّ وردية في `recount_requested`. ويرى المتوقع والفرق في جواب `submit_shift_count` بعد أن يسلّم عدّه.
+- **حركات الإقفال:** `close_shift` يكتب في `cash_movements` بـ`at_close`: فرق النقد المعدود عن المتوقع، ثم الإيداع، ثم الباقي فوق الرصيد المتروك نقلًا للخزنة. فيبقى في دفتر الدرج الرصيد المتروك وحده، وهو متوقع الوردية التالية.
+- **`float_policy`:** `empty` يمنع رصيدًا متروكًا (`validation_failed`، `float_kept` أقصاه 0)، و`carry` يتركه حتى النقد المعدود.
+- **ما ينتظر M7:** قيد الوردية، فيعود `journal_entry_id: null`. والإقفال يحفظ ما يحتاجه القيد: المجاميع، والفرق، والإيداع.
 
 ### 3.5 تذكرة الصيانة
 
@@ -1596,7 +1632,7 @@ out: { deleted: true }
 - **من:** صلاحية كتابة الكيان المرتبط · **الميزة:** ميزة الكيان · **الثوابت:** 13، 15
 ```ts
 in:  { kind: 'photo'|'evidence'|'signature'|'document'|'logo',
-       entity_type: 'product'|'unit'|'repair_ticket'|'trade_in'|'stock_adjustment'|'expense'|'shop',
+       entity_type: 'product'|'unit'|'repair_ticket'|'trade_in'|'stock_adjustment'|'cash_movement'|'expense'|'shop',
        entity_id?: uuid, storage_path: string, sha256: string, mime: string, bytes: int /* <= 10 MB */ }
 out: { attachment_id: uuid }
 ```
@@ -1608,6 +1644,7 @@ out: { attachment_id: uuid }
   | `shop` | الباقة | `shop.settings` |
   | `product`، `unit` | `inventory` | `catalog.manage` |
   | `stock_adjustment` | `inventory` | `inventory.adjust` |
+  | `cash_movement` (M2) | `pos` | `shift.cash_move` بأي حد، فحده يُفحص على المبلغ في `record_cash_movement` |
   | `repair_ticket` | `repairs`، وللتوقيع يكفي أنه استحقها يومًا («تصفية») | `repairs.intake` |
   | `trade_in` | `trade_in` | `trade_in.create` |
   | `expense` | `accounting` | `expenses.manage` |
@@ -1716,6 +1753,7 @@ out: { results: { type: string, id: uuid, title: string, subtitle: string, branc
   - `unit` لمن يملك `inventory.view`: جزء من الـIMEI أو الرقم التسلسلي، أربعة أحرف على الأقل.
   - `product` لمن يملك `catalog.view`: الاسم أو العلامة أو الموديل، أو الـSKU أو الباركود بتمامه.
   - عشر نتائج لكل نوع، والمطابقة التامة أولًا.
+- **من M2:** `document` في محل فيه `pos`: جزء من رقم المستند، ثلاثة أحرف على الأقل، من المستندات التي يراها العضو في `list_sales_documents`، والأحدث بعد المطابقة التامة. و`subtitle` نوعه ومستحقه، مثل `388 · 1299.00`.
 
 ### M1: الكتالوج والمخزون
 
@@ -2146,7 +2184,13 @@ out: { categories: { id: uuid, name: string, parent_id: uuid | null }[] }
 in:  { register_id?: uuid, name: string, active?: boolean }
 out: { register_id: uuid }
 ```
-- **الأخطاء:** `register_in_use` (إيقاف درج عليه وردية مفتوحة).
+- **الأخطاء:**
+  - `register_in_use` (إيقاف درج عليه وردية لم تُقفل، ولو معدودة)، وتفاصيله `{ register_id, shift_id }`.
+  - `validation_failed` (`name`، القاعدة `duplicate`): اسم الدرج فريد في فرعه.
+  - `not_found`: درج ليس من المحل.
+- **الشروط:**
+  - الدرج الجديد في فرع الطلب، فـ`branch_id` لازم. والدرج يبقى في فرعه.
+  - تعديل الدرج يحتاج فرعه من فروع العضو (`branch_not_allowed`).
 - **الآثار:** `registers`.
 
 #### `api.open_shift` · أمر · idempotent
@@ -2156,9 +2200,12 @@ out: { register_id: uuid }
 in:  { register_id: uuid, opening_counted: money /* >= 0 */, note?: string }
 out: { shift_id: uuid, shift_no: string, expected_opening: money, opening_variance: money }
 ```
-- **الأخطاء:** `shift_already_open`.
-- **الشروط:** الدرج فعّال في الفرع النشط، ولا وردية مفتوحة عليه.
-- **الآثار:** `shifts` (`open`)، `cash_movements` (`opening_float`). المتوقع هو الرصيد المتروك في آخر وردية للدرج، والفرق يُحفظ.
+- **الأخطاء:**
+  - `shift_already_open` (`{ shift_id, status }`): على الدرج وردية لم تُقفل، ولو معدودة.
+  - `not_found`: الدرج ليس في فرع الطلب.
+  - `state_conflict`: الدرج موقوف.
+- **الشروط:** الدرج فعّال في الفرع النشط، ولا وردية مفتوحة عليه. يُقفل صف الدرج قبل الفحص (1.11).
+- **الآثار:** `shifts` (`open`، ورقمها `SH-000001` للمحل)، و`cash_movements` (`opening_float`) إن كان المعدود فوق الصفر. المتوقع هو الرصيد المتروك في آخر وردية مقفلة للدرج، وصفر لأول وردية، والفرق يُحفظ.
 
 #### `api.record_cash_movement` · أمر · idempotent
 توريد للدرج، أو صرف منه، أو نقل للخزنة، أو إيداع بنكي. كلها بسبب.
@@ -2168,9 +2215,16 @@ in:  { shift_id: uuid, type: 'paid_in'|'paid_out'|'drop_to_safe'|'bank_deposit',
        reason: string, attachment_ids?: uuid[], approval?: Approval }
 out: { movement_id: uuid, expected_cash: money | null /* null for blind roles */ }
 ```
-- **الأخطاء:** `shift_closed`، `shift_counted`، `cash_exceeds_drawer`، `reason_required`.
-- **الشروط:** الوردية `open`. الصرف لا يتجاوز النقد المتوقع.
-- **الآثار:** `cash_movements`، `approvals`. المصروف بفاتورة ضريبية يُسجَّل بـ`record_expense` (M7)، فيكتب حركة الدرج بنفسه.
+- **الأخطاء:**
+  - `shift_closed`، و`shift_counted`، و`reason_required`.
+  - `cash_exceeds_drawer` (`{ cash, amount }`): الصرف والنقل والإيداع فوق نقد الدرج.
+  - `not_found`: وردية في فرع غير فرع الطلب، أو مرفق ليس من المحل، أو ليس لحركة نقد (`entity_type = 'cash_movement'`)، أو استُعمل لحركة أخرى.
+- **الشروط:**
+  - الوردية `open`. الصرف لا يتجاوز النقد المتوقع، ويُقرأ تحت قفل الوردية (1.11).
+  - فرع الوردية فرع الأمر، فالموافِق يعمل فيه (1.6).
+  - عشرة مرفقات على الأكثر، تُرفع قبلها بـ`create_attachment` للكيان `cash_movement`.
+- **المخرجات:** `expected_cash` لمن يملك `shift.review`، و`null` لغيره.
+- **الآثار:** `cash_movements`، `approvals`، وربط المرفقات بالحركة. المصروف بفاتورة ضريبية يُسجَّل بـ`record_expense` (M7)، فيكتب حركة الدرج بنفسه.
 
 #### `api.park_cart` · أمر · idempotent
 يعلّق سلة ليكملها جهاز آخر أو لاحقًا. لا يحجز مخزونًا.
@@ -2179,7 +2233,11 @@ out: { movement_id: uuid, expected_cash: money | null /* null for blind roles */
 in:  { lines: CartLineInput[] /* >= 1 */, customer_id?: uuid, label?: string, note?: string }
 out: { parked_cart_id: uuid }
 ```
-- **الأخطاء:** `cart_empty`.
+- **الأخطاء:**
+  - `cart_empty`.
+  - `not_found`: نوع أو جهاز ليس من المحل. وكل `customer_id` حتى M3، بعد فحص ميزة `customers`.
+  - `state_conflict`: نوع مؤرشف.
+- **الشروط:** في فرع الطلب، فـ`branch_id` لازم. تُفحص الأسطر بالكتالوج لا بالتوفر (3.2).
 - **الآثار:** `parked_carts`.
 
 #### `api.discard_parked_cart` · أمر · idempotent
@@ -2189,6 +2247,8 @@ out: { parked_cart_id: uuid }
 in:  { parked_cart_id: uuid }
 out: { discarded: true }
 ```
+- **الأخطاء:** `not_found`.
+- **الشروط:** السلة في فرع من فروع العضو (`branch_not_allowed`)، ولو علّقها غيره.
 - **الآثار:** `parked_carts`.
 
 #### `api.complete_sale` · أمر · idempotent
@@ -2198,7 +2258,7 @@ out: { discarded: true }
 - **الثوابت:** 1، 2، 4، 5، 6، 8، 9، 10، 11، 12، 16
 
 ```ts
-in:  { register_id: uuid, shift_id?: uuid /* required when any payment is cash */,
+in:  { register_id: uuid, shift_id?: uuid /* default: the drawer's open shift; cash needs one */,
        parked_cart_id?: uuid, customer_id?: uuid,
        lines: CartLineInput[] /* >= 1 */, doc_discount?: LineDiscount,
        coupon_code?: string, redeem_points?: int,
@@ -2233,6 +2293,18 @@ out: { sale_id: uuid, document: DocumentSummary, lines: PricedLine[], change: mo
   - **الاستبدال:** `trade_ins` (`completed`)، وفائضه في `cash_movements` أو `store_credit_ledger`.
   - **أخرى:** حذف `parked_carts`، و`outbox` (الإيصال، والبث، والتوقيع)، و`daily_stats`.
   - فشل إرسال الإيصال لا يُفشل البيع، ويعود `receipt_queued: false`.
+- **في M2:**
+  - **ما ينتظر وحدته:** يُفحص كل حقل بميزته أولًا، ثم يُرفض كما يُرفض الغائب: `customer_id` بـ`not_found` (M3)، و`coupon_code` بـ`coupon_invalid` (`{ code, reason: 'not_found' }`، M10)، و`redeem_points` و`trade_in_ids` ودفعات `store_credit` و`trade_in` بـ`customer_required`. فلا عميل ولا نقاط ولا استبدال، ولا يعود `loyalty` ولا `trade_in_surplus_paid`.
+  - **الوردية:** `shift_id` اختياري، وبدونه وردية الدرج المفتوحة. والمرسَل يكون للدرج نفسه (`not_found`)، والمقفل يُرفض بـ`shift_closed`، والمعدود بـ`shift_counted`. وللبيع بلا نقد والدرج مغلق 1.12.
+  - **الدرج والسلة:** الدرج فعّال في فرع الطلب (`not_found`، أو `state_conflict` للموقوف). و`parked_cart_id` سلة في الفرع نفسه (`not_found`).
+  - **الأجهزة:** الجديد المختوم بنوعه يُختار أقدمه في الفرع (1.11)، فإن لم يبقَ منه شيء فـ`insufficient_stock`. وغير الجديد بـ`unit_id` وحده. وسطر الجهاز `qty` فيه 1، بنوعه أو بعينه، ولا يتكرر الجهاز في السلة، ولا يخالف نوعه `variant_id` إن أُرسل معه (`validation_failed`).
+  - **الخصم:** يُفحص حد `pos.discount` على `discount_bp`: أكبر حصة من سعر سطر واحد يُتنازل عنها كما طُلبت (النسبة، أو المبلغ على الإجمالي مقرّبًا لأعلى)، مركّبةً من خصم السطر وخصم المستند: 5% و5% تساوي 975. وما وزّعه أكبر الباقي من هللة لا يُحسب. ونسبة خصم المستند من الأسطر بعد خصوماتها. والخصم فوق قيمة السطر أو المستند `discount_invalid`.
+  - **تغيير السعر:** كل سطر سعره غير سعر الرف يحتاج `pos.price_override`، وحده الأعلى 10,000,000 (`amount_out_of_range`).
+  - **الفاتورة القياسية:** `invoice.buyer` لازم، وفيه الاسم، وأحد الثلاثة (الرقم الضريبي، أو السجل، أو `other_id`)، والعنوان، وإلا `buyer_details_required`. ومع `require_customer_for_standard` (الافتراضي `true`) تحتاج عميلًا أيضًا، فتُرفض بـ`customer_required` حتى M3. و`buyer` مع المبسطة `validation_failed`.
+  - **الإصدار:** كما في 1.10 «الإصدار في M2».
+  - **الإيصال:** `send_receipt` يُقرأ ويُتحقق منه، ولا يُرسَل حتى M3، لأن الرقم رقم العميل، فيعود `receipt_queued: false`. والإرسال برقم يُكتب بـ`api.send_receipt`.
+  - **المخرجات:** `change` مجموع الباقي في دفعات النقد.
+  - **الآثار:** `sales`، والفاتورة، و`line_costs` (تكلفة الوحدة: المتوسط للجديد والكمّي، وتكلفته بعينه لغيره، وصفر للخدمة)، و`unit_sales`، و`payments` بورديتها، و`zatca_documents` مع `outbox` (`zatca_sign`) أو التوقيع المحاكى، و`approvals`، والأجهزة `sold` و`unit_events`، و`stock_movements` بالسبب `sale`، و`stock_levels`، و`qty_basis` في `variant_costs` دون المتوسط (القرار 9)، و`daily_stats` بيوم المحل، وحذف السلة المعلّقة.
 
 #### `api.send_receipt` · أمر · idempotent
 يرسل المستند للعميل بواتساب، رسالة خدمة لا تحتاج موافقة تسويق.
@@ -2241,8 +2313,9 @@ out: { sale_id: uuid, document: DocumentSummary, lines: PricedLine[], change: mo
 in:  { document_id: uuid, channel: 'whatsapp', phone?: string /* default: customer's */ }
 out: { message_id: uuid, credits_left: int }
 ```
-- **الأخطاء:** `message_credits_insufficient`، `phone_invalid`.
-- **الآثار:** `message_credit_ledger` (−1)، `messages`، `outbox`.
+- **الأخطاء:** `message_credits_insufficient` (`{ balance }`)، `phone_invalid`، و`not_found` (مستند ليس من المحل).
+- **في M2:** `phone` لازم (`validation_failed`، القاعدة `required`)، لأن رقم العميل يصل مع M3. والمستند في فرع من فروع العضو (`branch_not_allowed`). ويُصرف الرصيد تحت قفل صف الاشتراك، فلا يصرف إرسالان معًا آخر رسالة.
+- **الآثار:** `message_credit_ledger` (−1)، `messages` (`queued`)، `outbox` (`receipt_message`) لخدمة الرسائل.
 
 #### `api.submit_shift_count` · أمر · idempotent
 العدّ الأعمى: يسلّم الكاشير المعدود لكل وسيلة قبل أن يرى المتوقع. بعده يرى الفرق، ولا حركة على الوردية.
@@ -2253,8 +2326,12 @@ in:  { shift_id: uuid, counts: { tender: 'cash'|'card'|'bank_transfer', counted:
 out: { count_no: int, expected: { tender: string, amount: money }[], variance: money,
        within_tolerance: boolean }
 ```
-- **الأخطاء:** `shift_closed`.
-- **الشروط:** الوردية `open` أو `recount_requested`.
+- **الأخطاء:** `shift_closed`، و`state_conflict` (وردية `counted`)، و`not_found` (وردية في فرع غير فرع الطلب)، و`validation_failed` (وسيلة مكررة، أو بلا `cash`: القاعدة `required_tender`).
+- **الشروط:**
+  - الوردية `open` أو `recount_requested`.
+  - `shift.close` لورديته، و`shift.review` لوردية فتحها غيره.
+  - العدّ تحت قفل الوردية، فينتظر بيعًا جاريًا عليها، ولا بيع بعده (1.11).
+- **المخرجات:** `expected` لكل وسيلة فيها حركة، والنقد دائمًا. و`variance` مجموع فروق الوسائل المعدودة، و`within_tolerance` كما في 3.4.
 - **الآثار:** `shift_counts` (لقطة المتوقع والفرق)، `shifts` (`counted`).
 
 #### `api.request_shift_recount` · أمر · idempotent
@@ -2264,21 +2341,27 @@ out: { count_no: int, expected: { tender: string, amount: money }[], variance: m
 in:  { shift_id: uuid, reason: string }
 out: { status: 'recount_requested', recount_no: int }
 ```
-- **الآثار:** `shifts`، `approvals`.
+- **الأخطاء:** `reason_required`، و`shift_closed`، و`state_conflict` (الوردية ليست `counted`).
+- **الآثار:** `shifts`، وسطر التدقيق بالسبب. لا صف في `approvals` (3.4).
 
 #### `api.close_shift` · أمر · idempotent
 يقفل الوردية نهائيًا، ويحدد الرصيد المتروك والإيداع، ويكتب قيد الوردية.
 - **من:** `shift.close` إن كان الفرق ضمن السماح، وإلا `shift.review` · **الميزة:** `pos` · **الثوابت:** 6، 7، 11 · مسموح في وضع القراءة
 ```ts
 in:  { shift_id: uuid, float_kept: money /* <= counted cash */, bank_deposit?: money, note?: string }
-out: { shift_id: uuid, closed_at: ts, variance: money, journal_entry_id: uuid }
+out: { shift_id: uuid, closed_at: ts, variance: money, journal_entry_id: uuid | null /* null until M7 */ }
 ```
-- **الأخطاء:** `variance_requires_review`، `shift_closed`.
-- **الشروط:** الوردية `counted`.
+- **الأخطاء:**
+  - `variance_requires_review` (`{ variance, shift_id }`): الكاشير يقفل ورديته وفرقها خارج السماح، ولا يملك `shift.review`.
+  - `shift_closed`، و`state_conflict` (الوردية ليست `counted`).
+  - `validation_failed`: `float_kept` فوق النقد المعدود، أو فوق الصفر مع `float_policy = 'empty'`، أو `bank_deposit` فوق ما بقي بعد الرصيد المتروك (القاعدة `max`).
+- **الشروط:**
+  - الوردية `counted`.
+  - `shift.close` لورديته وفرقها ضمن السماح. وما عدا ذلك `shift.review`: وردية فتحها غيره، أو فرق خارج السماح.
 - **الآثار:**
   - `shifts` (`closed`، ولا تُفتح بعدها).
-  - `cash_movements` (الإيداع والنقل).
-  - قيد الوردية في `journal_entries` و`journal_lines`: الإيراد بنسبة الضريبة، والضريبة، والوسائل، والفرق في حساب العجز والزيادة.
+  - `cash_movements` بـ`at_close`: فرق العدّ، والإيداع، والنقل للخزنة (3.4).
+  - قيد الوردية في `journal_entries` و`journal_lines`: الإيراد بنسبة الضريبة، والضريبة، والوسائل، والفرق في حساب العجز والزيادة. **في M2:** لا قيد حتى M7، و`journal_entry_id: null`.
   - `daily_stats`.
 
 #### `api.price_cart` · استعلام · بلا أثر
@@ -2293,17 +2376,26 @@ out: { lines: PricedLine[], totals: Totals,
        points: { balance: int, redeem_value: money } | null,
        trade_in_credit: money,
        line_errors: { line_no: int, key: string, details: object }[],
-       approvals_needed: { perm: string, limit: int, requested: int }[] }
+       approvals_needed: { perm: string, limit: int | null, requested: int | null }[] }
 ```
+- **في فرع الطلب**، فـ`branch_id` لازم.
+- **`line_errors`:** ما لا يُباع هنا يعود فيها ولا يُفشل التسعير: `unit_not_available`، و`unit_wrong_branch`، و`insufficient_stock` (`{ available }`). أما ما ليس من المحل فـ`not_found`، والمؤرشف `state_conflict`، والخصم فوق القيمة `discount_invalid`، كما في `complete_sale`.
+- **`approvals_needed`:** ما لا يغطيه دور المستدعي وتغطيه موافقة: `pos.discount` بحده وبـ`discount_bp` المطلوب (`complete_sale`)، و`pos.price_override` بلا حد ولا مطلوب. ومن لا يملك الصلاحية أصلًا لا تُذكر له، ويرفضه `complete_sale` بـ`permission_denied`.
+- **في M2:** `customer_id` يعيد `not_found`، و`redeem_points` و`trade_in_ids` `customer_required`. والكوبون `{ code, valid: false, reason: 'not_found', discount: 0 }`، و`promotions: []`، و`points: null`، و`trade_in_credit: 0`.
 
 #### `api.search_sellables` · استعلام · بلا أثر
 بحث البيع بالباركود أو الـIMEI أو النص، والهدف أقل من 100ms على 2,000 صنف.
 - **من:** `pos.sell` · **الميزة:** `pos`
 ```ts
-in:  { q: string, limit?: int /* default 20 */ }
+in:  { q: string, limit?: int /* default 20, <= 50 */ }
 out: { items: { kind: 'unit'|'variant', variant_id: uuid, unit_id: uuid | null, label: string,
                 price: money, available_here: int, condition: string | null, grade: string | null }[] }
 ```
+- **في فرع الطلب**، فـ`branch_id` لازم. المطابقة التامة أولًا:
+  1. **الـIMEI أو الرقم التسلسلي بتمامه:** الجهاز أينما كان في المحل، و`available_here` 0 إن لم يُبع هنا، فتقول الواجهة أين هو.
+  2. **الـSKU أو الباركود بتمامه:** نوعه.
+  3. **النص** (الاسم، أو العلامة، أو الموديل، أو اسم النوع): الأنواع، ثم الأجهزة غير الجديدة المعروضة هنا بسعرها ودرجتها.
+- **`available_here`:** للنوع المتسلسل عدد أجهزته الجديدة `in_stock` هنا، وللكمّي `on_hand - reserved`، و`null` للخدمة. و`price` ما يدفعه الزبون لواحد.
 
 #### `api.get_pos_context` · استعلام · بلا أثر
 كل ما يحتاجه وضع البيع عند فتحه، في نداء واحد.
@@ -2316,13 +2408,19 @@ out: { registers: { id: uuid, name: string, open_shift_id: uuid | null }[],
        cash_move: int | null, trade_in_accept: int | null },
        vat_registered: boolean, prices_include_vat: boolean, receipt: object }
 ```
+- **في فرع الطلب**، فـ`branch_id` لازم. `registers` أدراجه الفعّالة، و`open_shift` وردية الدرج المختار التي لم تُقفل، ومعها `status`: فالمعدودة تظهر وتمنع البيع حتى تُقفل.
+- **`my_limits`:** `null` بلا حد (المالك، أو مسموح بلا حد)، والحد بوحدته، و0 حين يحتاج كل استعمال موافقة أو لا يملكها الدور. و`price_override`: `allow` أو `approval` أو `null`.
+- **`receipt`:** `{ paper, language, footer, show_logo }` من إعدادات الإيصال، و`shop` (الاسم التجاري والرسمي، والرقمان، والجوال، والعنوان، والشعار)، و`branch` (الاسم، والرمز، والعنوان).
+- **في M2:** `tenders` هي `cash` و`card` و`bank_transfer` (1.12).
 
 #### `api.list_parked_carts` · استعلام · بلا أثر
 - **من:** `pos.sell` · **الميزة:** `pos`
 ```ts
 in:  {}
-out: { carts: { id: uuid, label: string | null, customer_name: string | null, lines: int, parked_at: ts, by: string }[] }
+out: { carts: { id: uuid, label: string | null, note: string | null, customer_name: string | null, lines: int,
+                items: CartLineInput[], parked_at: ts, by: string, branch_id: uuid }[] }
 ```
+- سلال فرع الطلب، أو فروع العضو بلا `branch_id`، الأحدث أولًا. و`items` أسطرها كما عُلّقت لتعود إلى السلة. و`customer_name` `null` حتى M3.
 
 #### `api.get_shift` · استعلام · بلا أثر
 تقرير X للوردية المفتوحة، أو Z للمقفلة، من التجميع نفسه. المتوقع `null` قبل تسليم العدّ لمن لا يملك `shift.review`.
@@ -2335,6 +2433,9 @@ out: { shift: { id: uuid, shift_no: string, status: string, register_id: uuid, o
        counts: { count_no: int, counted: object, variance: money | null, at: ts }[],
        documents: { type_code: int, count: int, amount: money }[] }
 ```
+- **من يقرأ:** الكاشير ورديته وحدها (`permission_denied` لغيرها)، ومن يملك `shift.review` كل ورديات فروعه.
+- **العمى:** للوردية `open` أو `recount_requested`، ولمن لا يملك `shift.review`: `in` و`out` و`expected` كلها `null`، لأن المتوقع يُستنتج منها، وكذلك فرق العدّ و`within_tolerance` في `counts` (3.4).
+- **حقول أخرى في M2:** في `shift`: `register_name`، و`branch_id`، و`opened_by`، و`opening_counted`، و`expected_opening`، و`recount_no`، و`closed_by`، و`float_kept`، و`bank_deposit`، و`variance`. وفي `movements`: `direction` و`at_close`. وفي `counts`: `within_tolerance` و`by`.
 
 #### `api.list_shifts` · استعلام · بلا أثر
 - **من:** `shift.review` أو `reports.view` · **الميزة:** `pos`
@@ -2343,6 +2444,9 @@ in:  { register_id?: uuid, status?: string, from?: date, to?: date, page?: Page 
 out: Paged<{ id: uuid, shift_no: string, register_id: uuid, status: string, opened_at: ts,
              closed_at: ts | null, sales: money, variance: money | null }>
 ```
+- ورديات فرع الطلب، أو فروع العضو بلا `branch_id`، الأحدث فتحًا أولًا. و`from` و`to` على يوم الفتح بتقويم المحل.
+- `sales` مجموع مستحق فواتير بيعها، و`variance` فرق المقفلة، أو آخر عدّ قبل الإقفال، و`null` للمفتوحة.
+- **حقول أخرى في M2:** `register_name`، و`branch_id`، و`opened_by`.
 
 #### `api.list_sales_documents` · استعلام · بلا أثر
 دفتر المبيعات الواحد: فواتير البيع والمرتجعات وطلبات المتجر وفواتير الصيانة والعربون.
@@ -2352,6 +2456,9 @@ in:  { type_codes?: (388|381|383|386)[], channels?: ('pos'|'online'|'repair')[],
        shift_id?: uuid, from?: date, to?: date, q?: string /* document_no */, page?: Page }
 out: Paged<DocumentSummary & { channel: string, customer_name: string | null, branch_id: uuid }>
 ```
+- **من يرى ماذا:** من يملك `sales.view_all` يرى مستندات فروعه. ومن يملك `pos.sell` وحده يرى مستندات الورديات التي لم تُقفل في فروعه، أيًا كان من باعها، فيعيد الكاشير طباعة إيصال زميله على الدرج نفسه. والبيع بلا وردية في الدفتر الكامل وحده.
+- مستندات فرع الطلب، أو فروع العضو بلا `branch_id`، الأحدث إصدارًا أولًا. و`q` جزء من رقم المستند، و`from` و`to` على يوم الإصدار بتقويم المحل.
+- **في M2:** `customer_id` يعيد `not_found`، و`customer_name` `null`.
 
 #### `api.get_document` · استعلام · بلا أثر
 المستند كاملًا للعرض والطباعة: الأسطر، والدفعات، والمراجع، وحالة ZATCA، والـQR، ولقطتا البائع والمشتري.
@@ -2364,6 +2471,13 @@ out: { document: DocumentSummary, lines: (PricedLine & { cost_at_sale: money | n
        seller: object, buyer: object | null, references: { id: uuid, document_no: string, type_code: int }[],
        credited: money, zatca: { status: string, qr_tlv: string | null, attempts: int }, reason: string | null }
 ```
+- **البحث:** بـ`document_id` أو `document_no` بلا اعتبار لحالة الأحرف. والمستند الذي لا يراه المستدعي (`list_sales_documents`) `not_found`.
+- **حقول أخرى في M2:**
+  - في الأسطر: `line_discount`، و`doc_discount`، و`total`، و`discount_reason`. و`cost_at_sale` `null` لمن لا يملك `cost.view`.
+  - في الدفعات: `card_network`، و`tendered`، و`change`.
+  - `sale`: `{ id, channel, register_name, shift_no, cashier }`.
+- **`zatca`:** حالة آخر محاولة، و`not_applicable` للمحل غير المسجل في الضريبة.
+- **في M2:** `references: []`، و`credited: 0`، و`disposition: null`، حتى المرتجعات (M3).
 
 #### `api.get_today` · استعلام · بلا أثر
 شاشة «اليوم» في نداء واحد. كل قسم يظهر بحسب الصلاحية والميزة.
@@ -2380,6 +2494,18 @@ out: { date: date,
        orders: { new: int, to_ship: int } | null,
        einvoicing: { unreported_over_12h: int, rejected: int } | null }
 ```
+- **النطاق:** فرع الطلب، أو فروع العضو مع `all_branches` أو بلا `branch_id`. و`date` يوم المحل بتقويمه.
+- **الأقسام وصلاحياتها:**
+
+  | القسم | يظهر لمن |
+  |---|---|
+  | `sales`، و`by_tender`، و`returns` | `pos`، ومعها `sales.view_all` أو `reports.view`. من `daily_stats` |
+  | `profit` | كالسابق، ومعها `cost.view`: صافي اليوم ناقص تكلفة أسطر فواتيره (`line_costs`) |
+  | `open_shifts` | كل عضو في محل فيه `pos`، لورديات فروعه التي لم تُقفل. ومعها `shift_no`، و`status`، و`branch_id`، و`opened_at` |
+  | `low_stock` | `inventory.view`: الأنواع المتاح منها عند حد إعادة الطلب أو تحته، تُعدّ لكل فرع من فروعه |
+  | `pending_approvals` | `shift.review`: الورديات المعدودة وفرقها خارج السماح، تنتظر المراجعة |
+  | `einvoicing` | محل مسجل في الضريبة، و`shop.settings` أو `reports.vat`: ما لم يُبلَّغ بعد 12 ساعة من إصداره، والمرفوض، بحالة آخر محاولة |
+  | `repairs`، `orders` | `null` حتى M4 وM9 |
 
 ### M3: المرتجعات والعملاء وشراء المستعمل
 
@@ -4325,6 +4451,14 @@ out: { status: string, credits_refunded: int }
   - **فرعان:** الثاني «فرع الملز» (B02) بإضافة فرع مدفوعة في التجربة. يُدرج مباشرة حتى يصل `create_branch` (M6)، بعد دفع إضافته كما سيفعل ذلك الأمر، لأن الفرع بعد الدفع.
   - **أثره على فوترة البذرة:** في `standard` فاتورة إضافة مدفوعة وإضافة فعّالة واحدة (`extra_branch`)، وكانتا صفرًا. وفي `busy` ثلاث فواتير (فاتورة الفرع وفاتورتا اشتراك) وثلاث إضافات فعّالة (`repairs` و`accounting` و`extra_branch`)، وكانت فاتورتين وإضافتين. وتجديده الشهري يشمل `extra_branch`.
   - **المخزون (M1):** آيفون وجالاكسي، وإكسسوارات، وقطع غيار، في الفرعين. والرصيد الافتتاحي والاستلامات والتسويات والجرد كلها عبر أوامر M1 بشخصياتها.
+  - **المبيعات (M2):** عبر أوامر M2 بشخصياتها، على تقويم المحل: ساعة البذر تُضبط على ساعة محلية في اليوم المقصود (`private.demo_at`)، فلا تقع وردية في الليل أيًا كانت ساعة البناء.
+    - **اليوم الثاني:** درج ثانٍ في الفرع الأول، ووردية «فهد» فيه بعهدة 500 ر.س. باقة آيفون بخصم على المستند ودفع مقسّم بين البطاقة والنقد، وجالاكسي بخصم سطر فوق حد الكاشير بموافقة «نورة» برمزها، وصرف من الدرج، وبيع لـ«نورة» بفيزا ونقد، ثم عدّ مطابق وإقفال.
+    - **اليوم الثالث:** وردية في كل فرع. مستعمل يُباع بالـIMEI، وخصومات على المستند، وصرف أجرة توصيل. وفي الفرع الأول عدّ ناقص 10 ر.س، فتطلب «نورة» إعادة العدّ، ثم تقفل الوردية بالفرق. وجرد الإكسسوارات بعدها يعدّ ما تركته المبيعات.
+    - **اليوم:** ورديتان مفتوحتان في الفرعين، ومبيعات في الساعتين ونصف التي سبقت البذر من يوم المحل، وسلة معلّقة. فيفتح الزائر يومًا فيه مبيعات وورديات مفتوحة.
+    - **`busy`:** فوق ذلك وردية في كل فرع لكل يوم من الأيام الخمسة الماضية، تُعدّ وتُقفل.
+    - **العدد:** في `standard` خمس ورديات، منها اثنتان مفتوحتان، وثلاث عشرة فاتورة. وفي `busy` خمس عشرة وردية وإحدى وثلاثون فاتورة.
+    - **التكلفة:** أسعار شراء الجوالات في الاستلامات تحت أسعار بيعها بلا ضريبة، فلا يبيع المحل بخسارة.
+  - **`demo_cmd` يتوقف على أول خطأ:** الأمر الذي يعيد خطأً محفوظًا (1.6) يوقف البذر برسالة فيها الخطأ، فلا تُبنى لقطة ناقصة.
 - **أدوات الديمو** لأي شخصية، وغيرها يُرفض بـ`shop_not_member`. لا تحتاج ميزة ولا صلاحية، ولا تمر بفحص وضع القراءة. نطاق مفتاحها المعرّف الصفري (1.4)، وتُسجَّل في محل الديمو باسم عضوية الشخصية فيه. والمنفذ لا يرسلها إلا عبر محوّل الديمو.
 - **ملفات الديمو:** المحرك وحزمة ملفاته واللقطة تحت `/v2/demo/` بأسماء فيها بصمة المحتوى، فالبناء الجديد اسم جديد لا ملف قديم. ويخدمها عامل الخدمة في الإطار من ذاكرته أولًا، ولا يحمّلها مسبقًا: فحص الحزمة (`pixa/scripts/check-bundle.mjs`) يرفض قائمة تحميل مسبق فيها شيء منها.
 
