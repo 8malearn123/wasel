@@ -65,7 +65,7 @@ function move(shop: Shop, as: Caller, shiftId: string, params: { [key: string]: 
 interface ShiftView {
   shift: { status: string; float_kept: number | null; variance: number | null; closed_by: string | null; recount_no: number };
   totals_by_tender: { tender: string; in: number | null; out: number | null; expected: number | null }[];
-  movements: { type: string; direction: string; amount: number; at_close: boolean }[];
+  movements: { type: string; direction: string; amount: number | null; at_close: boolean }[];
   counts: { count_no: number; variance: number | null; within_tolerance: boolean | null }[];
   documents: { type_code: number; count: number; amount: number | null }[];
 }
@@ -217,14 +217,20 @@ describe('count and close (3.4)', () => {
       { tender: 'cash', in: null, out: null, expected: null },
       { tender: 'card', in: null, out: null, expected: null },
     ]);
-    // Nor the documents' totals, from which the expected cash follows; their number and the movements stay.
+    // Nor the movements' amounts and the documents' totals: with the float, the cash
+    // sale and the paid-out they would give the expected 580.00. The movements and
+    // the documents' number stay.
+    expect(blind.movements.map((m) => [m.type, m.direction, m.amount])).toEqual([
+      ['opening_float', 'in', null],
+      ['paid_out', 'out', null],
+    ]);
     expect(blind.documents).toEqual([{ type_code: 388, count: 2, amount: null }]);
-    expect(blind.movements.map((m) => m.amount)).toEqual([50000, 2000]);
     const seen = await getShift(shop, manager.caller, drawer.shiftId);
     expect(seen.totals_by_tender).toEqual([
       { tender: 'cash', in: 60000, out: 2000, expected: 58000 },
       { tender: 'card', in: 10000, out: 0, expected: 10000 },
     ]);
+    expect(seen.movements.map((m) => m.amount)).toEqual([50000, 2000]);
     expect(seen.documents).toEqual([{ type_code: 388, count: 2, amount: 20000 }]);
     const other = await addMember(db(), shop, 'cashier');
     await expectError(query(db(), other.caller, 'get_shift', shop.shopId, { shift_id: drawer.shiftId }), 'permission_denied', {

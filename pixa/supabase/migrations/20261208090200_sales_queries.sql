@@ -269,10 +269,10 @@ $$;
 -- api.get_shift · query. The X report of a shift not closed, the Z report of
 -- a closed one, from the same totals. Blind (3.4): before the count, whoever
 -- lacks shift.review sees no amount the drawer should hold, nor what came
--- in and went out of it, nor the totals of the shift's documents (from
--- which it would follow); the documents' number and the cash movements
--- stay. A cashier reads their own shifts; shift.review reads every shift of
--- their branches.
+-- in and went out of it, nor the amounts of the cash movements or the
+-- totals of the shift's documents (from which it would follow); the
+-- movements themselves and the documents' number stay. A cashier reads
+-- their own shifts; shift.review reads every shift of their branches.
 -- ---------------------------------------------------------------------------
 create function api.get_shift(p jsonb) returns jsonb
 language plpgsql stable security invoker set search_path = ''
@@ -314,7 +314,8 @@ begin
         from jsonb_array_elements(private.shift_totals(s.id)) with ordinality as o(t, n)),
     'movements', coalesce((
       select jsonb_agg(jsonb_build_object(
-               'type', m.type, 'direction', m.direction, 'amount', m.amount, 'reason', m.reason, 'at', m.at,
+               'type', m.type, 'direction', m.direction, 'amount', case when v_blind then null else m.amount end,
+               'reason', m.reason, 'at', m.at,
                'at_close', m.at_close, 'by', (select x.display_name from app.memberships x where x.id = m.member_id))
              order by m.seq)
         from app.cash_movements m
