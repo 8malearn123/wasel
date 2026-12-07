@@ -140,6 +140,9 @@ silently), conflicting, duplicate and deprecated classes. It reads `className`,
 | `useToast()` | A short note after an action: `toast.success('حُفظ')`, `toast.error(what, fix)`. See [Overlays](#overlays) |
 | `Stepper` | Where a multi-step flow is: «الخطوة 2 من 4» on phones, the numbered row from md |
 | `DataTable`, `FilterBar` | Lists of records, with the search, sort and filters in the URL. See [Lists](#lists) |
+| `NumPad` | An amount on screen keys or the keyboard, in integer halalas, with quick amounts. See [Amounts and scans](#amounts-and-scans) |
+| `ScanInput`, `useWedgeScanner` | A barcode scanner in a field, or anywhere on a screen: IMEI, EAN-13, UPC-A or text. See [Amounts and scans](#amounts-and-scans) |
+| `AccessProvider`, `useAccess()`, `AddonGate`, `PermissionGate`, `ReadOnlyNotice` | What the member may do and the shop may use: offers, held actions, read-only mode. See [Access](#access) |
 | `Checkbox` (`ui/`) | Base UI's, a 24px box in a 44px target |
 | `Dialog`, `DropdownMenu`, `Tabs`, `Tooltip` (`ui/`) | shadcn/ui's, on Base UI, restyled with the tokens. `DropdownMenuRadioGroup`/`RadioItem` for a choice in a menu |
 
@@ -260,12 +263,108 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
   ticked, the current one ringed, the rest muted, each state also in words
   for screen readers.
 
+## Amounts and scans
+
+- **NumPad** (`num-pad.tsx`; the maths in `num-pad-math.ts`, tested on its
+  own) works in integer halalas only, never a float, and computes no money:
+  change and VAT are the server's (contracts 1.7).
+  - `halalas` (default): digits shift in from the right, as on a till: 1, 2,
+    5, 0 is 12.50. `riyals`: whole riyals, for a counted drawer.
+  - Keys 0–9, «00» and ⌫, 56px tall, and «صفّر». A key that would pass `max`
+    (100,000 ر.س, contracts 1.7) does nothing.
+  - `due` offers the exact amount first («بالضبط»), then the next round
+    amounts above it (steps of 1, 5, 10, 50, 100 and 500 ر.س), four in all.
+    After one is picked, the next digit starts a new amount.
+  - The keyboard works wherever focus is in it: digits (Arabic-Indic and
+    Persian too, and the digit row by its code on any layout), Backspace, and
+    Delete to clear; a selected amount is replaced. Enter and Escape are left
+    to the form or sheet around it.
+  - The amount is a real field (`inputMode="none"`, so no keyboard opens on a
+    phone): labelled, focusable, read with its currency. A tapped key leaves
+    focus where it was, and the new amount is said politely. Paste takes an
+    amount (`1,250.50`, `١٬٢٥٠٫٥٠`).
+  - **The keypad is not mirrored.** It is `dir="ltr"` in Arabic: 1 2 3 on
+    top, 1 on the left, as on a phone's dialer, a calculator and a card
+    terminal. Material Design's bidirectionality guidance keeps keypads as
+    they are, and Android's PIN pads and Firefox OS's dialer do the same. The
+    amount sits at the start (the right, in Arabic), its Riyal sign at the end.
+- **ScanInput** (`scan/scan-input.tsx`) is the field a scanner types into. A
+  wedge scanner is a keyboard: it types its code fast, then Enter or Tab.
+  - The burst is rebuilt from each key's `event.code` (`scan/key-code.ts`),
+    not `event.key`: on an Arabic layout a scanner's `KeyA` types «ش» and its
+    digit row Arabic-Indic digits; the codes give back what was scanned, in
+    ASCII.
+  - Then it is classified (`scan/classify.ts`): 15 digits with a valid Luhn
+    check digit are an IMEI; 13 or 12 digits with a valid GS1 check digit
+    are an EAN-13 or a UPC-A; anything else is text to search. Grouped
+    digits (`35 209312 418225 3`) count as digits.
+  - Fifteen digits that fail Luhn are not passed on: they stay in the field
+    with what to check (`role="alert"`): compare with the box, or dial
+    `*#06#` on the device.
+  - Typing by hand works as in any field, ended by Enter (source
+    `keyboard`). `clearOnScan` (true by default) empties it for the next scan.
+  - `action` puts a button at the field's end. The camera reader goes there,
+    and reports through the same `ScanEvent` with source `camera`.
+- **useWedgeScanner** (`scan/use-wedge-scanner.ts`) hears the scanner
+  anywhere on a screen, but in a field or a part that takes typed keys
+  itself (`data-keyboard-entry`: the NumPad). It holds the scanner's Enter or
+  Tab, in the capture phase, so no button is pressed and focus stays. It
+  opens nothing: what a scan opens is the frame's to decide. `enabled: false`
+  while a sheet with its own ScanInput is open.
+- **The thresholds** (`scan/wedge.ts`, `WEDGE_DEFAULTS`): at least 6
+  characters, 50ms or less between keys on average and no gap over 100ms,
+  ended by Enter or Tab. People type 100–300ms apart; a scanner sends a key
+  every few milliseconds. Each is an option, for a slow scanner.
+
+## Access
+
+The frame (plan 2.5) wraps the app in `<AccessProvider session={active}
+addons={addons}>`, from `api.get_session`'s `active` and `api.list_addons`.
+The rules are in `src/domain/access.ts`, without React; the components in
+`access/`. The server decides every command (contracts 1.9): these only keep
+the screens from offering what it would refuse.
+
+- **`useAccess()`**: `can('pos.sell')`, `entitled('repairs')`,
+  `everHad('repairs')`, `isOwner`, `mode`, `addon('repairs')` (its price, for
+  the owner). The owner is whoever holds `billing.manage`, which only the
+  owner can (contracts 2.3): no role's name is read.
+- **`<AddonGate feature="repairs">`**, for content that needs a feature:
+  - the shop has it: the content;
+  - the owner, without it: the add-on's icon, name, one sentence
+    (`addonPitches`), its price from `list_addons` («49 ر.س شهريًا، قبل
+    الضريبة»), and «أضف» to `/addons/<key>` (read as «أضف الصيانة»);
+  - the team: «هذه الميزة غير مفعّلة في محلك», and to ask the owner. No
+    prices: the server sends the team none;
+  - an add-on that ended: its data stays readable, under a notice with the
+    owner's «أضف»; only its wind-down commands run (a repaired device still
+    goes back to its owner);
+  - read-only mode, an add-on never had: the owner learns it is added after
+    paying, with the way to pay (`add_addon` does not run in read-only
+    mode); the team sees that it is not on.
+- **`<PermissionGate permission="cost.view">`** hides what the member may
+  not see, or shows `fallback`.
+- **`<PermissionGate permission="pos.sell" command="complete_sale"
+  feature="pos">{(held, grant) => …}</PermissionGate>`**, for an action:
+  hidden without the permission; held when the shop cannot run the command
+  now (`aria-disabled`, still focusable, a one-line reason in
+  `aria-describedby`); `grant.approval` when it will ask for a manager. In
+  the server's order (contracts 1.4): the mode, then the feature; a missing
+  permission hides it in every state.
+- **`<ReadOnlyNotice>`** says read-only mode once, at the top of the screen
+  (the frame puts it there), with the owner's «ادفع الاشتراك». Held actions
+  then say only «متوقف في وضع القراءة»; an action held for an add-on leaves
+  «أضف» to the AddonGate above it, if there is one. The way out is said once
+  a screen, not under every button.
+- `READ_ONLY_ALLOWED` (D17) and `WIND_DOWN_COMMANDS` copy the contracts:
+  keep them in step with `private.read_only_allowed()` and the «تصفية»
+  commands.
+
 ## Bundle
 
 `package.json` marks only CSS as having side effects (`"sideEffects":
 ["**/*.css"]`), so importing one component from `@/design` does not pull the
 rest into the main chunk. The gallery is a lazy route, one chunk per page.
-The main entry is 172 KB gzipped (budget 250 KB), Base UI's Toast included
+The main entry is 174 KB gzipped (budget 250 KB), Base UI's Toast included
 since `DesignProvider` renders it; TanStack Table and Virtual load with the
 first page that lists something.
 
@@ -283,8 +382,12 @@ first page that lists something.
 | The language switch's toast when English cannot load | `src/app/language-switch.test.tsx` |
 | DataTable and FilterBar: phone list, URL filters, sort, selection, grid keys | `table/data-table.test.tsx` |
 | ConfirmDialog, Toast and Stepper | `overlays.test.tsx` |
+| NumPad maths (shift-in, «00», the cap, paste, quick amounts), its keys, keyboard and quick amounts | `num-pad-math.test.ts`, `num-pad.test.tsx` |
+| Scans: `event.code` rebuilding, Arabic-Indic and Persian digits, Luhn and GS1 check digits, the burst thresholds, ScanInput, the page scanner | `scan/*.test.ts(x)` |
+| Access: the owner, read-only mode, ended add-ons, wind-down commands, approvals; the gates and the notice | `src/domain/access.test.ts`, `access/access.test.tsx` |
 | axe (no serious or critical) on every gallery page in light and dark, theme switch, dialog and menu focus, 44px targets on every page | `tests/e2e/gallery.spec.ts` (Chromium and WebKit) |
 | The grid's keyboard path to row 2,000, Enter and focus return, sort, URL through a reload, select all, the phone list and its filters sheet | `tests/e2e/lists.spec.ts` |
 | Sort and filter under 100ms on 2,000 rows, scrolling at full frame rate | `tests/e2e/lists-perf.spec.ts` (prints the numbers, also with the CPU slowed 4×) |
 | Sheet focus trap and return at 390 and 1440, confirms, toasts, stepper | `tests/e2e/overlays.spec.ts` |
+| NumPad taps and keyboard, the unmirrored keys, scanner bursts on an Arabic layout in a field and on the page, the IMEI error, the gates as owner and cashier, an ended add-on, read-only mode, axe in each state | `tests/e2e/input-access.spec.ts` |
 | Screenshots of every gallery page at 390, 834, 1180 and 1440, light and dark, and the opened states | `PIXA_SHOTS_DIR=/tmp/shots npm run shots` |

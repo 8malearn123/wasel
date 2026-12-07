@@ -41,6 +41,22 @@ describe('Button', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it('held (aria-disabled): stays focusable, looks disabled, and ignores clicks', () => {
+    const onClick = vi.fn();
+    renderWithDesign(
+      <Button aria-disabled onClick={onClick}>
+        ابدأ البيع
+      </Button>,
+    );
+    const button = screen.getByRole('button', { name: 'ابدأ البيع' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(button.className).toContain('aria-disabled:not-aria-busy:opacity-50');
+    fireEvent.click(button);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it('meets the 44px touch target, 52px when large', () => {
     renderWithDesign(
       <>

@@ -24,9 +24,12 @@ export { NowProvider, type NowProviderProps } from './now-provider';
 export { DesignProvider, type DesignProviderProps } from './provider';
 export {
   useDesignStrings,
+  type AccessStrings,
   type DesignFormat,
   type DesignStrings,
   type FilterStrings,
+  type NumPadStrings,
+  type ScanStrings,
   type StepperStrings,
   type TableStrings,
 } from './strings';
@@ -58,6 +61,22 @@ export { StatusBadge, type StatusBadgeProps } from './status-badge';
 export { statusTones, type StatusTone } from './status-tone';
 export { Stepper, type StepperProps, type StepperStep } from './stepper';
 export { useToast, type ToastAction, type ToastApi } from './use-toast';
+
+// Amounts and scans: NumPad, ScanInput and the scanner anywhere on a page
+export { NumPad, type NumPadProps } from './num-pad';
+export { NUM_PAD_MAX, parseAmount, pressKey, quickAmounts, type NumPadKey, type NumPadMode } from './num-pad-math';
+export { classifyScan, hasGtinCheckDigit, type ScanEvent, type ScanResult, type ScanSource } from './scan/classify';
+export { charFromKey, type KeyStroke } from './scan/key-code';
+export { ScanInput, type ScanInputProps } from './scan/scan-input';
+export { takesTyping, useWedgeScanner, type WedgeScannerOptions } from './scan/use-wedge-scanner';
+export { createWedgeDetector, WEDGE_DEFAULTS, type WedgeDetector, type WedgeKey, type WedgeOptions, type WedgeStep } from './scan/wedge';
+
+// Access: what the member may do, and what the shop has
+export { useAccess } from './access/access-context';
+export { AccessProvider, type AccessProviderProps } from './access/access-provider';
+export { AddonGate, type AddonGateProps } from './access/addon-gate';
+export { PermissionGate, type ActionGrant, type HeldActionProps, type PermissionGateProps } from './access/permission-gate';
+export { ReadOnlyNotice } from './access/read-only-notice';
 
 // Lists: DataTable, FilterBar and the view in the URL
 export { columnTracks, type CellValue, type ColumnKind, type TableColumn } from './table/columns';

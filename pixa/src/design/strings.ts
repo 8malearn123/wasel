@@ -33,6 +33,9 @@ export interface DesignStrings {
   table: TableStrings;
   filters: FilterStrings;
   stepper: StepperStrings;
+  numPad: NumPadStrings;
+  scan: ScanStrings;
+  access: AccessStrings;
 }
 
 export interface DesignFormat {
@@ -99,6 +102,59 @@ export interface StepperStrings {
   done: string;
   current: string;
   upcoming: string;
+}
+
+export interface NumPadStrings {
+  /** The keys' group: «لوحة الأرقام». */
+  keys: string;
+  /** The ⌫ key: «امسح آخر رقم». */
+  backspace: string;
+  /** Back to zero: «صفّر». */
+  clear: string;
+  /** The quick amounts' group: «مبالغ سريعة». */
+  quickAmounts: string;
+  /** Over the first quick amount, the amount due itself: «بالضبط». */
+  exact: string;
+}
+
+export interface ScanStrings {
+  /** 15 digits whose check digit is wrong: what happened (contracts 2.4, `imei_invalid`). */
+  imeiInvalid: string;
+  /** And what to check. */
+  imeiInvalidFix: string;
+}
+
+export interface AccessStrings {
+  /** An add-on's name, by its key: «الصيانة». */
+  addonName: (addonKey: string) => string;
+  /** What it opens, in one sentence (docs/pricing.md). */
+  addonPitch: (addonKey: string) => string;
+  /** The owner's way to an add-on, as read with its name: «أضف الصيانة». The button shows `add`. */
+  addAddon: (addon: string) => string;
+  /** The button: «أضف». */
+  add: string;
+  /** After the price: «شهريًا، قبل الضريبة». */
+  perMonth: string;
+  /** What the team sees, without prices: «هذه الميزة غير مفعّلة في محلك». */
+  notInShop: string;
+  /** How the team gets it. */
+  notInShopFix: string;
+  /** Over an add-on's data after it ended: «انتهت «الصيانة»، وبياناتها باقية للقراءة». */
+  ended: (addon: string) => string;
+  /** Read-only mode (contracts 2.4, `subscription_read_only`). */
+  readOnly: string;
+  /** How the owner ends it, beside the way to pay. */
+  readOnlyFixOwner: string;
+  /** How the team sees it ended. */
+  readOnlyFixTeam: string;
+  /** The owner's way to pay: «ادفع الاشتراك». */
+  renew: string;
+  /** Under an action held in read-only mode, short: <ReadOnlyNotice> explains once per screen. */
+  heldReadOnly: string;
+  /** Under an action held for an add-on, to the owner: «يحتاج إضافة «الصيانة»». */
+  heldNeedsAddon: (addon: string) => string;
+  /** To the owner, on an add-on they never had, in read-only mode. */
+  addAfterRenew: string;
 }
 
 export const DesignStringsContext = createContext<DesignStrings | null>(null);

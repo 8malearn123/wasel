@@ -131,6 +131,15 @@ export const en: Catalog = {
     message_credits: 'Message credits',
   },
 
+  addonPitches: {
+    extra_branch: 'A branch with its own shift, invoice sequence and issuing unit, and transfers between branches.',
+    repairs: 'Tickets, customer approval, deposits, parts, the technician’s board and warranties.',
+    online_store: 'A storefront in the shop’s brand, online payment, shipping and orders.',
+    loyalty_marketing: 'Points in three tiers, coupons, offers and campaigns.',
+    accounting: 'The accountant’s workspace, shift entries, expenses, financial reports and export to accounting software.',
+    message_credits: 'WhatsApp receipts, repair updates and campaigns.',
+  },
+
   actions: {
     save: { label: 'Save', done: 'Saved' },
     cancel: { label: 'Cancel', done: 'Cancelled' },
@@ -230,6 +239,34 @@ export const en: Catalog = {
       done: 'Done',
       current: 'Current',
       upcoming: 'Not started',
+    },
+
+    numPad: {
+      keys: 'Number pad',
+      backspace: 'Delete last digit',
+      clear: 'Clear',
+      quickAmounts: 'Quick amounts',
+      exact: 'Exact',
+    },
+
+    scan: {
+      imeiInvalid: 'This IMEI isn’t valid.',
+      imeiInvalidFix: 'One of its digits is wrong. Compare it with the number on the box, or dial *#06# on the device.',
+    },
+
+    access: {
+      addAddon: 'Add {addon}',
+      perMonth: 'a month, before VAT',
+      notInShop: 'This feature isn’t on in your shop',
+      notInShopFix: 'Ask the owner to turn it on.',
+      ended: '{addon} has ended. Its data stays readable.',
+      readOnly: 'The shop is read-only because the subscription has stopped',
+      readOnlyFixOwner: 'Pay from {screen}, and everything comes back at once.',
+      readOnlyFixTeam: 'The owner can pay from {screen}, and everything comes back at once.',
+      renew: 'Pay the subscription',
+      heldReadOnly: 'Paused in read-only mode',
+      heldNeedsAddon: 'Needs the {addon} add-on',
+      addAfterRenew: 'You can add it once the subscription is paid.',
     },
   },
 };
