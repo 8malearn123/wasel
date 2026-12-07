@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiName } from './api.generated';
 import { PixaError } from './pixa-error';
-import { createPort, withShopScope, type Adapter, type Change, type Envelope } from './port';
+import { actingAs, createPort, withShopScope, type Adapter, type Change, type Envelope } from './port';
 import { RpcError, type Json } from './rpc-error';
 
 const ENVELOPE: Envelope = { data: { ok: true }, meta: { server_time: '2026-12-07T09:00:00Z' } };
@@ -125,6 +125,56 @@ describe('createPort', () => {
     const port = createPort(fakeAdapter().adapter);
     expect(port.kind('get_shop')).toBe('query');
     expect(port.kind('create_shop')).toBe('command');
+  });
+});
+
+describe('the actor', () => {
+  it('is the adapter’s, or none', () => {
+    let actor = 'owner:0';
+    const port = createPort(fakeAdapter(undefined, { actor: () => actor }).adapter);
+    expect(port.actor()).toBe('owner:0');
+    actor = 'cashier:0';
+    expect(port.actor()).toBe('cashier:0');
+    expect(createPort(fakeAdapter().adapter).actor()).toBeNull();
+  });
+
+  it('sends a call with `as` only while the adapter acts as it', async () => {
+    let actor = 'owner:0';
+    const { adapter, calls } = fakeAdapter(undefined, { actor: () => actor });
+    const port = createPort(adapter);
+    await expect(port.rpc('get_shop', {}, { as: 'owner:0' })).resolves.toEqual(ENVELOPE);
+
+    actor = 'cashier:0';
+    const error = await rejection(port.rpc('get_shop', {}, { as: 'owner:0' }));
+    expect(error).toMatchObject({ key: 'internal_error', code: 'PORT', details: { reason: 'acting_as_another' }, retryable: false });
+    // Without `as`, or with null: as whoever it acts as.
+    await port.rpc('get_shop');
+    await port.rpc('get_shop', {}, { as: null });
+    expect(calls).toHaveLength(3);
+  });
+
+  it('checks again before each retry, and stops once the adapter acts as another', async () => {
+    let actor = 'owner:0';
+    const { adapter, calls } = fakeAdapter((n) => (n === 1 ? conflict() : ENVELOPE), { actor: () => actor });
+    // The demo switches persona while the first try waits to be sent again.
+    const port = createPort(adapter, { sleep: () => ((actor = 'cashier:0'), Promise.resolve()) });
+    const error = await rejection(port.rpc('update_shop_profile', { version: 1 }, { as: 'owner:0' }));
+    expect(error.details).toMatchObject({ reason: 'acting_as_another' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('binds a port to an actor, unless a call says otherwise', async () => {
+    let actor = 'owner:0';
+    const { adapter, calls } = fakeAdapter(undefined, { actor: () => actor });
+    const port = actingAs(createPort(adapter), 'owner:0');
+    await port.rpc('get_shop');
+    actor = 'cashier:0';
+    expect((await rejection(port.rpc('get_shop'))).details).toMatchObject({ reason: 'acting_as_another' });
+    await port.rpc('get_shop', {}, { as: null });
+    await port.rpc('get_shop', {}, { as: 'cashier:0' });
+    expect(calls).toHaveLength(3);
+    expect(port.actor()).toBe('cashier:0');
+    expect(actingAs(port, null)).toBe(port);
   });
 });
 

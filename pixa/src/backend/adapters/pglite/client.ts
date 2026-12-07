@@ -16,6 +16,12 @@
  * this adapter's alone: the database only ever sees ordinary users. The
  * persona is kept for this browser (localStorage), so every tab acts as the
  * same one, and starting over goes back to the owner.
+ *
+ * Its actor (`Adapter.actor`, port.ts) is the persona and the run: the run
+ * grows each time the demo starts over, from this tab (`reset()`,
+ * `api.demo_reset`) or another. A start over counts from the request that
+ * makes it: the leader answers in order, so what this tab sends after it is
+ * the new demo's, and what it sent before, the old one's.
  */
 import type { Adapter, Change, Envelope } from '../../port';
 import { RpcError, type Json } from '../../rpc-error';
@@ -43,6 +49,9 @@ export function personaSession(persona: DemoPersona): Session {
 /** Where this browser keeps the persona, per demo database. */
 export const personaStorageKey = (name: string) => `${name}:persona`;
 
+/** The demo's actor (`Adapter.actor`): a persona, in a run of the demo. */
+export const actorOf = (persona: DemoPersona, run: number) => `${persona}:${run}`;
+
 function storedPersona(key: string): DemoPersona {
   try {
     const value = localStorage.getItem(key);
@@ -58,6 +67,10 @@ export interface DemoStatus {
   state: 'opening' | 'ready' | 'failed';
   /** The persona every call runs as. */
   persona: DemoPersona;
+  /** How many times the demo started over since this tab opened it, here or in another tab. */
+  run: number;
+  /** Who every call runs as, for the cache (`Adapter.actor`): the persona and the run. */
+  actor: string;
   /** This tab's worker holds the lock and runs the database. */
   leader: boolean;
   /** Milliseconds from starting the adapter until the database first answered. */
@@ -70,6 +83,8 @@ export interface DemoStatus {
 
 export interface DemoAdapter extends Adapter {
   readonly name: string;
+  /** The status's actor: the persona and the run. */
+  actor(): string;
   status: () => DemoStatus;
   /** Calls `listener` whenever the status changes. */
   onStatus: (listener: () => void) => () => void;
@@ -109,42 +124,58 @@ export function createDemoAdapter(options: DemoAdapterOptions = {}): DemoAdapter
   const changeListeners = new Set<(change: Change) => void>();
   const statusListeners = new Set<() => void>();
   const personaKey = personaStorageKey(name);
+  const firstPersona = storedPersona(personaKey);
   let status: DemoStatus = {
     state: 'opening',
-    persona: storedPersona(personaKey),
+    persona: firstPersona,
+    run: 0,
+    actor: actorOf(firstPersona, 0),
     leader: false,
     openMs: null,
     open: null,
     error: null,
   };
 
-  const setStatus = (next: Partial<DemoStatus>) => {
-    status = { ...status, ...next };
+  const setStatus = (next: Partial<Omit<DemoStatus, 'actor'>>) => {
+    const merged = { ...status, ...next };
+    status = { ...merged, actor: actorOf(merged.persona, merged.run) };
     for (const listener of statusListeners) listener();
   };
   const changed = (change: Change) => {
     for (const listener of changeListeners) listener(change);
   };
 
-  /** Another persona: every answer so far was another user's. */
-  function actAs(persona: DemoPersona, local: boolean) {
-    if (persona === status.persona) return;
-    setStatus({ persona });
+  /**
+   * Another actor: another persona, or the same once the demo started over.
+   * Every answer so far was another's, so every query is stale.
+   */
+  function become(persona: DemoPersona, run: number, local: boolean) {
+    if (persona === status.persona && run === status.run) return;
+    setStatus({ persona, run });
     changed({ name: '*', local });
   }
   // Another tab of this browser switched.
   const onStorage = (event: StorageEvent) => {
-    if (event.key === personaKey) actAs(isDemoPersona(event.newValue) ? event.newValue : FIRST_PERSONA, false);
+    if (event.key === personaKey) become(isDemoPersona(event.newValue) ? event.newValue : FIRST_PERSONA, status.run, false);
   };
   window.addEventListener('storage', onStorage);
-  function setPersona(persona: DemoPersona) {
-    if (!isDemoPersona(persona)) throw new RpcError('validation_failed', 'PORT', { field: 'persona', rule: 'enum' }, false);
+  /** The persona for every tab of this browser. */
+  function storePersona(persona: DemoPersona) {
     try {
       localStorage.setItem(personaKey, persona);
     } catch {
       // Storage refused (a private window): this tab still switches.
     }
-    actAs(persona, true);
+  }
+  function setPersona(persona: DemoPersona) {
+    if (!isDemoPersona(persona)) throw new RpcError('validation_failed', 'PORT', { field: 'persona', rule: 'enum' }, false);
+    storePersona(persona);
+    become(persona, status.run, true);
+  }
+  /** This tab starts the demo over, with the request just sent: as the owner from now on, in every tab. */
+  function startOver() {
+    storePersona(FIRST_PERSONA);
+    become(FIRST_PERSONA, status.run + 1, true);
   }
 
   function send<T>(request: Request): Promise<T> {
@@ -180,9 +211,12 @@ export function createDemoAdapter(options: DemoAdapterOptions = {}): DemoAdapter
         for (const waiting of pending.values()) channel.postMessage(waiting.request);
         return;
       case 'changed': {
-        if (mine.has(message.id) && message.name !== '*') return; // the port saw it already
-        const change: Change = { name: message.name as Change['name'], local: false };
-        for (const listener of changeListeners) listener(change);
+        const own = mine.has(message.id);
+        // Another tab started the demo over (its reset, or api.demo_reset): what this tab sends from now on
+        // is the new demo's. Before the change goes out, so no query refetches as the last run.
+        if (!own && (message.name === '*' || message.name === 'demo_reset')) setStatus({ run: status.run + 1 });
+        if (own && message.name !== '*') return; // the port saw it already
+        changed({ name: message.name as Change['name'], local: false });
         return;
       }
     }
@@ -208,25 +242,34 @@ export function createDemoAdapter(options: DemoAdapterOptions = {}): DemoAdapter
     demo: true,
     async call(fn: string, params: Json): Promise<Envelope> {
       const session = personaSession(status.persona);
-      return await send<Envelope>({ t: 'call', id: crypto.randomUUID(), name: fn, params, session });
+      const answer = send<Envelope>({ t: 'call', id: crypto.randomUUID(), name: fn, params, session });
+      if (fn !== 'demo_reset') return await answer;
+      // It starts the demo over, as the owner (contracts, «الديمو»): sent as whoever asked, and after it, as the owner.
+      startOver();
+      const envelope = await answer;
+      const persona = (envelope.data as { persona?: unknown } | null)?.persona;
+      if (isDemoPersona(persona) && persona !== status.persona) setPersona(persona);
+      return envelope;
     },
     subscribe(listener) {
       changeListeners.add(listener);
       return () => changeListeners.delete(listener);
     },
+    actor: () => status.actor,
     status: () => status,
     onStatus: (listener) => {
       statusListeners.add(listener);
       return () => statusListeners.delete(listener);
     },
     async reset() {
-      setStatus({ state: 'opening', openMs: null, open: null, error: null });
       const resetAt = performance.now();
+      const done = send<null>({ t: 'reset', id: crypto.randomUUID() });
+      setStatus({ state: 'opening', openMs: null, open: null, error: null });
+      // The snapshot starts with the owner, in every tab.
+      startOver();
       try {
-        await send<null>({ t: 'reset', id: crypto.randomUUID() });
+        await done;
         const open = await send<OpenInfo>({ t: 'status', id: crypto.randomUUID() });
-        // The snapshot starts with the owner, in every tab.
-        setPersona(FIRST_PERSONA);
         setStatus({ state: 'ready', open, openMs: Math.round(performance.now() - resetAt) });
       } catch (e) {
         setStatus({ state: 'failed', error: e as RpcError });

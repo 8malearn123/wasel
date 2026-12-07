@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import {
+  ActorProvider,
   BackendProvider,
   ClockProvider,
   createPort,
@@ -17,20 +18,24 @@ import {
   type DemoPersona,
   type DemoStatus,
 } from '@/backend/adapters/pglite/client';
-import { Button, ErrorState, Field, Input, PageHeader, Spinner, StatGroup, StatTile, StatusBadge } from '@/design';
+import { Button, ErrorState, Field, Input, Money, PageHeader, Spinner, StatGroup, StatTile, StatusBadge } from '@/design';
+import type { AddonListing } from '@/domain/access';
 import { useFormat, useT } from '@/i18n';
 import { LanguageSwitch } from '../language-switch';
 
 /**
  * /v2/dev/demo: the demo's database in this browser (plan 3.4). Boots it,
- * shows get_session, and runs a command of each kind: one that changes the
+ * shows get_session and an answer that differs by persona (list_addons: the
+ * owner's prices), and runs a command of each kind: one that changes the
  * shop, a persona switch, the clock, and starting over. The Playwright spec
  * (tests/e2e/demo.spec.ts) drives it, in two tabs too. A lazy route: PGlite
  * stays out of the app's bundle, in the worker's own chunk.
  *
- * It wires the port the way the frame does (src/app/session.ts): get_session
- * for the active shop, then ShopScopeProvider with that shop and a branch, so
- * every member endpoint below gets them in its envelope.
+ * It wires the port the way the frame does (src/app/session-root.tsx): the
+ * actor the demo acts as, get_session for the active shop, then
+ * ShopScopeProvider with that shop and a branch, so every member endpoint
+ * below gets them in its envelope. The clock is every persona's, so it sits
+ * above the actor.
  */
 
 const PERSONAS = Object.keys(DEMO_PERSONAS) as DemoPersona[];
@@ -96,7 +101,9 @@ export function DemoPage() {
         {status.state === 'failed' ? <OpenFailed status={status} /> : null}
         {status.state === 'ready' ? (
           <ClockProvider>
-            <DemoSession status={status} onDone={setDone} onActAs={actAs} onStartOver={startOver} />
+            <ActorProvider actor={status.actor}>
+              <DemoSession status={status} onDone={setDone} onActAs={actAs} onStartOver={startOver} />
+            </ActorProvider>
           </ClockProvider>
         ) : null}
       </BackendProvider>
@@ -151,6 +158,10 @@ function DemoShop({
   const format = useFormat();
   const now = useNow();
   const shop = useRpcQuery<Shop>('get_shop', {}, { enabled: active !== null });
+  // Its prices are the owner's alone: null for every other persona.
+  const addons = useRpcQuery<{ addons: AddonListing[] }>('list_addons', {}, { enabled: active !== null });
+  const repairs = addons.data?.addons.find((addon) => addon.key === 'repairs');
+  const price = addons.data === undefined ? 'loading' : (repairs?.price_monthly ?? 'none');
   const rename = useRpcMutation<unknown, { version: number; trade_name: string }>('update_shop_profile', {
     onSuccess: () => onDone(t('actions.save.done')),
   });
@@ -194,6 +205,19 @@ function DemoShop({
         <StatTile
           label={t('demo.role')}
           value={<span data-testid="demo-persona">{t(`roles.${status.persona}`)}</span>}
+          detail={
+            <span data-testid="demo-addon-price" data-persona={status.persona} data-price={price}>
+              {typeof price === 'number' ? (
+                <>
+                  {t('demo.repairsPrice')} <Money halalas={price} />
+                </>
+              ) : price === 'none' ? (
+                t('demo.noPrices')
+              ) : (
+                '…'
+              )}
+            </span>
+          }
         />
         <StatTile
           label={t('demo.clock')}

@@ -47,13 +47,16 @@ function answer(fixture: FrameFixture, name: string, input: Record<string, Json>
 
 export function createFixtureAdapter(initial: FrameFixture = DEFAULT_FIXTURE): FixtureAdapter {
   let fixture = initial;
-  let status: SessionStatus = { state: 'ready', persona: personaOf(initial), error: null };
+  // Grows with each start over, as the demo's run does (adapters/pglite/client.ts).
+  let run = 0;
+  let status: SessionStatus = { state: 'ready', persona: personaOf(initial), actor: `${initial.as}:${run}`, error: null };
   const changeListeners = new Set<(change: Change) => void>();
   const statusListeners = new Set<() => void>();
 
-  function switchTo(next: FrameFixture) {
+  function switchTo(next: FrameFixture, startsOver = false) {
     fixture = next;
-    status = { ...status, persona: personaOf(next) };
+    if (startsOver) run += 1;
+    status = { ...status, persona: personaOf(next), actor: `${next.as}:${run}` };
     for (const listener of statusListeners) listener();
     for (const listener of changeListeners) listener({ name: '*', local: false });
   }
@@ -71,6 +74,7 @@ export function createFixtureAdapter(initial: FrameFixture = DEFAULT_FIXTURE): F
       changeListeners.add(listener);
       return () => changeListeners.delete(listener);
     },
+    actor: () => status.actor,
     status: () => status,
     onStatus(listener) {
       statusListeners.add(listener);
@@ -80,11 +84,11 @@ export function createFixtureAdapter(initial: FrameFixture = DEFAULT_FIXTURE): F
       if (persona !== fixture.as) switchTo({ ...fixture, as: persona });
     },
     reset() {
-      switchTo(DEFAULT_FIXTURE);
+      switchTo(DEFAULT_FIXTURE, true);
       return Promise.resolve();
     },
     fixture: () => fixture,
-    setFixture: switchTo,
+    setFixture: (next) => switchTo(next),
   };
 }
 

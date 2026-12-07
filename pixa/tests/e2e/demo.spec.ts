@@ -103,6 +103,47 @@ test('an error reads in the app’s language, and follows a switch', async ({ pa
   await expect(page.getByTestId('demo-shop-name')).toHaveText(SEED_SHOP);
 });
 
+test('never shows an answer of another persona, or of before a start over, not even for a moment', async ({ page }) => {
+  await openDemo(page);
+  const before = 'قبل البدء من جديد';
+  await rename(page, before);
+  const price = page.getByTestId('demo-addon-price');
+  await expect(price).toHaveAttribute('data-price', /^\d+$/);
+
+  // Every state the page shows, as each change lands in the DOM: whose it is, the add-on's price (the owner's
+  // alone), and the shop's name.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    const read = () => {
+      const tile = document.querySelector('[data-testid="demo-addon-price"]');
+      const name = document.querySelector('[data-testid="demo-shop-name"]')?.textContent ?? '';
+      const state = tile === null ? `-|-|${name}` : `${tile.getAttribute('data-persona')}|${tile.getAttribute('data-price')}|${name}`;
+      if (seen.at(-1) !== state) seen.push(state);
+    };
+    read();
+    new MutationObserver(read).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    Object.assign(window, { seen });
+  });
+  const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+
+  for (const persona of ['cashier', 'owner', 'cashier', 'owner'] as const) {
+    await page.getByRole('button', { name: ar.roles[persona], exact: true }).click();
+    await expect(price).toHaveAttribute('data-persona', persona);
+    await expect(price).toHaveAttribute('data-price', persona === 'owner' ? /^\d+$/ : 'none');
+  }
+  const switched = await seen();
+  expect(switched.filter((state) => /^cashier\|\d/.test(state)), 'the owner’s price, shown to the cashier').toEqual([]);
+  expect(switched.filter((state) => state.startsWith('owner|none')), 'the cashier’s answer, shown to the owner').toEqual([]);
+  expect(switched).toContain(`cashier|none|${before}`);
+
+  await page.getByRole('button', { name: ar.demo.reset.label }).click();
+  await expect(page.getByTestId('demo-done')).toHaveText(ar.demo.reset.done, OPENING);
+  await expect(page.getByTestId('demo-shop-name')).toHaveText(SEED_SHOP);
+  await expect(price).toHaveAttribute('data-price', /^\d+$/);
+  const afterReset = (await seen()).slice(switched.length);
+  expect(afterReset.filter((state) => state.endsWith(`|${before}`)), 'the name from before the start over').toEqual([]);
+});
+
 test('two tabs share one leader, see each other’s commands, and hand over', async ({ context }) => {
   const first = await context.newPage();
   await openDemo(first);

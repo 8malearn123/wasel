@@ -10,12 +10,16 @@ export interface SessionStatus {
   state: 'opening' | 'ready' | 'failed';
   /** Null for a session that is none of the demo's personas (the fixtures' custom role). */
   persona: DemoPersona | null;
+  /** Who every call runs as, for the cache (`Adapter.actor`): a new one for another persona, and after each start over. */
+  actor: string;
   /** Why it could not open: demo_unavailable. */
   error: RpcError | null;
 }
 
 /** What the frame's session runs on: the demo's adapter (adapters/pglite/client.ts), or the fixtures'. */
 export interface SessionAdapter extends Adapter {
+  /** The status's actor. */
+  actor: () => string;
   status: () => SessionStatus;
   /** Calls `listener` whenever the status changes (useSyncExternalStore). */
   onStatus: (listener: () => void) => () => void;

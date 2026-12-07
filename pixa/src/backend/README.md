@@ -42,14 +42,57 @@ function ShopName() {
   language.
 - **Changes.** Every committed command, in this tab or another, marks the
   queries it changes stale (`invalidation.ts`).
+- **The actor.** With `as`, a call is sent only while the adapter acts as
+  that actor (below).
 
 ## Reading
 
 `useRpcQuery<T>(name, params?, options?)` is TanStack Query's `useQuery` on
 one endpoint. It resolves to the envelope's `data` and is keyed
-`['rpc', name, params]`, with the scope's `shop_id` and `branch_id` in
-`params`. So two shops or branches never share an answer. `options` are
-`useQuery`'s, except the key and the function.
+`['rpc', name, params, actor]`, with the scope's `shop_id` and `branch_id`
+in `params`. So two shops, branches or actors never share an answer.
+`options` are `useQuery`'s, except the key and the function.
+
+## The actor
+
+Who a call runs as is the adapter's to say: in the demo, the persona it acts
+as (contracts, «الديمو»); on the server, the signed-in user. The adapter
+names it (`Adapter.actor()`), with a new name whenever the answers so far
+may not be this one's. The demo's is its persona and its run, and the run
+grows each time the demo starts over, here or in another tab (`reset()`,
+`api.demo_reset`).
+
+`<ActorProvider actor>` says who the screens below act as. The frame sets
+it to the actor of the session it shows (`src/app/session-root.tsx`), so
+while the demo switches persona the screens on view stay their member's
+until the next member's session is in. Below it:
+
+- **Every answer is kept under its actor.** A screen never reads another
+  actor's answer, not even while its own loads: `placeholderData`
+  (`keepPreviousData`) keeps only the same actor's.
+- **A call is sent only as the screen's actor.** The port below it is bound
+  to the actor (`actingAs`), and checks before each try, a retry's too. So
+  an answer is always the one of the actor its key names.
+- **A query asked as another keeps its last answer.** Once the adapter acts
+  as someone else, a screen still up does not refetch (on a change, a
+  focus, a retry or by hand). It keeps what it showed, and is asked again
+  only if the adapter acts as its actor again.
+- **A command from a screen whose actor is gone is not sent:** it fails with
+  `internal_error` (`details.reason: 'acting_as_another'`). A call that
+  must run as whoever the adapter acts as now passes `{ as: null }`.
+- **Old actors' answers are left to the cache's garbage collection** (five
+  minutes unseen). Acting as a persona again shows their last answers at
+  once, while they refetch.
+
+`useActor()` reads it. `rpcKey(name, params)` without an actor is the start
+of every actor's key, so invalidating by it reaches them all. A list that
+keeps its own query (`useCursorRows`) keys it by
+`rpcKey(name, withShopScope(name, params, useShopScope()), useActor())` and
+calls through `usePort()`, already bound to the actor.
+
+In production the server's adapter has no actor: its user changes only by
+signing in or out, and **signing out (phase 5) clears the whole cache**
+(`queryClient.clear()`), so nothing of one user is ever there for the next.
 
 ## Writing
 
@@ -110,7 +153,7 @@ and `now`). Wired to the port, it reads:
 
 ```tsx
 import {
-  BackendProvider, ClockProvider, createPort, ShopScopeProvider,
+  ActorProvider, BackendProvider, ClockProvider, createPort, ShopScopeProvider,
   useErrorText, useNow, useRpcQuery, useShopScope,
 } from '@/backend';
 import { demoAdapter } from '@/backend/adapters/pglite/client';
@@ -119,16 +162,21 @@ import { NowProvider } from '@/design';
 // In a lazy route's module, never the main bundle's: demoAdapter() starts the
 // demo's worker, which downloads its engine and snapshot (about 6 MB over the
 // wire the first time, docs/spikes/pglite.md).
-const port = createPort(demoAdapter());
+const adapter = demoAdapter();
+const port = createPort(adapter);
 
 export function SessionRoot({ children }: { children: ReactNode }) {
+  // Who the demo acts as now: a new actor for another persona, and after each start over.
+  const { actor } = useSyncExternalStore(adapter.onStatus, adapter.status);
   return (
     <BackendProvider port={port}>        {/* under the app's QueryClientProvider */}
-      <ClockProvider>
-        <DatabaseNow>
-          <SessionGate>{children}</SessionGate>
-        </DatabaseNow>
-      </ClockProvider>
+      <ActorProvider actor={actor}>
+        <ClockProvider>
+          <DatabaseNow>
+            <SessionGate>{children}</SessionGate>
+          </DatabaseNow>
+        </ClockProvider>
+      </ActorProvider>
     </BackendProvider>
   );
 }
@@ -169,6 +217,11 @@ export { useNow };
 - Switching branch is a new `branchId` on `<ShopScopeProvider>`: every query
   below is keyed by it, so it refetches and never shows the other branch's
   answer.
+- Switching persona, or starting over, is a new actor: as above, the screens
+  below never show the last one's answers. The frame goes further
+  (`src/app/session-root.tsx`): it keeps the last member's screens, with
+  their own answers, until the next member's session and clock are in, then
+  opens where that member starts.
 
 `src/app/dev/demo-page.tsx` is the same wiring, small, with a test in two
 browsers (`tests/e2e/demo.spec.ts`).
@@ -188,9 +241,9 @@ browsers (`tests/e2e/demo.spec.ts`).
 
 | File | What |
 |---|---|
-| `port.ts` | `createPort(adapter)`, the allow-list, the envelope, retries, changes |
-| `context.ts` | the hooks: `useRpcQuery`, `useRpcMutation`, `useNow`, `useErrorText`, `useShopScope` |
-| `provider.tsx` | `BackendProvider`, `ClockProvider`, `ShopScopeProvider` |
+| `port.ts` | `createPort(adapter)`, the allow-list, the envelope, retries, changes, the actor (`as`, `actingAs`) |
+| `context.ts` | the hooks: `useRpcQuery`, `useRpcMutation`, `useNow`, `useErrorText`, `useShopScope`, `useActor` |
+| `provider.tsx` | `BackendProvider`, `ActorProvider`, `ClockProvider`, `ShopScopeProvider` |
 | `api.generated.ts` | the endpoints, and the read-only and wind-down lists (contracts 1.9), from the database |
 | `pixa-error.ts`, `rpc-error.ts` | errors: SQLSTATE to catalog key (contracts 1.3) |
 | `idempotency.ts` | UUIDv7 keys, and the request's stable JSON |

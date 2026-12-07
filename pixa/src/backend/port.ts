@@ -17,6 +17,11 @@
  * The envelope's shop_id and branch_id (1.2) come from the screens' scope:
  * withShopScope() adds them to every member endpoint, and the hooks do it
  * for every call (context.ts).
+ *
+ * Who a call runs as is the adapter's to say: the demo's persona, or the
+ * server's signed-in user. A call can ask to be sent only while the adapter
+ * acts as a given actor (`as`), so an answer is always the one its asker
+ * keeps it for (context.ts, «The actor»).
  */
 import { API, type ApiEndpoint, type ApiKind, type ApiName, type ApiScope } from './api.generated';
 import { newIdempotencyKey } from './idempotency';
@@ -48,15 +53,35 @@ export interface Adapter {
   subscribe?(listener: (change: Change) => void): () => void;
   /** Serves the demo's tools (API entries with `demo`): only the demo's adapter. */
   readonly demo?: boolean;
+  /**
+   * Who every call runs as from now on: a new value whenever the answers so
+   * far may not be this one's. The demo's is its persona and its run, which
+   * grows each time the demo starts over. The server's adapter has none: its
+   * user changes only by signing in or out, and signing out clears the whole
+   * cache (phase 5).
+   */
+  actor?(): string;
+}
+
+export interface RpcOptions {
+  /**
+   * Sends the call only while the adapter acts as this actor
+   * (`Adapter.actor`), checked before each try. Otherwise it is not sent,
+   * and rejects with `internal_error` (`details.reason:
+   * 'acting_as_another'`). Null: as whoever the adapter acts as then.
+   */
+  as?: string | null;
 }
 
 export interface Port {
   /** Runs api.<name>(p). Resolves with the envelope; rejects with a PixaError. */
-  rpc<T = Json>(name: ApiName, params?: RpcParams): Promise<Envelope<T>>;
+  rpc<T = Json>(name: ApiName, params?: RpcParams, options?: RpcOptions): Promise<Envelope<T>>;
   /** 'command', 'query' or 'audited' (api.generated.ts). */
   kind(name: ApiName): ApiKind;
   /** Every committed command, local or from another tab. */
   onChange(listener: (change: Change) => void): () => void;
+  /** Who every call runs as now (`Adapter.actor`); null for an adapter without one. */
+  actor(): string | null;
 }
 
 export interface PortOptions {
@@ -95,6 +120,20 @@ export function withShopScope(name: ApiName, params: RpcParams, scope: ShopScope
   return envelope;
 }
 
+/**
+ * The port, its calls sent only while the adapter acts as `actor`, unless a
+ * call says otherwise (`as`, null for whoever it acts as). <ActorProvider>
+ * hands it to the screens below it. Null: the port as it is.
+ */
+export function actingAs(port: Port, actor: string | null): Port {
+  if (actor === null) return port;
+  return {
+    ...port,
+    rpc: <T = Json>(name: ApiName, params?: RpcParams, options: RpcOptions = {}) =>
+      port.rpc<T>(name, params, { ...options, as: options.as === undefined ? actor : options.as }),
+  };
+}
+
 export function createPort(adapter: Adapter, options: PortOptions = {}): Port {
   const retries = options.retries ?? 3;
   const sleep = options.sleep ?? wait;
@@ -103,17 +142,24 @@ export function createPort(adapter: Adapter, options: PortOptions = {}): Port {
     for (const listener of listeners) listener(change);
   };
   adapter.subscribe?.((change) => emit({ ...change, local: false }));
+  const actor = () => adapter.actor?.() ?? null;
 
-  async function rpc<T = Json>(name: ApiName, params: RpcParams = {}): Promise<Envelope<T>> {
+  async function rpc<T = Json>(name: ApiName, params: RpcParams = {}, options: RpcOptions = {}): Promise<Envelope<T>> {
     const endpoint: ApiEndpoint | undefined = isApiName(name) ? API[name] : undefined;
     if (endpoint === undefined || (endpoint.demo === true && adapter.demo !== true)) {
       throw new PixaError(new RpcError('internal_error', 'PORT', { endpoint: String(name), reason: 'not_in_api' }, false));
     }
     const input = JSON.parse(JSON.stringify(params)) as Record<string, Json>;
     if (endpoint.kind === 'command' && input.idempotency_key === undefined) input.idempotency_key = newIdempotencyKey();
+    const as = options.as ?? null;
 
     for (let attempt = 0; ; attempt++) {
       try {
+        // Right before each send, a retry's too: the adapter runs a call as whom it acts as when it is sent.
+        const now = actor();
+        if (as !== null && now !== null && now !== as) {
+          throw new RpcError('internal_error', 'PORT', { endpoint: name, reason: 'acting_as_another' }, false);
+        }
         const envelope = (await adapter.call(name, input)) as Envelope<T>;
         if (endpoint.kind === 'command') emit({ name, local: true });
         return envelope;
@@ -135,5 +181,6 @@ export function createPort(adapter: Adapter, options: PortOptions = {}): Port {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    actor,
   };
 }
