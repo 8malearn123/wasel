@@ -191,10 +191,13 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
 - **Periods** are the shop's business days (`YYYY-MM-DD` in
   `SHOP_TIME_ZONE`, Asia/Riyadh, from `businessDayOf` in `@/i18n`), and the
   week starts on Sunday, as CLDR has it for Saudi Arabia (`period.test.ts`
-  checks). «اليوم» is read once when the table mounts; pass the server's
-  day as `today` when the screen has it (contracts 1.8). «مخصص» uses the
-  browser's own date fields. Days and plain numbers in cells, chips and
-  counts come from `useFormat()` (`strings.format`).
+  checks). «اليوم» comes from the clock PIXA trusts, not the device's
+  (contracts 1.8; the database's in the demo, D25): the `today` prop, else
+  `<NowProvider now={…}>` above the page (the frame wires it to the backend's
+  `useNow()`), else the device's clock when the table mounted.
+  `useShopToday()` gives the same day to anything else that needs it.
+  «مخصص» uses the browser's own date fields. Days and plain numbers in
+  cells, chips and counts come from `useFormat()` (`strings.format`).
 - **From md (768px) a grid, below it a list of rows.** At 834 (iPad portrait)
   the six columns of the sales ledger fit with room to spare (screenshots);
   at 390 they would need sideways scrolling, so a phone gets rows of a
@@ -210,8 +213,9 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
   `phone` and `onRowOpen` stable (`useMemo` on `t` when they hold words).
 - **Client mode** searches, filters and sorts in the browser (TanStack
   Table). Measured on the gallery's 2,000 invoices (`lists-perf.spec.ts`,
-  click to painted frame, median of three): 12–25ms in Chromium, 52–63ms
-  with the CPU slowed 4×, 31–47ms in WebKit; scrolling holds the frame rate.
+  click to painted frame, median of three, on an M4 Mac): 9–12ms in
+  Chromium, 26–38ms with the CPU slowed 4×, 11–19ms in WebKit; scrolling
+  holds the frame rate (no frame over 50ms).
 - **Server mode** (`server`, or `useCursorRows(key, schema, source)` on a
   `{ items, next_cursor }` source): the server searches, filters and sorts,
   the table shows the pages in its order and asks for the next one near the
@@ -248,7 +252,7 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
 `package.json` marks only CSS as having side effects (`"sideEffects":
 ["**/*.css"]`), so importing one component from `@/design` does not pull the
 rest into the main chunk. The gallery is a lazy route, one chunk per page.
-The main entry is 164 KB gzipped (budget 250 KB), Base UI's Toast included
+The main entry is 172 KB gzipped (budget 250 KB), Base UI's Toast included
 since `DesignProvider` renders it; TanStack Table and Virtual load with the
 first page that lists something.
 
@@ -261,6 +265,7 @@ first page that lists something.
 | Money and IMEI formatting, StatusBadge tones, components, theme | `*.test.ts(x)` here, `src/lib/utils.test.ts` (`cn`) |
 | The real font's ten Latin digits have one width (400, 500, 600) | `tests/e2e/font.spec.ts` |
 | The URL view (parse, write, round trips), periods and the Saudi week, Arabic search, grid keys | `table/*.test.ts` |
+| «اليوم» from the trusted clock in shop time, past midnight, and the device's clock only as the fallback | `clock.test.tsx`, `table/data-table.test.tsx` |
 | The design words in Arabic and English: plurals, isolates, chips, ranges, «تراجع» | `src/app/design-strings.test.ts` |
 | The language switch's toast when English cannot load | `src/app/language-switch.test.tsx` |
 | DataTable and FilterBar: phone list, URL filters, sort, selection, grid keys | `table/data-table.test.tsx` |

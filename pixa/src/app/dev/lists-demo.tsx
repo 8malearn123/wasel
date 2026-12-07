@@ -21,12 +21,13 @@ import {
   SheetTitle,
   StatusBadge,
   useCursorRows,
+  useShopToday,
   useToast,
   type CursorSource,
   type TableColumn,
   type TableViewSchema,
 } from '@/design';
-import { businessDayOf, useFormat } from '@/i18n';
+import { useFormat } from '@/i18n';
 import { makeLedger, saleMethods, saleStatuses, type Sale, type SaleMethod, type SaleStatus } from './demo-ledger';
 import { Caption, Code, GallerySection, Panel } from './gallery-layout';
 
@@ -135,7 +136,8 @@ function SaleSheet({ sale, onClose }: { sale: Sale | null; onClose: () => void }
 
 function Ledger() {
   const toast = useToast();
-  const sales = useMemo(() => makeLedger(2000), []);
+  const today = useShopToday();
+  const sales = useMemo(() => makeLedger(2000, today), [today]);
   const [open, setOpen] = useState<Sale | null>(null);
   return (
     <GallerySection
@@ -190,14 +192,15 @@ const serverSchema: TableViewSchema = {
 
 const serverColumns = columns.filter((column) => ['number', 'customer', 'day', 'status', 'total', 'phone'].includes(column.id));
 
-/** Today in the shop when the gallery loaded: the fake server's clock. */
-const galleryToday = businessDayOf(Date.now());
-
-/** A pretend server: 10,000 invoices, searched, filtered and sorted there, 50 at a time after 500ms. */
+/**
+ * A pretend server: 10,000 invoices, searched, filtered and sorted there, 50
+ * at a time after 500ms. Its clock is the shop's today (useShopToday()), as a
+ * real server's would be.
+ */
 function useFakeServer(failNextRef: RefObject<boolean>): CursorSource<Sale> {
+  const today = useShopToday();
   return useMemo(() => {
-    const all = makeLedger(10_000, galleryToday, 7);
-    const today = galleryToday;
+    const all = makeLedger(10_000, today, 7);
     return async ({ view, cursor, limit, signal }) => {
       await new Promise((resolve, reject) => {
         const timer = window.setTimeout(resolve, 500);
@@ -237,7 +240,7 @@ function useFakeServer(failNextRef: RefObject<boolean>): CursorSource<Sale> {
       const items = rows.slice(start, start + limit);
       return { items, next_cursor: start + limit < rows.length ? String(start + limit) : null };
     };
-  }, [failNextRef]);
+  }, [failNextRef, today]);
 }
 
 function ServerLedger() {

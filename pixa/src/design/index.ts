@@ -19,6 +19,8 @@ export {
 export { LOCALE } from './locale';
 
 // Setup
+export { useShopToday } from './clock';
+export { NowProvider, type NowProviderProps } from './now-provider';
 export { DesignProvider, type DesignProviderProps } from './provider';
 export {
   useDesignStrings,

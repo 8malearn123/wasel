@@ -3,6 +3,7 @@ import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bare, renderWithDesign } from '@/test/render';
 import { Button } from '../button';
+import { NowProvider } from '../now-provider';
 import type { TableColumn } from './columns';
 import { DataTable } from './data-table';
 import { FilterBar } from './filter-bar';
@@ -66,7 +67,8 @@ function Url() {
 
 const onBulk = vi.fn();
 
-function Ledger({ data = sales }: { data?: Sale[] }) {
+/** `today` false: no day given, so the table takes it from <NowProvider>'s clock. */
+function Ledger({ data = sales, today = TODAY }: { data?: Sale[]; today?: string | false }) {
   return (
     <>
       <FilterBar schema={schema} searchLabel="ابحث في الفواتير" />
@@ -91,7 +93,7 @@ function Ledger({ data = sales }: { data?: Sale[] }) {
           ),
         }}
         empty={<p>لا توجد فواتير بعد</p>}
-        today={TODAY}
+        today={today === false ? undefined : today}
       />
       <Url />
     </>
@@ -128,6 +130,25 @@ describe('DataTable on a phone (a list of rows)', () => {
   it('resolves «today» in the shop', () => {
     renderWithDesign(<Ledger />, { url: '/?day=today' });
     expect(listedNumbers()).toEqual(['1001', '1004']);
+  });
+
+  it('takes «today» from the shop’s clock, not the device’s', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-11-01T09:00:00Z'), toFake: ['Date'] });
+    // 20:30 UTC is 23:30 on 5 December in Riyadh; 21:30 UTC is already the 6th.
+    const { rerender } = renderWithDesign(
+      <NowProvider now={Date.parse('2026-12-05T20:30:00Z')}>
+        <Ledger today={false} />
+      </NowProvider>,
+      { url: '/?day=today' },
+    );
+    expect(listedNumbers()).toEqual(['1002']);
+    rerender(
+      <NowProvider now={Date.parse('2026-12-05T21:30:00Z')}>
+        <Ledger today={false} />
+      </NowProvider>,
+    );
+    expect(listedNumbers()).toEqual(['1001', '1004']);
+    vi.useRealTimers();
   });
 
   it('sorts as the URL says: money by value, names in Arabic order', () => {

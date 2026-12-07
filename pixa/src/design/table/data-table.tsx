@@ -1,10 +1,10 @@
 import type { RowData } from '@tanstack/react-table';
 import { ArrowDownUp, RotateCw, SearchX, X } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
-import { businessDayOf } from '@/i18n';
+import { useMemo, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Button, IconButton } from '../button';
 import { buttonClasses } from '../button-classes';
+import { useShopToday } from '../clock';
 import { EmptyState } from '../empty-state';
 import { ErrorState } from '../error-state';
 import { Spinner } from '../spinner';
@@ -73,9 +73,9 @@ export interface DataTableProps<T extends RowData> {
   empty?: ReactNode;
   server?: DataTableServer;
   /**
-   * Today in the shop, for «اليوم» and «هذا الأسبوع»: the business day of the
-   * server's clock when the page has it (contracts 1.8). By default, today in
-   * Asia/Riyadh by the device's clock.
+   * Today in the shop, for «اليوم» and «هذا الأسبوع» (`YYYY-MM-DD`). By
+   * default the day of <NowProvider>'s clock (the database's in the demo,
+   * D25), else of the device's clock when the table mounted.
    */
   today?: IsoDate;
   className?: string;
@@ -118,9 +118,7 @@ export function DataTable<T extends RowData>({
   const lg = useBreakpoint('lg');
   const xl = useBreakpoint('xl');
   const [view, actions] = useTableView(schema);
-  // Read once, when the table mounts: «اليوم» stays the day the page opened on.
-  const [deviceToday] = useState(() => businessDayOf(Date.now()));
-  const shopToday = today ?? deviceToday;
+  const shopToday = useShopToday(today);
 
   const table = useTableModel({
     data,
