@@ -44,7 +44,9 @@ test('the service worker keeps to /v2/, precaches the shell but not the demo, an
   expect(cached.names.every((name) => name.startsWith('pixa2-'))).toBe(true);
   expect(cached.paths).toContain('/v2/index.html');
   expect(cached.paths.some((path) => /^\/v2\/assets\/index-[\w-]+\.js$/.test(path))).toBe(true);
-  expect(cached.paths.filter((path) => path.startsWith('/v2/demo/') || /\.(?:wasm|data)$/.test(path))).toEqual([]);
+  // Nothing of the demo's: its files, WebAssembly, the database worker and PGlite's file systems.
+  const demo = /^\/v2\/demo\/|\.(?:wasm|data)$|\/(?:leader\.worker|opfs-ahp|memfs2opfs|nodefs)-/;
+  expect(cached.paths.filter((path) => demo.test(path))).toEqual([]);
 
   // The next load is the worker's; then, offline, any address under /v2/ still opens.
   await page.reload();
@@ -52,5 +54,31 @@ test('the service worker keeps to /v2/, precaches the shell but not the demo, an
   await context.setOffline(true);
   await page.goto('/v2/inventory/products');
   await expect(page.getByRole('heading', { level: 1, name: 'الأصناف' })).toBeVisible();
+  await context.setOffline(false);
+});
+
+test('the demo opens under the service worker, which keeps its files once fetched, so it opens offline', async ({ page, context }) => {
+  test.setTimeout(180_000);
+  const ready = page.getByTestId('demo-ready');
+  await page.goto('/v2/dev/demo');
+  await expect(ready).toBeVisible({ timeout: 60_000 });
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+
+  // Under the worker now: the demo's files go through it, into its runtime caches.
+  await page.reload();
+  await expect(ready).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  // PGlite's WebAssembly and data, from /v2/demo/. (The worker's own script
+  // lands in pixa2-assets in Chromium; WebKit keeps it another way.)
+  const kept = await page.evaluate(async () =>
+    (await (await caches.open('pixa2-demo')).keys()).map((entry) => new URL(entry.url).pathname),
+  );
+  expect(kept.some((path) => path.endsWith('.wasm'))).toBe(true);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(ready).toBeVisible({ timeout: 60_000 });
   await context.setOffline(false);
 });

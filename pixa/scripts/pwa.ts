@@ -13,9 +13,10 @@ import { ar } from '../src/i18n/catalogs/ar.ts';
  * - The app shell is precached, versioned by Workbox's revisions: the HTML,
  *   the JavaScript and CSS (every screen's chunk, so a deploy never strands an
  *   open tab on a chunk the server no longer has), the fonts and the brand.
- * - The demo's heavy files are not: the PGlite worker, WebAssembly, `.data`,
- *   the snapshot, anything under `/v2/demo/`. They are cached on first use,
- *   cache-first, and only when the demo asks for them (`isPrecached`).
+ * - The demo's files are not: the database worker and every chunk only it
+ *   loads (PGlite's file systems), WebAssembly, `.data`, the snapshot,
+ *   anything under `/v2/demo/`. They are cached on first use, cache-first,
+ *   and only when the demo asks for them (`isPrecached`).
  * - Navigations under `/v2/` fall back to the precached `index.html`
  *   offline, as Vercel's rewrite does online.
  * - Requests to other origins are not cached at all.
@@ -42,19 +43,44 @@ const DEMO_NAMES = /(?:^|[._-])(?:pglite|postgres|initdb|snapshot|worker)(?:[._-
 /**
  * Whether a file of dist/v2 belongs in the precache: the app shell, not the
  * demo's weight. `url` as Workbox lists it (`assets/index-abc.js`), or with
- * `/v2/` in front.
+ * `/v2/` in front; `workerFiles`, the files a web worker brought to the
+ * build (`workerOutputs`), as paths in dist/v2.
  */
-export function isPrecached(url: string): boolean {
+export function isPrecached(url: string, workerFiles: ReadonlySet<string> = new Set()): boolean {
   const path = (url.split(/[?#]/)[0] ?? '').replace(/^\/?(?:v2\/)?/, '');
-  if (path.startsWith('demo/')) return false;
+  if (path.startsWith('demo/') || workerFiles.has(path)) return false;
   if (HEAVY_EXTENSIONS.some((extension) => path.toLowerCase().endsWith(extension))) return false;
   const name = path.split('/').at(-1) ?? '';
   return !DEMO_NAMES.test(name);
 }
 
 /** Workbox's last say on the precache list: what globbing and the plugin add both pass through it. */
-export function precacheFilter<T extends ManifestEntry>(entries: T[]): { manifest: T[]; warnings: string[] } {
-  return { manifest: entries.filter((entry) => isPrecached(entry.url)), warnings: [] };
+export function precacheFilter(workerFiles: ReadonlySet<string> = new Set()) {
+  return <T extends ManifestEntry>(entries: T[]): { manifest: T[]; warnings: string[] } => ({
+    manifest: entries.filter((entry) => isPrecached(entry.url, workerFiles)),
+    warnings: [],
+  });
+}
+
+/**
+ * Collects, into `files`, the JavaScript a web worker brought to the build:
+ * the database worker and the chunks only it loads, whatever their names
+ * (`opfs-ahp-…js`, PGlite's file systems). Vite adds a worker's output to
+ * the app's bundle as assets, where the app's own code is chunks. Read by
+ * the precache filter once the bundle is written.
+ */
+export function workerOutputs(files: Set<string>): Plugin {
+  return {
+    name: 'pixa:worker-outputs',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      files.clear();
+      for (const output of Object.values(bundle)) {
+        if (output.type === 'asset' && output.fileName.endsWith('.js')) files.add(output.fileName);
+      }
+    },
+  };
 }
 
 /*
@@ -117,6 +143,11 @@ export const manifest: Partial<ManifestOptions> = {
 };
 
 export function pwa(): Plugin[] {
+  const workerFiles = new Set<string>();
+  return [workerOutputs(workerFiles), ...pwaPlugin(workerFiles)];
+}
+
+function pwaPlugin(workerFiles: ReadonlySet<string>): Plugin[] {
   return VitePWA({
     strategies: 'generateSW',
     registerType: 'prompt',
@@ -131,7 +162,7 @@ export function pwa(): Plugin[] {
     workbox: {
       cacheId: 'pixa2',
       globPatterns: PRECACHE_GLOBS,
-      manifestTransforms: [precacheFilter],
+      manifestTransforms: [precacheFilter(workerFiles)],
       navigateFallback: 'index.html',
       navigateFallbackAllowlist: [/^\/v2\//],
       navigateFallbackDenylist: [/^\/v2\/(?:assets|demo)\//],

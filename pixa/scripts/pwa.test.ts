@@ -5,7 +5,8 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { palette } from '../src/design/tokens.ts';
 import { ar } from '../src/i18n/catalogs/ar.ts';
-import { isDemoFile, isLateAsset, isPrecached, manifest, precacheFilter, PWA_BASE, runtimeCaching } from './pwa.ts';
+import type { Rolldown } from 'vite';
+import { isDemoFile, isLateAsset, isPrecached, manifest, precacheFilter, PWA_BASE, runtimeCaching, workerOutputs } from './pwa.ts';
 
 describe('the precache (the app shell only)', () => {
   it.each([
@@ -48,14 +49,36 @@ describe('the precache (the app shell only)', () => {
     expect(isPrecached(url)).toBe(false);
   });
 
+  it('leaves out what a web worker brought, whatever its name', () => {
+    const workerFiles = new Set(['assets/opfs-ahp-DcAEGjQj.js', 'assets/nodefs-C5q48sCL.js']);
+    expect(isPrecached('assets/opfs-ahp-DcAEGjQj.js', workerFiles)).toBe(false);
+    expect(isPrecached('/v2/assets/nodefs-C5q48sCL.js', workerFiles)).toBe(false);
+    expect(isPrecached('assets/index-BB6mFJPC.js', workerFiles)).toBe(true);
+  });
+
   it('filters Workbox’s list, keeping its order and entries', () => {
     const entries = [
       { url: 'index.html', revision: 'a', size: 2 },
       { url: 'assets/pglite-x.wasm', revision: null, size: 9_000_000 },
       { url: 'assets/index-y.js', revision: null, size: 600_000 },
       { url: 'demo/snapshot.tar.gz', revision: 'b', size: 4_000_000 },
+      { url: 'assets/memfs2opfs-z.js', revision: null, size: 8_000 },
     ];
-    expect(precacheFilter(entries)).toEqual({ manifest: [entries[0], entries[2]], warnings: [] });
+    expect(precacheFilter(new Set(['assets/memfs2opfs-z.js']))(entries)).toEqual({ manifest: [entries[0], entries[2]], warnings: [] });
+  });
+
+  it('takes a worker’s files from the bundle: its assets that are JavaScript, not the app’s chunks', () => {
+    const files = new Set(['assets/stale-from-a-last-build.js']);
+    const plugin = workerOutputs(files);
+    const bundle = {
+      'assets/leader.worker-a.js': { type: 'asset', fileName: 'assets/leader.worker-a.js' },
+      'assets/opfs-ahp-b.js': { type: 'asset', fileName: 'assets/opfs-ahp-b.js' },
+      'assets/zxing_reader-c.wasm': { type: 'asset', fileName: 'assets/zxing_reader-c.wasm' },
+      'assets/index-d.js': { type: 'chunk', fileName: 'assets/index-d.js' },
+    } as unknown as Rolldown.OutputBundle;
+    const generateBundle = plugin.generateBundle as (options: unknown, bundle: Rolldown.OutputBundle) => void;
+    generateBundle({}, bundle);
+    expect([...files]).toEqual(['assets/leader.worker-a.js', 'assets/opfs-ahp-b.js']);
   });
 });
 
