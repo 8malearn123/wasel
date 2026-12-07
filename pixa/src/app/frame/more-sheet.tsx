@@ -47,7 +47,8 @@ export function MoreSheet({ role, open, onOpenChange }: { role: LayoutRole; open
           className={cn(moreLinkClasses.base, isCurrent ? moreLinkClasses.current : moreLinkClasses.other)}
         >
           <Icon aria-hidden className="size-6 shrink-0 text-ink-2" />
-          <span className="min-w-0 flex-1 truncate">{name}</span>
+          {/* The «+» right after the name: the sheet is as wide as a tablet, its end far from it. */}
+          <span className="min-w-0 truncate">{name}</span>
           {link.plus === null ? null : <PlusMark />}
         </Link>
       </li>
