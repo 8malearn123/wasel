@@ -15,6 +15,8 @@ import {
   type Shop,
 } from './fixtures.ts';
 import { ANON, SERVICE, asUser, setupTestDb, type Caller, type TestDb } from './harness.ts';
+import { category, imei, item, phone, receive, receiveDevices } from './inventory-fixtures.ts';
+import type { Json } from '../../src/backend/rpc-error.ts';
 
 const db = setupTestDb();
 
@@ -24,6 +26,14 @@ interface World {
   cashier: Member;
   inactive: Member;
   customRoleId: string;
+  /** M1: the catalog, a device, its receipt and an open stocktake. */
+  categoryId: string;
+  productId: string;
+  variantId: string;
+  chargerId: string;
+  unitId: string;
+  receiptId: string;
+  stocktakeId: string;
 }
 
 /** A shop with a row in every shop table. */
@@ -63,7 +73,33 @@ async function populatedShop(d: TestDb): Promise<World> {
     },
     SERVICE,
   );
-  return { shop, manager, cashier, inactive, customRoleId: role.data.role_id };
+  // M1: a category, a phone with its TAC and a charger, received; an
+  // adjustment; an open stocktake with a count and a scan; an import.
+  const categoryId = await category(d, shop, 'جوالات');
+  const iphone = await phone(d, shop, { category: categoryId, tac: ['35693803'] });
+  const variantId = iphone.variantIds[0] ?? '';
+  const chargerId = (await item(d, shop)).variantIds[0] ?? '';
+  const devices = await receiveDevices(d, shop, variantId, 2);
+  await receive(d, shop, [{ variant_id: chargerId, qty: 10, unit_cost: 1500 }]);
+  const own = { branch_id: shop.branchId };
+  await command(d, shop.owner, 'adjust_stock', shop.shopId, {
+    ...own, reason: 'damaged', lines: [{ variant_id: chargerId, qty_delta: -1 }],
+  });
+  const stocktake = await command<{ stocktake_id: string }>(d, shop.owner, 'start_stocktake', shop.shopId, {
+    ...own, scope: { kind: 'all' },
+  });
+  await command(d, shop.owner, 'record_stocktake_counts', shop.shopId, {
+    ...own, stocktake_id: stocktake.data.stocktake_id,
+    counts: [{ variant_id: chargerId, qty: 9 }], scans: [{ imei: devices.imeis[0] ?? '' }],
+  });
+  await command(d, shop.owner, 'import_batch', shop.shopId, {
+    ...own, kind: 'products', mode: 'commit', rows: [{ kind: 'accessory', name: 'كفر', price: 1000 }],
+  });
+  return {
+    shop, manager, cashier, inactive, customRoleId: role.data.role_id,
+    categoryId, productId: iphone.productId, variantId, chargerId, unitId: devices.unitIds[0] ?? '',
+    receiptId: devices.receipt.receipt_id, stocktakeId: stocktake.data.stocktake_id,
+  };
 }
 
 let a: World;
@@ -101,6 +137,11 @@ describe('row level security', () => {
         'shops', 'branches', 'issuing_units', 'registers', 'doc_counters', 'roles', 'role_permissions', 'memberships',
         'membership_branches', 'approvals', 'attachments', 'shop_settings', 'audit_events', 'shop_subscription',
         'shop_addons', 'billing_events', 'subscription_invoices', 'message_credit_ledger',
+        // M1
+        'categories', 'products', 'product_tac_codes', 'variants', 'variant_costs', 'price_history', 'device_units',
+        'unit_imeis', 'unit_costs', 'unit_events', 'stock_movements', 'stock_movement_costs', 'stock_levels',
+        'goods_receipts', 'goods_receipt_lines', 'stocktakes', 'stocktake_lines', 'stocktake_counts', 'stocktake_scans',
+        'stock_adjustments', 'import_batches',
       ]),
     );
   });
@@ -113,12 +154,16 @@ describe('row level security', () => {
     }
   });
 
-  it('staff see their shop, but the audit log needs audit.view and invoices need billing.manage', async () => {
-    const restricted = (perm: 'audit' | 'billing', t: string) =>
-      perm === 'audit' ? t === 'audit_events' : ['billing_events', 'subscription_invoices'].includes(t);
+  it('staff see their shop, but the audit log needs audit.view, invoices billing.manage and costs cost.view', async () => {
+    const restricted = (perm: 'audit' | 'billing' | 'cost', t: string) =>
+      perm === 'audit'
+        ? t === 'audit_events'
+        : perm === 'cost'
+          ? ['variant_costs', 'unit_costs', 'stock_movement_costs'].includes(t)
+          : ['billing_events', 'subscription_invoices'].includes(t);
     for (const [member, hidden] of [
       [a.manager, ['billing']],
-      [a.cashier, ['billing', 'audit']],
+      [a.cashier, ['billing', 'audit', 'cost']],
     ] as const) {
       const m = await matrix(member.caller);
       for (const [t, v] of Object.entries(m)) {
@@ -258,6 +303,40 @@ describe('ids from another shop', () => {
       shop.owner,
     );
     expect(session.data.active.branches.find((x) => x.id === over)?.operable).toBe(false);
+  });
+
+  it("another shop's catalog, devices and documents: not_found", async () => {
+    const cases: [string, 'command' | 'query', { [key: string]: Json }, string][] = [
+      ['get_product', 'query', { product_id: b.productId }, 'product'],
+      ['get_unit', 'query', { unit_id: b.unitId }, 'unit'],
+      ['get_goods_receipt', 'query', { receipt_id: b.receiptId }, 'goods_receipt'],
+      ['get_stocktake', 'query', { stocktake_id: b.stocktakeId }, 'stocktake'],
+      ['get_label_data', 'query', { items: [{ variant_id: b.variantId }] }, 'variant'],
+      ['update_product', 'command', { product_id: b.productId, version: 1, name: 'x' }, 'product'],
+      ['save_variant', 'command', { product_id: b.productId, identity: 'imei', price: 1 }, 'product'],
+      ['archive_catalog_item', 'command', { entity: 'product', id: b.productId, archived: true }, 'product'],
+      ['save_category', 'command', { name: 'x', parent_id: b.categoryId }, 'category'],
+      ['create_product', 'command', {
+        kind: 'accessory', name: 'x', tracking: 'quantity', category_id: b.categoryId, variants: [{ identity: 'none', price: 1 }],
+      }, 'category'],
+      ['receive_goods', 'command', { lines: [{ variant_id: b.chargerId, qty: 1, unit_cost: 1 }] }, 'variant'],
+      ['update_unit', 'command', { unit_id: b.unitId, version: 1, grade: 'A' }, 'unit'],
+      ['correct_unit_imei', 'command', { unit_id: b.unitId, imei1: imei(), reason: 'x' }, 'unit'],
+      ['adjust_stock', 'command', { reason: 'damaged', lines: [{ unit_id: b.unitId }] }, 'unit'],
+      ['start_stocktake', 'command', { scope: { kind: 'variants', ids: [b.chargerId] } }, 'variant'],
+      ['record_stocktake_counts', 'command', { stocktake_id: b.stocktakeId, counts: [] }, 'stocktake'],
+      ['cancel_stocktake', 'command', { stocktake_id: b.stocktakeId, reason: 'x' }, 'stocktake'],
+    ];
+    for (const [name, kind, params, entity] of cases) {
+      const call =
+        kind === 'command'
+          ? command(db(), a.shop.owner, name, a.shop.shopId, { branch_id: a.shop.branchId, ...params })
+          : query(db(), a.shop.owner, name, a.shop.shopId, params);
+      await expectError(call, 'not_found', { entity });
+    }
+    // A device of another shop is not one of ours, by IMEI either.
+    const [theirs] = await db().sql<{ imei1: string }>('select imei1 from app.device_units where id = $1', [b.unitId]);
+    await expectError(query(db(), a.shop.owner, 'get_unit', a.shop.shopId, { imei: theirs?.imei1 ?? '' }), 'imei_not_found');
   });
 
   it('an inactive member: member_inactive', async () => {

@@ -408,12 +408,12 @@ describe('import_batch', () => {
     const shop = await newShop(db());
     const phones = await category(db(), shop, 'جوالات');
     await item(db(), shop);
-    const good = [
+    const good: Json[] = [
       { kind: 'device', name: 'Galaxy S24', brand: 'Samsung', category: 'جوالات', storage: '256GB', color: 'أسود', price: 329900, sku: 'S24-256-BK' },
       { kind: 'device', name: 'Galaxy S24', brand: 'Samsung', category: 'جوالات', storage: '512GB', color: 'أسود', price: 379900 },
       { kind: 'accessory', name: 'كفر شفاف', category: 'إكسسوارات', price: 2900, barcode: '6281000000024' },
     ];
-    const bad = [
+    const bad: Json[] = [
       { kind: 'gadget', name: 'شيء', price: 100 },
       { kind: 'accessory', name: 'سماعة', price: 1500, sku: 's24-256-bk' },
       { kind: 'accessory', name: 'شاحن 20 واط', price: 7900 },
@@ -469,14 +469,14 @@ describe('import_batch', () => {
     const v = (await phone(db(), shop)).variantIds[0] ?? '';
     const charger = (await item(db(), shop, { sku: 'CHG-20', barcode: '6281000000017' })).variantIds[0] ?? '';
     const [a, b, c] = [imei(), imei(), imei()];
-    const good = [
+    const good: Json[] = [
       { sku: 'chg-20', qty: 10, unit_cost: 1500 },
       { barcode: '6281000000017', qty: 5, unit_cost: 1500 },
       { variant_id: v, unit_cost: 300000, imei1: a },
       { variant_id: v, unit_cost: 300000, imei1: b },
       { variant_id: v, unit_cost: 150000, imei1: c, condition: 'used', grade: 'B', price: 199900 },
     ];
-    const bad = [
+    const bad: Json[] = [
       { variant_id: v, unit_cost: 300000, imei1: a },
       { sku: 'NOPE', qty: 1, unit_cost: 1 },
       { variant_id: v, unit_cost: 300000, imei1: badLuhn(imei()) },

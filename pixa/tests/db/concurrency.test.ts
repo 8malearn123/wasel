@@ -8,6 +8,7 @@ import { loadCatalog, planCall, settle, type Catalog, type CallPlan, type Envelo
 import { toRpcError, type Json } from '../../src/backend/rpc-error.ts';
 import { probeSql, SLOW_HANDLER_LOCK } from './approval-frame.ts';
 import { addMember, DAY, newShop, pendingInvoice, plus, uuid, type Member, type Shop } from './fixtures.ts';
+import { average, imei, item, level, phone, receive } from './inventory-fixtures.ts';
 import { asUser, rawText, SERVICE, sessionFor, setupTestDb, type Caller } from './harness.ts';
 
 const target = inject('pixaDb');
@@ -448,5 +449,98 @@ describe.runIf(target.engine === 'pg17')('concurrency (Postgres 17)', () => {
       a.release();
       b.release();
     }
+  });
+
+  // -------------------------------------------------------------------------
+  // Inventory (M1): a device once (invariant 1), stock never below zero and
+  // the sum of its movements (invariant 2), gapless numbers (1.10), and the
+  // lock order (1.11) across variants
+  // -------------------------------------------------------------------------
+  it('receipts of the same IMEI at once: exactly one wins, the others are duplicates', async () => {
+    const shop = await newShop(db());
+    const variant = (await phone(db(), shop)).variantIds[0] ?? '';
+    const shared = imei();
+    for (const n of [2, 6]) {
+      const code = n === 2 ? shared : imei();
+      const ready = barrier(n);
+      const outcomes = await Promise.all(
+        Array.from({ length: n }, (_, i) =>
+          parallel<{ receipt_no: string }>(
+            'receive_goods',
+            {
+              idempotency_key: uuid(), shop_id: shop.shopId, branch_id: shop.branchId,
+              // Half of them bring it as the second device of two.
+              lines: [{
+                variant_id: variant, unit_cost: 300000,
+                units: i % 2 === 0 ? [{ imei1: code, condition: 'new' }] : [{ imei1: imei(), condition: 'new' }, { imei1: code, condition: 'new' }],
+              }],
+            },
+            shop.owner,
+            ready,
+          ),
+        ),
+      );
+      expect(outcomes.filter((o) => o.ok)).toHaveLength(1);
+      expect(outcomes.filter((o) => !o.ok).map((o) => !o.ok && o.key)).toEqual(Array.from({ length: n - 1 }, () => 'imei_duplicate'));
+      const owners = await db().sql('select unit_id from app.unit_imeis where shop_id = $1 and imei = $2', [shop.shopId, code]);
+      expect(owners).toHaveLength(1);
+    }
+    const numbers = await db().sql<{ receipt_no: string }>('select receipt_no from app.goods_receipts where shop_id = $1 order by 1', [
+      shop.shopId,
+    ]);
+    expect(numbers.map((r) => r.receipt_no)).toEqual(['GR-000001', 'GR-000002']);
+  });
+
+  it('write-offs at once never take stock below zero, and number gaplessly', async () => {
+    const shop = await newShop(db());
+    const variant = (await item(db(), shop)).variantIds[0] ?? '';
+    await receive(db(), shop, [{ variant_id: variant, qty: 5, unit_cost: 1000 }]);
+    const ready = barrier(8);
+    const outcomes = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        parallel<{ adjustment_no: string }>(
+          'adjust_stock',
+          {
+            idempotency_key: uuid(), shop_id: shop.shopId, branch_id: shop.branchId,
+            reason: 'damaged', lines: [{ variant_id: variant, qty_delta: -1 }],
+          },
+          shop.owner,
+          ready,
+        ),
+      ),
+    );
+    expect(outcomes.filter((o) => !o.ok).map((o) => !o.ok && o.key)).toEqual(['insufficient_stock', 'insufficient_stock', 'insufficient_stock']);
+    const numbers = outcomes.flatMap((o) => (o.ok ? [o.value.data.adjustment_no] : [])).sort();
+    expect(numbers).toEqual(['ADJ-000001', 'ADJ-000002', 'ADJ-000003', 'ADJ-000004', 'ADJ-000005']);
+    expect(await level(db(), variant, shop.branchId)).toMatchObject({ on_hand: 0 });
+    expect(await average(db(), variant)).toEqual({ avg_cost: 1000, qty_basis: 0 });
+  });
+
+  it('receipts of two variants in either order at once: no deadlock, no lost update', async () => {
+    const shop = await newShop(db());
+    const first = (await item(db(), shop)).variantIds[0] ?? '';
+    const second = (await item(db(), shop, { name: 'كابل' })).variantIds[0] ?? '';
+    const ready = barrier(8);
+    const outcomes = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => {
+        const lines = [
+          { variant_id: first, qty: 1, unit_cost: 1000 },
+          { variant_id: second, qty: 2, unit_cost: 500 },
+        ];
+        return parallel<{ receipt_no: string }>(
+          'receive_goods',
+          { idempotency_key: uuid(), shop_id: shop.shopId, branch_id: shop.branchId, lines: i % 2 === 0 ? lines : lines.reverse() },
+          shop.owner,
+          ready,
+        );
+      }),
+    );
+    expect(outcomes.filter((o) => !o.ok)).toEqual([]);
+    expect(await level(db(), first, shop.branchId)).toMatchObject({ on_hand: 8 });
+    expect(await level(db(), second, shop.branchId)).toMatchObject({ on_hand: 16 });
+    expect(await average(db(), first)).toEqual({ avg_cost: 1000, qty_basis: 8 });
+    expect(await average(db(), second)).toEqual({ avg_cost: 500, qty_basis: 16 });
+    const numbers = outcomes.flatMap((o) => (o.ok ? [o.value.data.receipt_no] : [])).sort();
+    expect(numbers).toEqual(Array.from({ length: 8 }, (_, i) => `GR-00000${i + 1}`));
   });
 });
