@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { clockFrom, DEVICE_CLOCK, type ClockData } from './clock';
-import { ClockContext, PortContext, ShopScopeContext, useRpcQuery } from './context';
+import { clockFrom, DEVICE_CLOCK } from './clock';
+import { ActorContext, ClockContext, PortContext, ShopScopeContext, useClockQuery, usePort } from './context';
 import { staleAfter } from './invalidation';
-import type { ApiName, Port } from './port';
+import { actingAs, type ApiName, type Port } from './port';
 
 /**
  * The port for everything below it (usePort, useRpcQuery, useRpcMutation).
@@ -27,12 +27,28 @@ export function BackendProvider({ port, children }: { port: Port; children: Reac
 }
 
 /**
+ * Who the screens below act as (`Adapter.actor`; «The actor» in context.ts):
+ * the hooks below key every answer by it, and the port below sends a call
+ * only while the adapter acts as it. Null: no actor (the server's adapter).
+ * Needs <BackendProvider>.
+ */
+export function ActorProvider({ actor, children }: { actor: string | null; children: ReactNode }) {
+  const port = usePort();
+  const acting = useMemo(() => actingAs(port, actor), [port, actor]);
+  return (
+    <PortContext.Provider value={acting}>
+      <ActorContext.Provider value={actor}>{children}</ActorContext.Provider>
+    </PortContext.Provider>
+  );
+}
+
+/**
  * The database's clock for everything below it (useClock, useNow), read once
  * from api.get_clock and again after demo_set_clock or demo_reset. Until it
  * answers, and if it cannot, the device's clock. Needs <BackendProvider>.
  */
 export function ClockProvider({ children }: { children: ReactNode }) {
-  const { data } = useRpcQuery<ClockData>('get_clock', {}, { staleTime: Infinity, retry: false });
+  const { data } = useClockQuery();
   const clock = useMemo(() => (data ? clockFrom(data) : DEVICE_CLOCK), [data]);
   return <ClockContext.Provider value={clock}>{children}</ClockContext.Provider>;
 }

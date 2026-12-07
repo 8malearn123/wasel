@@ -87,12 +87,19 @@ audit trail and the keys work as on the server.
 ## Status, starting over
 
 - `adapter.status()`: `state` (`opening`, `ready`, `failed`), `persona`,
-  `leader` (this tab's worker runs the database), `openMs`, how it opened
-  (`open.from`: `snapshot` or `browser`) and its timings, and `error`.
-  `adapter.onStatus(listener)` follows it (`useSyncExternalStore`).
+  `run`, `actor`, `leader` (this tab's worker runs the database), `openMs`,
+  how it opened (`open.from`: `snapshot` or `browser`) and its timings, and
+  `error`. `adapter.onStatus(listener)` follows it (`useSyncExternalStore`).
 - `adapter.reset()` starts over from the snapshot, in every tab: the leader
   closes the database, deletes it from IndexedDB and opens the snapshot
-  again.
+  again. `api.demo_reset` starts over too, from a scenario's seed.
+- **The actor** (`adapter.actor()`, the port's README) is the persona and
+  the run, `owner:0`. The run grows each time the demo starts over: in this
+  tab as the reset or `demo_reset` is sent, and in the others as its change
+  arrives, before the change reaches their queries. The leader answers in
+  order, so what a tab sends after the start over is the new demo's, and
+  what it sent before, the old one's. Starting over here also switches every
+  tab to the owner as it is sent, as `demo_reset` answers (`persona`).
 
 `/v2/dev/demo` (`src/app/dev/demo-page.tsx`) shows all of it, and
 `tests/e2e/demo.spec.ts` drives it in Chromium and WebKit, in two tabs too.

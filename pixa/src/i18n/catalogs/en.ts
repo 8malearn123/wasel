@@ -397,6 +397,8 @@ export const en: Catalog = {
     otherTabRuns: 'Another tab runs the database',
     shop: 'Shop',
     role: 'Role',
+    repairsPrice: 'The repairs add-on:',
+    noPrices: 'Prices are the owner’s alone',
     clock: 'Demo clock',
     trialEnds: 'The trial ends {when}',
     readOnly: 'Read-only mode',

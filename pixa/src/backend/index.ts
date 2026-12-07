@@ -17,7 +17,9 @@ export {
 export { clockFrom, DEVICE_CLOCK, type Clock, type ClockData } from './clock';
 export {
   rpcKey,
+  useActor,
   useClock,
+  useClockQuery,
   useErrorText,
   useNow,
   usePort,
@@ -31,6 +33,7 @@ export { newIdempotencyKey } from './idempotency';
 export { INVALIDATES, staleAfter } from './invalidation';
 export { isPixaError, PixaError } from './pixa-error';
 export {
+  actingAs,
   createPort,
   isApiName,
   withShopScope,
@@ -39,8 +42,9 @@ export {
   type Envelope,
   type Port,
   type PortOptions,
+  type RpcOptions,
   type RpcParams,
   type ShopScope,
 } from './port';
-export { BackendProvider, ClockProvider, ShopScopeProvider } from './provider';
+export { ActorProvider, BackendProvider, ClockProvider, ShopScopeProvider } from './provider';
 export type { Json } from './rpc-error';

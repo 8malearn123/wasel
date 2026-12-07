@@ -595,6 +595,9 @@ export const ar = {
     otherTabRuns: 'تبويب آخر يشغّل القاعدة',
     shop: 'المحل',
     role: 'الدور',
+    /** Under the role: an answer that differs by persona (list_addons), the owner's price or none. */
+    repairsPrice: 'إضافة الصيانة:',
+    noPrices: 'الأسعار للمالك وحده',
     clock: 'ساعة الديمو',
     trialEnds: 'تنتهي التجربة {when}',
     readOnly: 'وضع القراءة',
