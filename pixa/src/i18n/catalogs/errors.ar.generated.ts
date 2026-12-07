@@ -11,7 +11,7 @@ export const errorsAr = {
     message: 'الإضافة مفعّلة.',
   },
   addon_quantity_below_usage: {
-    message: 'تستخدم {used} فروع.',
+    message: 'الفروع العاملة: {used}، ولا تكفيها هذه الكمية.',
     hint: 'أوقف فرعًا أولًا.',
   },
   adjustment_reason_required: {
@@ -189,7 +189,7 @@ export const errorsAr = {
     hint: 'امسح الـIMEI، والثاني إن كان الجهاز بشريحتين.',
   },
   import_rows_invalid: {
-    message: '{count} صفوف غير صحيحة، ولم يُحفظ شيء.',
+    message: 'الصفوف غير الصحيحة: {count}، ولم يُحفظ شيء.',
     hint: 'صحّح الصفوف المذكورة وأعد الرفع.',
   },
   insufficient_stock: {
@@ -335,11 +335,11 @@ export const errorsAr = {
     hint: 'عدّل الكمية.',
   },
   return_window_expired: {
-    message: 'مضت {days} يومًا على الفاتورة، ومدة الإرجاع {window}.',
+    message: 'انتهت مدة إرجاع هذه الفاتورة، ومدتها بالأيام: {window}.',
     hint: 'يستطيع المدير الإرجاع بموافقته.',
   },
   role_in_use: {
-    message: 'الدور مسند إلى {count} عضو.',
+    message: 'الأعضاء المسند إليهم هذا الدور: {count}.',
     hint: 'انقلهم إلى دور آخر أولًا.',
   },
   role_name_taken: {

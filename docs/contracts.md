@@ -881,7 +881,7 @@ type Variant = {
 | `member_exists` | هذا الشخص عضو في المحل. | عدّل دوره بدل دعوته. |
 | `owner_protected` | لا يُعدَّل المالك ولا يُوقف. | — |
 | `role_name_taken` | يوجد دور بهذا الاسم. | اختر اسمًا آخر. |
-| `role_in_use` | الدور مسند إلى {count} عضو. | انقلهم إلى دور آخر أولًا. |
+| `role_in_use` | الأعضاء المسند إليهم هذا الدور: {count}. | انقلهم إلى دور آخر أولًا. |
 | `role_permission_forbidden` | «{perm}» للمالك وحده. | أزلها من الدور. |
 | `system_role_readonly` | الأدوار الأساسية لا تُعدَّل. | انسخ الدور إلى دور مخصص وعدّله. |
 | `pin_invalid` | رمز الموافقة من 4 إلى 8 أرقام. | اختر رمزًا آخر. |
@@ -906,7 +906,7 @@ type Variant = {
 | `adjustment_reason_required` | اختر سبب التسوية. | — |
 | `evidence_required` | الفقد والسرقة يحتاجان مرفقًا. | أرفق محضرًا أو صورة تثبت السبب. |
 | `stocktake_in_progress` | يوجد جرد مفتوح لهذا النطاق. | أكمله أو ألغه أولًا. |
-| `import_rows_invalid` | {count} صفوف غير صحيحة، ولم يُحفظ شيء. | صحّح الصفوف المذكورة وأعد الرفع. |
+| `import_rows_invalid` | الصفوف غير الصحيحة: {count}، ولم يُحفظ شيء. | صحّح الصفوف المذكورة وأعد الرفع. |
 | `id_image_forbidden` | لا تُحفظ صورة الهوية. | سجّل نوع الهوية ورقمها فقط. |
 
 #### البيع والوردية والمستندات
@@ -937,7 +937,7 @@ type Variant = {
 
 | المفتاح | الرسالة | التلميح |
 |---|---|---|
-| `return_window_expired` | مضت {days} يومًا على الفاتورة، ومدة الإرجاع {window}. | يستطيع المدير الإرجاع بموافقته. |
+| `return_window_expired` | انتهت مدة إرجاع هذه الفاتورة، ومدتها بالأيام: {window}. | يستطيع المدير الإرجاع بموافقته. |
 | `return_qty_exceeds` | يبقى للإرجاع {returnable} فقط في هذا السطر. | عدّل الكمية. |
 | `imei_mismatch` | الـIMEI المُعاد لا يطابق الجهاز المبيع. | امسح الجهاز نفسه الذي في الفاتورة. |
 | `customer_phone_taken` | يوجد عميل بهذا الجوال. | افتح العميل الموجود. |
@@ -977,7 +977,7 @@ type Variant = {
 | المفتاح | الرسالة | التلميح |
 |---|---|---|
 | `addon_already_active` | الإضافة مفعّلة. | — |
-| `addon_quantity_below_usage` | تستخدم {used} فروع. | أوقف فرعًا أولًا. |
+| `addon_quantity_below_usage` | الفروع العاملة: {used}، ولا تكفيها هذه الكمية. | أوقف فرعًا أولًا. |
 | `trial_already_used` | استُخدمت تجربة هذه الإضافة. | أضفها بالاشتراك. |
 | `payment_method_required` | لا توجد بطاقة محفوظة. | أضف بطاقة من «الاشتراك». |
 | `subscription_not_active` | الفرع الإضافي يحتاج اشتراكًا مدفوعًا. | اشترك في الباقة من «الاشتراك»، ثم أضف الفرع. |
@@ -2248,7 +2248,7 @@ in:  { document_id: uuid /* type 388 */,
        shift_id?: uuid /* required for cash */, approval?: Approval }
 out: { credit_note: DocumentSummary, refunded: money, loyalty_reversed: int, units: UnitSummary[] }
 ```
-- **الأخطاء:** `return_window_expired`، `return_qty_exceeds`، `imei_mismatch`، `credit_exceeds_original`، `payments_mismatch`، `cash_exceeds_drawer`، `shift_required`، `customer_required` (`store_credit`).
+- **الأخطاء:** `return_window_expired` (`details`: `{ days, window }`، الأيام منذ الفاتورة ومدة الإرجاع)، `return_qty_exceeds`، `imei_mismatch`، `credit_exceeds_original`، `payments_mismatch`، `cash_exceeds_drawer`، `shift_required`، `customer_required` (`store_credit`).
 - **الشروط:**
   - الكمية ≤ المبيع ناقص المرتجع من قبل.
   - المبالغ من السطر الأصلي، لا من سعر اليوم.

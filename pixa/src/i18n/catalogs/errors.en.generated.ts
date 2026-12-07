@@ -13,7 +13,7 @@ export const errorsEn: Catalog['errors'] = {
     message: 'The add-on is already active.',
   },
   addon_quantity_below_usage: {
-    message: 'You use {used} branches.',
+    message: 'Active branches: {used}. This quantity does not cover them.',
     hint: 'Deactivate a branch first.',
   },
   adjustment_reason_required: {
@@ -191,7 +191,7 @@ export const errorsEn: Catalog['errors'] = {
     hint: 'Scan the IMEI, and the second one for dual-SIM devices.',
   },
   import_rows_invalid: {
-    message: '{count} rows are invalid and nothing was saved.',
+    message: 'Invalid rows: {count}. Nothing was saved.',
     hint: 'Fix the listed rows and upload again.',
   },
   insufficient_stock: {
@@ -337,11 +337,11 @@ export const errorsEn: Catalog['errors'] = {
     hint: 'Change the quantity.',
   },
   return_window_expired: {
-    message: '{days} days have passed since the invoice; the return window is {window}.',
+    message: 'The return period for this invoice has ended. Days allowed: {window}.',
     hint: 'A manager can accept the return with their approval.',
   },
   role_in_use: {
-    message: 'The role is assigned to {count} members.',
+    message: 'Members with this role: {count}.',
     hint: 'Move them to another role first.',
   },
   role_name_taken: {
