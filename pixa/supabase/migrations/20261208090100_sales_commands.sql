@@ -456,7 +456,6 @@ declare
   v_doc_discount jsonb;
   v_payments jsonb := '[]'::jsonb;
   v_paid bigint;
-  v_has_cash boolean;
   v_invoice jsonb;
   v_subtype text;
   v_buyer jsonb;
@@ -552,8 +551,7 @@ begin
         v_payments := v_payments || jsonb_build_array(private.read_payment(p -> 'payments' -> i, 'payments[' || i || ']'));
       end loop;
     end if;
-    select coalesce(sum((x ->> 'amount')::bigint), 0), coalesce(bool_or(x ->> 'tender' = 'cash'), false)
-      into v_paid, v_has_cash
+    select coalesce(sum((x ->> 'amount')::bigint), 0) into v_paid
       from jsonb_array_elements(v_payments) x;
 
     -- The invoice (1.10): a standard one for a business, with its details;
@@ -654,8 +652,9 @@ begin
       perform private.raise('payments_mismatch', jsonb_build_object('remaining', v_due - v_paid));
     end if;
 
-    -- The shift: the drawer's, open (3.4). Cash needs one (invariant 6);
-    -- without cash, a sale at a drawer whose shift is open is still its.
+    -- The shift: the drawer's, open (3.4). Every in-store sale needs one,
+    -- whatever the tender (invariant 6): the count at its close covers the
+    -- card and the transfer too, and the X and Z reports miss no sale.
     if v_shift_id is not null then
       select * into v_shift from app.shifts x
        where x.id = v_shift_id and x.shop_id = ctx.shop_id and x.register_id = r.id;
@@ -665,7 +664,7 @@ begin
     else
       select * into v_shift from app.shifts x where x.register_id = r.id and x.status <> 'closed';
     end if;
-    if v_shift.id is null and v_has_cash then
+    if v_shift.id is null then
       perform private.raise('shift_required', jsonb_build_object('register_id', r.id));
     end if;
 
@@ -678,14 +677,12 @@ begin
       select distinct (l ->> 'variant_id')::uuid
         from jsonb_array_elements(v_lines) l
        where l ->> 'tracking' = 'quantity' or l ->> 'condition' = 'new'));
-    if v_shift.id is not null then
-      select * into v_shift from app.shifts x where x.id = v_shift.id for share;
-      if v_shift.status = 'closed' then
-        perform private.raise('shift_closed', jsonb_build_object('shift_id', v_shift.id));
-      end if;
-      if v_shift.status <> 'open' then
-        perform private.raise('shift_counted', jsonb_build_object('shift_id', v_shift.id));
-      end if;
+    select * into v_shift from app.shifts x where x.id = v_shift.id for share;
+    if v_shift.status = 'closed' then
+      perform private.raise('shift_closed', jsonb_build_object('shift_id', v_shift.id));
+    end if;
+    if v_shift.status <> 'open' then
+      perform private.raise('shift_counted', jsonb_build_object('shift_id', v_shift.id));
     end if;
 
     -- The stock: each line's cost (D9), its movements, the devices sold.

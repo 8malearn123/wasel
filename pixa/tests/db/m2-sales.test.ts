@@ -210,16 +210,26 @@ describe('complete_sale', () => {
     expect(res.data.document.document_no).toBe('B01-000001');
   });
 
-  it("cash needs the drawer's open shift; a card sale without one is the drawer's", async () => {
+  it("every sale needs the drawer's open shift, whatever the tender", async () => {
     const { shop, charger } = await stocked();
     const registerId = await register(db(), shop);
     const bare: Till = { registerId, shiftId: '', branch: shop.branchId };
-    await expectError(sell(db(), shop, bare, [{ variant_id: charger, qty: 1 }]), 'shift_required', { register_id: registerId });
-    const card = await sell(db(), shop, bare, [{ variant_id: charger, qty: 1 }], {
-      payments: [{ tender: 'card', amount: 10000, card_network: 'mada' }],
-    });
-    const [noShift] = await db().sql<{ shift_id: string | null }>('select shift_id from app.sales where id = $1', [card.data.sale_id]);
-    expect(noShift?.shift_id).toBeNull();
+    const refused = { register_id: registerId };
+    await expectError(sell(db(), shop, bare, [{ variant_id: charger, qty: 1 }]), 'shift_required', refused);
+    // Card and transfer too: the count at the shift's close covers them.
+    await expectError(
+      sell(db(), shop, bare, [{ variant_id: charger, qty: 1 }], { payments: [{ tender: 'card', amount: 10000, card_network: 'mada' }] }),
+      'shift_required',
+      refused,
+    );
+    await expectError(
+      sell(db(), shop, bare, [{ variant_id: charger, qty: 1 }], {
+        payments: [{ tender: 'bank_transfer', amount: 10000, reference: 'TRX-1' }],
+      }),
+      'shift_required',
+      refused,
+    );
+    expect(await count('select count(*)::int as n from app.sales where shop_id = $1', [shop.shopId])).toBe(0);
     // Once a shift is open, the drawer's sales are its, card or cash.
     const opened = await openShift(db(), shop, registerId);
     const later = await sell(db(), shop, bare, [{ variant_id: charger, qty: 1 }], {

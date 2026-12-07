@@ -134,7 +134,8 @@ create table app.sales (
   foreign key (register_id, shop_id, branch_id) references app.registers (id, shop_id, branch_id),
   foreign key (shift_id, shop_id, branch_id) references app.shifts (id, shop_id, branch_id),
   foreign key (member_id, shop_id) references app.memberships (id, shop_id),
-  check (channel <> 'pos' or register_id is not null)
+  -- An in-store sale is on its drawer's shift, whatever the tender (invariant 6).
+  check (channel <> 'pos' or (register_id is not null and shift_id is not null))
 );
 create index sales_shift on app.sales (shift_id) where shift_id is not null;
 create index sales_shop_completed on app.sales (shop_id, completed_at desc);
@@ -1422,7 +1423,8 @@ as $$
     ) x
    where x.n > 0 and (x.max_icv <> x.n or u.next_icv <> x.n + 1)
 
-  -- 6. Payments equal the amount due. Cash is paid into a shift of its
+  -- 6. Payments equal the amount due. Every in-store sale is on a shift of
+  -- its drawer, whatever the tender; cash is paid into a shift of its
   -- branch, and a sale's payments are taken on its shift.
   union all
   select 'I6 payments differ from the amount due', jsonb_build_object(
@@ -1441,6 +1443,11 @@ as $$
     from app.payments p
     left join app.shifts s on s.id = p.shift_id
    where p.tender = 'cash' and (s.id is null or s.branch_id <> p.branch_id)
+  union all
+  select 'I6 in-store sale outside a shift of its drawer', jsonb_build_object('sale_id', s.id)
+    from app.sales s
+    left join app.shifts sh on sh.id = s.shift_id
+   where s.channel = 'pos' and (sh.id is null or sh.register_id is distinct from s.register_id)
   union all
   select 'I6 payment on another shift than its sale''s', jsonb_build_object('payment_id', p.id)
     from app.payments p

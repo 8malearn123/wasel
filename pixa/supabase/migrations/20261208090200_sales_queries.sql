@@ -20,7 +20,8 @@ $$;
 
 -- A member with pos.sell and without sales.view_all sees the documents of
 -- shifts not yet closed: their shift's, whoever rang them up (contracts M2,
--- list_sales_documents). A sale without a shift is in the full ledger only.
+-- list_sales_documents). A sale away from the till has no shift and is in
+-- the full ledger only; an in-store one always has its drawer's (invariant 6).
 create function private.document_visible(p_all boolean, p_sale uuid) returns boolean
 language sql stable set search_path = ''
 as $$
