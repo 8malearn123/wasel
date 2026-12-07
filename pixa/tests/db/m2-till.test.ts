@@ -13,7 +13,7 @@ import { sell, till, vatShop, type SaleResult } from './sales-fixtures.ts';
 const db = setupTestDb();
 
 interface Plan {
-  payments: { tender: string; amount: number; tendered: number | null; change: number | null }[];
+  payments: { tender: string; due: number; amount: number; tendered: number | null; change: number | null }[];
   paid: number;
   remaining: number;
   over: number;
@@ -52,7 +52,7 @@ describe('price_cart: the tenders', () => {
     });
     // Cash handed over above the amount due pays it all, and the rest is change.
     expect((await plan(shop, lines, [{ tender: 'cash', tendered: 400000 }])).payment).toEqual({
-      payments: [{ tender: 'cash', amount: due, tendered: 400000, change: 400000 - due }],
+      payments: [{ tender: 'cash', due, amount: due, tendered: 400000, change: 400000 - due }],
       paid: due,
       remaining: 0,
       over: 0,
@@ -61,8 +61,8 @@ describe('price_cart: the tenders', () => {
     // Split: the cash first, then mada for what is left.
     expect((await plan(shop, lines, [{ tender: 'cash', tendered: 100000 }, { tender: 'card' }])).payment).toEqual({
       payments: [
-        { tender: 'cash', amount: 100000, tendered: 100000, change: 0 },
-        { tender: 'card', amount: due - 100000, tendered: null, change: null },
+        { tender: 'cash', due, amount: 100000, tendered: 100000, change: 0 },
+        { tender: 'card', due: due - 100000, amount: due - 100000, tendered: null, change: null },
       ],
       paid: due,
       remaining: 0,
@@ -72,8 +72,8 @@ describe('price_cart: the tenders', () => {
     // A card for part of it, then cash for the rest with change.
     expect((await plan(shop, lines, [{ tender: 'card', amount: 300000 }, { tender: 'cash', tendered: 70000 }])).payment).toEqual({
       payments: [
-        { tender: 'card', amount: 300000, tendered: null, change: null },
-        { tender: 'cash', amount: due - 300000, tendered: 70000, change: 70000 - (due - 300000) },
+        { tender: 'card', due, amount: 300000, tendered: null, change: null },
+        { tender: 'cash', due: due - 300000, amount: due - 300000, tendered: 70000, change: 70000 - (due - 300000) },
       ],
       paid: due,
       remaining: 0,
@@ -83,11 +83,18 @@ describe('price_cart: the tenders', () => {
     // Short, and over.
     expect((await plan(shop, lines, [{ tender: 'cash', tendered: 5000 }])).payment).toMatchObject({ paid: 5000, remaining: due - 5000, over: 0 });
     expect((await plan(shop, lines, [{ tender: 'card', amount: due + 1 }])).payment).toMatchObject({ paid: due + 1, remaining: 0, over: 1 });
-    // A tender after it is all paid takes nothing.
+    // A tender after it is all paid takes nothing; `due` is what was left at its turn.
     expect((await plan(shop, lines, [{ tender: 'card' }, { tender: 'bank_transfer' }])).payment.payments).toEqual([
-      { tender: 'card', amount: due, tendered: null, change: null },
-      { tender: 'bank_transfer', amount: 0, tendered: null, change: null },
+      { tender: 'card', due, amount: due, tendered: null, change: null },
+      { tender: 'bank_transfer', due: 0, amount: 0, tendered: null, change: null },
     ]);
+    expect((await plan(shop, lines, [{ tender: 'card', amount: due + 500 }, { tender: 'cash' }])).payment.payments[1]).toEqual({
+      tender: 'cash',
+      due: 0,
+      amount: 0,
+      tendered: 0,
+      change: 0,
+    });
   });
 
   it('the amounts it names complete the sale, with the change it said', async () => {
@@ -275,7 +282,7 @@ describe('list_approvers', () => {
     // A discount above the cashier's 5%: the manager here, then the owner. Not another cashier (5% only).
     const discount = await ask([{ perm: 'pos.discount', requested: 1000 }]);
     expect(discount.data.approvers).toEqual([
-      { member_id: manager.memberId, name: 'نورة', role_key: 'manager', role_name: expect.any(String), is_owner: false, locked_until: null },
+      { member_id: manager.memberId, name: 'نورة', role_key: 'manager', role_name: expect.any(String) as unknown, is_owner: false, locked_until: null },
       expect.objectContaining({ member_id: shop.ownerMemberId, is_owner: true }),
     ]);
     // Within another cashier's limit, they may approve it too.
@@ -297,7 +304,7 @@ describe('list_approvers', () => {
     await db().sql(`update app.memberships set pin_locked_until = private.clock_now() + interval '15 minutes' where id = $1`, [
       manager.memberId,
     ]);
-    expect((await ask([{ perm: 'pos.price_override' }])).data.approvers[0]).toMatchObject({ name: 'نورة', locked_until: expect.any(String) });
+    expect((await ask([{ perm: 'pos.price_override' }])).data.approvers[0]).toMatchObject({ name: 'نورة', locked_until: expect.any(String) as unknown });
 
     await expectError(ask([{ perm: 'pos.discount' }]), 'validation_failed', { field: 'needs[0].requested', rule: 'required' });
     await expectError(ask([{ perm: 'pos.price_override', requested: 1 }]), 'validation_failed', {

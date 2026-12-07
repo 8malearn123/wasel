@@ -17,9 +17,10 @@
 -- tendered? }] (cash, card, bank_transfer; ten at most, as complete_sale).
 -- A tender without its amount takes what is left at its turn, cash up to
 -- what was handed over (tendered); the change is what cash handed over
--- above its amount. Returns { payments: [{ tender, amount, tendered,
--- change }], paid, remaining, over, change }: remaining is what is still
--- to pay, over what the amounts given pay above the amount due.
+-- above its amount. Returns { payments: [{ tender, due, amount, tendered,
+-- change }], paid, remaining, over, change }: due is what was left when its
+-- turn came, remaining what is still to pay, over what the amounts given
+-- pay above the amount due.
 -- ---------------------------------------------------------------------------
 create function private.plan_payments(p_due bigint, p_payments jsonb) returns jsonb
 language plpgsql immutable set search_path = ''
@@ -63,8 +64,9 @@ begin
         v_tendered := coalesce(v_tendered, v_amount);
         v_change := v_change + (v_tendered - v_amount);
       end if;
+      -- `due`: what was left to pay when its turn came, for the screen's quick amounts (D30).
       v_out := v_out || jsonb_build_array(jsonb_build_object(
-        'tender', v_tender, 'amount', v_amount, 'tendered', v_tendered,
+        'tender', v_tender, 'due', greatest(v_rest, 0), 'amount', v_amount, 'tendered', v_tendered,
         'change', case when v_tender = 'cash' then v_tendered - v_amount end));
       v_rest := v_rest - v_amount;
       v_paid := v_paid + v_amount;

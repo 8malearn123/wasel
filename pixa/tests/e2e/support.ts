@@ -106,6 +106,19 @@ export async function queryDemo(page: Page, name: string, params: Record<string,
   return await askDemo<{ data: Json }>(page, { t: 'call', id: crypto.randomUUID(), name, params, session: sessionOf(as) });
 }
 
+/** A query's data (queryDemo), as the caller knows it is shaped. A branch's own needs its `branch_id` too (`demoScope`). */
+export async function readDemo<T>(page: Page, name: string, params: Record<string, Json>, as: DemoPersona = 'owner'): Promise<T> {
+  return (await queryDemo(page, name, params, as)).data as T;
+}
+
+/** The demo shop's id and a branch's (B01, «فرع العليا», by default), as `as` sees them. */
+export async function demoScope(page: Page, as: DemoPersona = 'owner', code = 'B01'): Promise<{ shop_id: string; branch_id: string }> {
+  const session = await readDemo<{ active: { shop_id: string; branches: { id: string; code: string }[] } }>(page, 'get_session', {}, as);
+  const branch = session.active.branches.find((candidate) => candidate.code === code);
+  if (!branch) throw new Error(`${as} does not work in ${code}`);
+  return { shop_id: session.active.shop_id, branch_id: branch.id };
+}
+
 /** How the demo's database opened on this page: from the build's snapshot, or this browser's copy. */
 export async function demoOpening(page: Page): Promise<OpenInfo> {
   return await askDemo<OpenInfo>(page, { t: 'status', id: crypto.randomUUID() });

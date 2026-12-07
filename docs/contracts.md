@@ -2388,7 +2388,7 @@ out: { lines: PricedLine[], totals: Totals,
        trade_in_credit: money,
        line_errors: { line_no: int, key: string, details: object }[],
        approvals_needed: { perm: string, limit: int | null, requested: int | null }[],
-       payment: { payments: { tender: string, amount: money, tendered: money | null, change: money | null }[],
+       payment: { payments: { tender: string, due: money, amount: money, tendered: money | null, change: money | null }[],
                   paid: money, remaining: money, over: money, change: money } }
 ```
 - **في فرع الطلب**، فـ`branch_id` لازم.
@@ -2396,6 +2396,7 @@ out: { lines: PricedLine[], totals: Totals,
 - **`approvals_needed`:** ما لا يغطيه دور المستدعي وتغطيه موافقة: `pos.discount` بحده وبـ`discount_bp` المطلوب (`complete_sale`)، و`pos.price_override` بلا حد ولا مطلوب. ومن لا يملك الصلاحية أصلًا لا تُذكر له، ويرفضه `complete_sale` بـ`permission_denied`.
 - **`payment`:** الدفعات كما يدخلها الكاشير، بترتيبها، على المستحق (`private.plan_payments`). فالواجهة تعرض المتبقي والباقي ولا تحسب مبلغًا (1.7):
   - الدفعة بلا `amount` تأخذ ما بقي عند دورها، والنقد حتى `tendered` (ما سلّمه الزبون). و`change` النقد فوق مبلغه.
+  - `due` لكل دفعة ما بقي حين جاء دورها، فتعرض الواجهة منه المبالغ السريعة (D30).
   - `remaining` ما بقي ليُدفع، و`over` ما زادت به المبالغ المكتوبة على المستحق، و`change` مجموع الباقي.
   - الدفعة بعد اكتمال الدفع مبلغها 0، فلا تُرسل. وما سواها يُرسل إلى `complete_sale` بمبالغه هذه، ومعه `expected_amount_due`.
   - الوسائل `cash` و`card` و`bank_transfer`، و`tendered` للنقد وحده، ولا يقل عن مبلغ مكتوب، كما في `complete_sale`. وبطاقة الشبكة والمرجع لا تُرسل هنا.

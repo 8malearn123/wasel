@@ -1,4 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithDesign } from '@/test/render';
 import type { ScanEvent } from './classify';
@@ -75,11 +76,59 @@ describe('ScanInput', () => {
     expect(field().value).toBe('F2LXK10');
   });
 
+  it('keeps a scanner’s end key for the scan, before the screen’s own keys', () => {
+    // The till pays on Enter in its empty field: a burst's Enter is the scan's, whatever the field holds.
+    const onScan = vi.fn<(scan: ScanEvent) => void>();
+    const onKeyDown = vi.fn((event: { key: string; preventDefault: () => void }) => {
+      if (event.key === 'Enter') event.preventDefault();
+    });
+    renderWithDesign(<ScanInput label="امسح أو ابحث" onScan={onScan} onKeyDown={onKeyDown} />);
+    scan(field(), '4006381333931');
+    expect(onScan).toHaveBeenCalledWith({ result: { kind: 'barcode', value: '4006381333931', format: 'ean13' }, source: 'scanner' });
+    expect(onKeyDown.mock.calls.some(([event]) => event.key === 'Enter')).toBe(false);
+    // Typed by hand, the screen's handler hears Enter first.
+    fireEvent.keyDown(field(), { key: 'Enter', code: 'Enter' });
+    expect(onKeyDown.mock.calls.some(([event]) => event.key === 'Enter')).toBe(true);
+    expect(onScan).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores Enter on an empty field', () => {
     const onScan = vi.fn<(scan: ScanEvent) => void>();
     renderWithDesign(<ScanInput label="امسح أو ابحث" onScan={onScan} />);
     fireEvent.keyDown(field(), { key: 'Enter', code: 'Enter' });
     expect(onScan).not.toHaveBeenCalled();
+  });
+
+  it('lets a screen hold the text, to search as one types, and put a scan back', () => {
+    function Search({ onScan }: { onScan: (scan: ScanEvent) => void }) {
+      const [text, setText] = useState('');
+      return (
+        <>
+          <ScanInput
+            label="امسح أو ابحث"
+            value={text}
+            onValueChange={setText}
+            onScan={(event) => {
+              onScan(event);
+              // Nothing found: the screen keeps what was typed, to correct it.
+              if (event.result.kind === 'text') setText(event.result.value);
+            }}
+          />
+          <output>{text}</output>
+        </>
+      );
+    }
+    const onScan = vi.fn<(scan: ScanEvent) => void>();
+    renderWithDesign(<Search onScan={onScan} />);
+    fireEvent.change(field(), { target: { value: 'شاحن' } });
+    expect(screen.getByRole('status').textContent).toBe('شاحن');
+    fireEvent.keyDown(field(), { key: 'Enter', code: 'Enter' });
+    expect(onScan).toHaveBeenCalledWith({ result: { kind: 'text', value: 'شاحن' }, source: 'keyboard' });
+    expect(field().value).toBe('شاحن');
+    fireEvent.change(field(), { target: { value: '4006381333931' } });
+    fireEvent.keyDown(field(), { key: 'Enter', code: 'Enter' });
+    expect(field().value).toBe('');
+    expect(screen.getByRole('status').textContent).toBe('');
   });
 
   it('can hide its label from sight, not from screen readers', () => {

@@ -160,4 +160,32 @@
       --float-shade: rgb(0 0 0 / 0.56);
     }
   }
+
+  /* Paper: receipts, invoices and QR codes stay dark on light in either theme. */
+  [data-paper] {
+    color-scheme: light;
+    --color-surface: #F1F1F5;
+    --color-panel: #FFFFFF;
+    --color-ink: #17152B;
+    --color-ink-2: #66637A;
+    --color-line: #E7E6ED;
+    --color-line-strong: #8C89A0;
+    --color-navy: #1A1633;
+    --color-navy-2: #272249;
+    --color-navy-3: #3A3466;
+    --color-on-navy: #FBF8F5;
+    --color-on-navy-2: #ADA9C6;
+    --color-on-navy-up: #73D6A3;
+    --color-act: #F04E1A;
+    --color-on-act: #17152B;
+    --color-ok: #137049;
+    --color-ok-tint: #E4EDE7;
+    --color-wait: #8F5700;
+    --color-wait-tint: #F2EAE2;
+    --color-bad: #B3261E;
+    --color-bad-tint: #FAE8E5;
+    --color-focus: var(--color-ink);
+    --color-scrim: rgb(23 21 43 / 0.48);
+    --float-shade: rgb(23 21 43 / 0.22);
+  }
 }

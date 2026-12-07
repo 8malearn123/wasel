@@ -1,17 +1,24 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { version } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RpcError } from '@/backend/rpc-error';
 import { setLanguage } from '@/i18n';
 import { bare } from '@/test/render';
 import { startOn } from '@/test/session';
 import { DEFAULT_FIXTURE, fixtureSession } from './dev/frame-fixtures';
+import { screens } from './frame/registry';
 import { AppProviders } from './providers';
 import { routes, toRouterBasename } from './router';
 
 // jsdom has no Worker for the demo's database: the session runs on the fixtures.
 vi.mock('./session-adapter', () => import('@/test/session'));
+
+// Each built screen's chunk, imported once before the tests: a first import here takes longer than a
+// findBy waits. The screens' own data is not in the frame's fixtures: they show their error state.
+beforeAll(async () => {
+  await Promise.all(screens.flatMap((screen) => (screen.load ? [screen.load()] : [])));
+});
 
 function renderAt(url: string, basename = toRouterBasename('/v2/')) {
   const router = createMemoryRouter(routes, { initialEntries: [url], basename });
@@ -199,6 +206,8 @@ describe('the session under the frame', () => {
     const answer = adapter.call.bind(adapter);
     adapter.call = async (name, params) => {
       const answered = answer(name, params);
+      // A refusal (a screen's data, not in the fixtures) waits as long, without counting as unhandled meanwhile.
+      answered.catch(() => undefined);
       await new Promise((resolve) => setTimeout(resolve, 50));
       return answered;
     };

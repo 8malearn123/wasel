@@ -231,6 +231,42 @@
 }
 
 /*
+ * A screen that fills the viewport below what is above it, its parts
+ * scrolling inside: selling's two columns, from md. The screen measures
+ * --fill-top (its top in the page) and --fill-bottom (the page below it),
+ * so the page itself does not scroll.
+ */
+@utility h-fill-viewport {
+  height: calc(100dvh - var(--fill-top, 0px) - var(--fill-bottom, 0px));
+}
+
+/*
+ * Printing (a sale's receipt). A print root, put in <body> while it prints,
+ * is all that prints, at its own page size (its @page); on screen it never
+ * shows. The page under it stays as it was.
+ */
+@layer base {
+  [data-print-root] {
+    display: none;
+  }
+
+  @media print {
+    body:has(> [data-print-root]) > :not([data-print-root]) {
+      display: none !important;
+    }
+
+    body:has(> [data-print-root]) {
+      min-height: 0;
+      padding: 0;
+    }
+
+    [data-print-root] {
+      display: block;
+    }
+  }
+}
+
+/*
  * Toasts and the table's bulk bar on phones and tablets: above the frame's
  * tab bar (frame.tabBarPx in tokens.ts) and the home indicator, 12px clear.
  */

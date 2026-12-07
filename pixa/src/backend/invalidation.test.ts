@@ -4,8 +4,16 @@ import { INVALIDATES, staleAfter } from './invalidation';
 
 describe('staleAfter', () => {
   it('names the queries a listed command changes', () => {
-    expect(staleAfter({ name: 'update_shop_profile', local: true })).toEqual(['get_shop', 'get_session']);
+    expect(staleAfter({ name: 'update_shop_profile', local: true })).toEqual([
+      'get_shop',
+      'get_session',
+      'get_pos_context',
+      'price_cart',
+      'list_sellables',
+      'search_sellables',
+    ]);
     expect(staleAfter({ name: 'create_role', local: false })).toEqual(['list_roles']);
+    expect(staleAfter({ name: 'park_cart', local: true })).toEqual(['list_parked_carts']);
   });
 
   it('refetches everything after a command it does not list, and after a reset or a persona switch', () => {
