@@ -329,6 +329,8 @@ const PRIVATE_FOR_MEMBERS = [
   // totals and whether it awaits review, the documents.
   'approvals_needed', 'cart_parse', 'cart_price', 'cart_resolve', 'document_summary', 'document_visible', 'pos_limits',
   'query_branch', 'read_line_discount', 'settings_defaults', 'shift_needs_review', 'shift_totals', 'shop_setting',
+  // The till's tenders: what each pays, what remains, the change (price_cart).
+  'plan_payments',
 ];
 
 describe('functions', () => {
