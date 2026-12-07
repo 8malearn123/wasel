@@ -185,6 +185,43 @@ describe('the session under the frame', () => {
     expect(router.state.location.pathname).toBe('/v2/sales/invoices');
   });
 
+  it('acts as the owner again from the cashier’s screens, and opens where the owner starts', async () => {
+    const adapter = startOn();
+    // The database answers a while after it is asked, as whom the demo acted as then: the frame hears of each
+    // persona before their session is in.
+    const answer = adapter.call.bind(adapter);
+    adapter.call = async (name, params) => {
+      const answered = answer(name, params);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return answered;
+    };
+    const actAs = async (persona: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'المزيد' }));
+      const more = await screen.findByRole('dialog', { name: 'المزيد' });
+      fireEvent.click(within(more).getByRole('button', { name: persona }));
+    };
+    const router = renderAt('/v2/today');
+    await screen.findByRole('heading', { level: 1, name: 'اليوم' });
+    await actAs('جرّب ككاشير');
+    expect(await screen.findByRole('heading', { level: 1, name: 'البيع' })).toBeDefined();
+    fireEvent.click(screen.getByRole('link', { name: 'اخرج من البيع' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'الفواتير' })).toBeDefined();
+
+    // Every title the page holds from now on: the owner's session never opens where the cashier starts.
+    const titles: string[] = [];
+    const observer = new MutationObserver(() => {
+      for (const h1 of document.querySelectorAll('h1')) titles.push(h1.textContent ?? '');
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await actAs('جرّب كمالك');
+    expect(await screen.findByRole('heading', { level: 1, name: 'اليوم' })).toBeDefined();
+    observer.disconnect();
+    expect(router.state.location.pathname).toBe('/v2/today');
+    expect(titles).not.toContain('البيع');
+    fireEvent.click(screen.getByRole('button', { name: 'المزيد' }));
+    expect(within(await screen.findByRole('dialog', { name: 'المزيد' })).getByText('مالك · النخبة للجوالات')).toBeDefined();
+  });
+
   it('starts the demo over only once asked, then opens where the owner starts', async () => {
     const adapter = startOn({ as: 'cashier' });
     const router = renderAt('/v2/sales/invoices');

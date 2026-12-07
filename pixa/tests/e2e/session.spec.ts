@@ -83,7 +83,7 @@ test('/v2?as=… changes nothing: the demo acts as the persona this browser keep
   await expectControls(sections(page), OWNER_SECTIONS);
 });
 
-test('acting as the cashier changes the sections and where the frame starts, in every tab', async ({ context }) => {
+test('acting as the cashier changes the sections and where the frame starts, in every tab, and back as the owner', async ({ context }) => {
   const first = await context.newPage();
   const errors = watchForErrors(first);
   await first.goto('/v2/');
@@ -118,6 +118,16 @@ test('acting as the cashier changes the sections and where the frame starts, in 
   await first.reload();
   await expect(title(first, 'الفواتير')).toBeVisible(OPENING);
   await expect(account(first)).toContainText(`كاشير · ${SHOP}`);
+
+  // Back as the owner: where the owner starts, in every tab, the one that opened as the owner too (its first
+  // session is the owner's again, never the cashier's, who starts in selling).
+  await account(first).getByRole('button').click();
+  await first.getByRole('menuitemradio', { name: 'جرّب كمالك' }).click();
+  await expect(title(first, 'اليوم')).toBeVisible();
+  await expectPath(first, '/v2/today');
+  await expectControls(sections(first), OWNER_SECTIONS);
+  await expect(title(second, 'اليوم')).toBeVisible();
+  await expectPath(second, '/v2/today');
   expect(errors).toEqual([]);
 });
 

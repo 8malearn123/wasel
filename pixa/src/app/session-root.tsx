@@ -5,12 +5,13 @@ import {
   BackendProvider,
   ClockProvider,
   createPort,
+  PixaError,
   rpcKey,
   ShopScopeProvider,
   useErrorText,
   usePort,
-  type PixaError,
   type Port,
+  type RpcParams,
 } from '@/backend';
 import { DEMO_PERSONAS } from '@/backend/adapters/pglite/client';
 import { Button, useToast } from '@/design';
@@ -97,16 +98,31 @@ function ReloadButton({ label }: { label: string }) {
  * Keyed, after `rpcKey`, by who the demo acts as and by each start over:
  * the new answer is told from the last one by its key, never by its time,
  * while the last one stays on screen until it lands.
+ *
+ * Each key holds its own persona's session, so a key is asked only while the
+ * demo acts as its persona: the demo answers as whom it acts as when asked
+ * (./session-adapter.ts). Acting as another reaches the queries before the
+ * frame (a '*' change, which refetches the key on screen): asked then, the
+ * last persona's key would keep the new one's session as theirs, and open
+ * with it when the demo acts as them again. It keeps its last answer instead,
+ * asked again once theirs.
  */
-function useSessionQuery(persona: DemoPersona | null, run: number) {
+function useSessionQuery(adapter: SessionAdapter, persona: DemoPersona | null, run: number) {
   const port = usePort();
   return useQuery<SessionOutput, PixaError>({
     queryKey: [...rpcKey('get_session'), { persona, run }],
-    queryFn: async () => {
-      const mine = (await port.rpc<SessionOutput>('get_session')).data;
+    queryFn: async ({ client, queryKey }) => {
+      const ask = async (params?: RpcParams): Promise<SessionOutput> => {
+        if (adapter.status().persona === persona) return (await port.rpc<SessionOutput>('get_session', params)).data;
+        const kept = client.getQueryData<SessionOutput>(queryKey);
+        if (kept !== undefined) return kept;
+        // Never on screen: the frame has moved on to the persona the demo acts as.
+        throw new PixaError({ key: 'internal_error', code: 'PORT', details: { reason: 'acting_as_another' }, retryable: true });
+      };
+      const mine = await ask();
       const first = mine.memberships[0];
       if (mine.active != null || mine.memberships.length < 2 || first === undefined) return mine;
-      return (await port.rpc<SessionOutput>('get_session', { shop_id: first.shop_id })).data;
+      return await ask({ shop_id: first.shop_id });
     },
     placeholderData: keepPreviousData,
   });
@@ -119,7 +135,7 @@ function SessionGate({ adapter, persona, children }: { adapter: SessionAdapter; 
   const { pathname } = useLocation();
   // Each start over is a new run: its session is a new answer, even as the same persona.
   const [run, setRun] = useState(0);
-  const session = useSessionQuery(persona, run);
+  const session = useSessionQuery(adapter, persona, run);
   const key = `${persona ?? ''}:${run}`;
   const error = useErrorText(session.data === undefined ? session.error : null);
 
