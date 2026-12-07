@@ -356,6 +356,10 @@ export const errorsEn: Catalog['errors'] = {
     message: 'A trade-in needs the seller\'s ID type and number.',
     hint: 'Enter them. ID images are not stored.',
   },
+  serial_duplicate: {
+    message: 'Serial number {serial_no} is registered to another device in your shop.',
+    hint: 'Open the device history to check, and do not receive it twice.',
+  },
   shift_already_open: {
     message: 'This drawer already has an open shift.',
     hint: 'Continue the open shift or close it.',
