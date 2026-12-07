@@ -225,8 +225,15 @@ export const motion = {
 /** Breakpoints in px. lg is ia.md's navigation step: the tab bar below 1024, the sidebar from it. */
 export const breakpoints = { sm: 640, md: 768, lg: 1024, xl: 1280 } as const;
 
-/** Max widths: dialogs, a readable text measure, a page, and a side sheet. */
-export const containers = { dialog: 448, prose: 640, page: 1200, sheet: 448 } as const;
+/**
+ * Max widths: dialogs, a readable text measure, a page, and a side sheet.
+ * Also the container-query steps a screen lays out by (`@container`, then
+ * `@prose:` or `@split:`), since the sidebar takes 240px from 1024px on:
+ * `split` is where a main column and a side panel (a bill, a summary) fit
+ * side by side, 1180px and up with the sidebar (its screens are 876px wide
+ * there, inside the frame's padding).
+ */
+export const containers = { dialog: 448, prose: 640, split: 864, page: 1200, sheet: 448 } as const;
 
 /**
  * The frame's fixed parts (ia.md, plan 2.5). Below lg the frame has a bottom

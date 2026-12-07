@@ -1,5 +1,5 @@
 import { ArrowLeftRight, Ellipsis, Plus, Printer, Search } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   Button,
   buttonClasses,
@@ -8,6 +8,8 @@ import {
   ImeiChip,
   Input,
   Money,
+  RadioGroup,
+  RadioItem,
   StatGroup,
   StatTile,
   StatusBadge,
@@ -117,8 +119,33 @@ function Fields() {
             </div>
           </Field>
         </Panel>
+        <Choices />
       </div>
     </GallerySection>
+  );
+}
+
+type DiscountMode = 'allow' | 'upTo' | 'approval';
+
+/** RadioGroup: how a role's discount runs, as the role editor asks it. */
+function Choices() {
+  const [mode, setMode] = useState<DiscountMode>('upTo');
+  const legendId = useId();
+  return (
+    <Panel title="RadioGroup" className="md:col-span-2">
+      <p id={legendId} className="text-15 font-semibold text-ink">
+        كيف يعمل الخصم على البيع
+      </p>
+      <RadioGroup<DiscountMode> aria-labelledby={legendId} value={mode} onValueChange={setMode}>
+        <RadioItem value="allow">بلا موافقة</RadioItem>
+        <RadioItem value="upTo">حتى حد، وما فوقه بموافقة مدير</RadioItem>
+        <RadioItem value="approval">بموافقة مدير دائمًا</RadioItem>
+      </RadioGroup>
+      <Caption>
+        اختيار واحد من قليل، كلها ظاهرة. الدائرة 24px في هدف 44px يشمل كلماتها، والأسهم تنقل بين الخيارات. واسم المجموعة
+        بـ<Code>aria-labelledby</Code>.
+      </Caption>
+    </Panel>
   );
 }
 

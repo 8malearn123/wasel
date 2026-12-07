@@ -82,6 +82,15 @@ export async function runDemoTool(page: Page, name: string, params: Record<strin
   });
 }
 
+/**
+ * Asks the open demo's database a query (a read: no idempotency key) as
+ * `as`, to check what the database itself answers a persona, whatever the
+ * screens show. A shop's query needs its `shop_id` (contracts 1.2).
+ */
+export async function queryDemo(page: Page, name: string, params: Record<string, Json>, as: DemoPersona = 'owner') {
+  return await askDemo<{ data: Json }>(page, { t: 'call', id: crypto.randomUUID(), name, params, session: sessionOf(as) });
+}
+
 /** How the demo's database opened on this page: from the build's snapshot, or this browser's copy. */
 export async function demoOpening(page: Page): Promise<OpenInfo> {
   return await askDemo<OpenInfo>(page, { t: 'status', id: crypto.randomUUID() });
@@ -141,6 +150,37 @@ export async function blockingViolations(page: Page) {
       help: violation.help,
       targets: violation.nodes.map((node) => node.target.join(' ')).slice(0, 5),
     }));
+}
+
+/**
+ * Every control on screen smaller than 44px either way, named, with its
+ * size. Hidden ones (the skip link until it has focus) are not targets. A
+ * stretched link, whose `::after` covers the row around it (`after:absolute
+ * after:inset-0`), is as big as that row.
+ */
+export function smallTargets(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const controls = document.querySelectorAll<HTMLElement>(
+      'a[href], button, input:not([type="hidden"]):not(.sr-only):not([aria-hidden="true"]), [role="option"], [role="menuitem"], [role="menuitemradio"]',
+    );
+    const targetOf = (control: HTMLElement): DOMRect => {
+      const after = getComputedStyle(control, '::after');
+      if (after.content !== 'none' && after.position === 'absolute') {
+        let row = control.parentElement;
+        while (row !== null && getComputedStyle(row).position === 'static') row = row.parentElement;
+        if (row !== null) return row.getBoundingClientRect();
+      }
+      return control.getBoundingClientRect();
+    };
+    return [...controls]
+      .filter((control) => control.getClientRects().length > 0 && !control.classList.contains('sr-only'))
+      .map((control) => ({ control, box: targetOf(control) }))
+      .filter(({ box }) => box.height < 44 || box.width < 44)
+      .map(
+        ({ control, box }) =>
+          `${control.tagName.toLowerCase()} «${control.getAttribute('aria-label') ?? control.textContent?.trim() ?? ''}» ${Math.round(box.width)}×${Math.round(box.height)}`,
+      );
+  });
 }
 
 /** Whether focus is inside an element. */

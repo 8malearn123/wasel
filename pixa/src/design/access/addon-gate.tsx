@@ -3,10 +3,10 @@ import type { ReactNode } from 'react';
 import { decideAddonGate } from '@/domain/access';
 import { cn } from '@/lib/utils';
 import { EmptyState } from '../empty-state';
-import { Money } from '../money';
 import { useDesignStrings } from '../strings';
 import { OfferedAddonContext, useAccess } from './access-context';
 import { AddAddonLink, AddonIcon, RenewLink } from './gate-parts';
+import { MonthlyPrice } from './monthly-price';
 
 export interface AddonGateProps {
   /** The feature the content needs (contracts 2.1): `repairs`, `accounting`. */
@@ -22,7 +22,8 @@ export interface AddonGateProps {
  * Content that needs a feature. When the shop does not have it:
  *
  * - the owner sees the add-on: its name, what it opens, its price from
- *   `api.list_addons`, and «أضف» to its page;
+ *   `api.list_addons` before VAT with the VAT-inclusive one beside it (D13),
+ *   and «أضف» to its page;
  * - the team sees that it is not on in the shop, with no prices;
  * - in read-only mode, the owner sees that it is added after paying, and
  *   the way to pay (add_addon does not run in read-only mode).
@@ -74,7 +75,8 @@ export function AddonGate({ feature, children, headingLevel = 2, className }: Ad
     case 'offer':
     case 'unavailable': {
       const addonKey = decision.kind === 'offer' ? decision.addonKey : (access.feature(feature)?.addon_key ?? null);
-      const price = decision.kind === 'offer' ? decision.price : null;
+      const price: Price | null =
+        decision.kind === 'offer' && decision.price !== null ? { net: decision.price, withVat: decision.priceWithVat } : null;
       if (decision.hadIt) {
         const offered = decision.kind === 'offer' ? addonKey : null;
         return (
@@ -102,7 +104,7 @@ export function AddonGate({ feature, children, headingLevel = 2, className }: Ad
           description={strings.access.addonPitch(addonKey)}
           action={
             <div className="flex flex-col items-center gap-4">
-              <Price halalas={price} />
+              {price === null ? null : <MonthlyPrice net={price.net} withVat={price.withVat} size="lg" align="center" />}
               <AddAddonLink addonKey={addonKey} />
             </div>
           }
@@ -114,20 +116,14 @@ export function AddonGate({ feature, children, headingLevel = 2, className }: Ad
   }
 }
 
-/** «49 ر.س شهريًا، قبل الضريبة», or nothing before the prices load. Large in an offer, small in a notice. */
-function Price({ halalas, compact = false }: { halalas: number | null; compact?: boolean }) {
-  const strings = useDesignStrings();
-  if (halalas === null) return null;
-  return (
-    <p className={cn('flex flex-wrap items-baseline gap-1 text-ink-2', compact ? 'text-13' : 'justify-center text-15')}>
-      <Money halalas={halalas} className={cn('font-semibold text-ink', !compact && 'text-20')} />
-      {strings.access.perMonth}
-    </p>
-  );
+/** An add-on's monthly price from `api.list_addons`: before VAT, and with it (D13). Absent until the prices load. */
+interface Price {
+  net: number;
+  withVat: number | null;
 }
 
 /** Over the data of an add-on that ended: what happened, and the owner's way to add it again. */
-function EndedNotice({ addonKey, price, owner }: { addonKey: string | null; price: number | null; owner: boolean }) {
+function EndedNotice({ addonKey, price, owner }: { addonKey: string | null; price: Price | null; owner: boolean }) {
   const strings = useDesignStrings();
   const name = addonKey === null ? '' : strings.access.addonName(addonKey);
   return (
@@ -136,7 +132,13 @@ function EndedNotice({ addonKey, price, owner }: { addonKey: string | null; pric
       {/* 14rem before the link: on a phone the link goes under the words, not beside them. */}
       <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
         <p className="text-15 font-semibold text-ink">{strings.access.ended(name)}</p>
-        {owner ? <Price halalas={price} compact /> : <p className="text-13 text-ink-2">{strings.access.notInShopFix}</p>}
+        {owner ? (
+          price === null ? null : (
+            <MonthlyPrice net={price.net} withVat={price.withVat} />
+          )
+        ) : (
+          <p className="text-13 text-ink-2">{strings.access.notInShopFix}</p>
+        )}
       </div>
       {owner && addonKey !== null ? <AddAddonLink addonKey={addonKey} variant="secondary" /> : null}
     </div>

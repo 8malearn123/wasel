@@ -95,6 +95,7 @@ export function designStrings(t: Translate, format: Format): DesignStrings {
       addAddon: (addon) => t('design.access.addAddon', { addon }),
       add: t('actions.add.label'),
       perMonth: t('design.access.perMonth'),
+      withVat: t('design.access.withVat'),
       notInShop: t('design.access.notInShop'),
       notInShopFix: t('design.access.notInShopFix'),
       ended: (addon) => t('design.access.ended', { addon }),

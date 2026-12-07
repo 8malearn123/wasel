@@ -6,12 +6,14 @@ import {
   AddonGate,
   Button,
   Money,
+  MonthlyPrice,
   PermissionGate,
   ReadOnlyNotice,
   StatusBadge,
   useAccess,
   type StatusTone,
 } from '@/design';
+import { OWNER_PERMISSION } from '@/domain/access';
 import { demoAddons, demoSession, type Persona, type ShopState } from './access-fixtures';
 import { Caption, Code, GallerySection, Panel } from './gallery-layout';
 
@@ -227,10 +229,48 @@ export function AccessDemo() {
                 </p>
               </AddonGate>
               <Caption>
-                <Code>{'<AddonGate feature="accounting">'}</Code>: المحل لم يضف «المحاسبة». السعر قبل الضريبة كما يعيده الخادم.
+                <Code>{'<AddonGate feature="accounting">'}</Code>: المحل لم يضف «المحاسبة». السعر قبل الضريبة، وبجانبه شاملًا
+                الضريبة، كلاهما كما يعيده الخادم (D13).
               </Caption>
             </Panel>
           </div>
+        </GallerySection>
+
+        <GallerySection
+          id="monthly-price"
+          title="MonthlyPrice"
+          description="سعر من أسعار PIXA كما يقرره D13: قبل الضريبة، وبجانبه شاملًا الضريبة، وكلاهما من الخادم: الشاشة لا تحسب مالًا. للمالك وحده، فالموظف لا تصله أسعار."
+        >
+          <PermissionGate
+            permission={OWNER_PERMISSION}
+            fallback={
+              <Panel>
+                <p className="text-15 text-ink">لا أسعار للكاشير.</p>
+                <Caption>
+                  الخادم لا يرسل الأسعار إلا لمن عنده <Code>billing.manage</Code>، والشاشات تخفيها بـ
+                  <Code>{'<PermissionGate permission="billing.manage">'}</Code>.
+                </Caption>
+              </Panel>
+            }
+          >
+            <div className="grid gap-4 md:grid-cols-2">
+              <Panel title="في صف أو تنبيه">
+                <MonthlyPrice net={4_900} withVat={5_635} />
+                <MonthlyPrice net={9_900} withVat={11_385} per="لكل فرع شهريًا، قبل الضريبة" />
+                <Caption>
+                  <Code>size="md"</Code>، و<Code>per</Code> لما يُباع بالكمية، مثل «فرع إضافي».
+                </Caption>
+              </Panel>
+              <Panel title="في عرض أو صفحة إضافة">
+                <MonthlyPrice net={4_900} withVat={5_635} size="lg" />
+                <MonthlyPrice net={4_900} withVat={null} />
+                <Caption>
+                  <Code>size="lg"</Code> يتصدر العرض. وبلا السعر شاملًا الضريبة (<Code>{'withVat={null}'}</Code>) يظهر الصافي
+                  وحده.
+                </Caption>
+              </Panel>
+            </div>
+          </PermissionGate>
         </GallerySection>
 
         <GallerySection
