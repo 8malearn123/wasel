@@ -14,8 +14,8 @@ import {
 import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { LanguageSwitch } from '../language-switch';
-import { RouteLoading } from '../route-loading';
 import { useFrameAddons, useFrameNow, useFrameSession, useFrameSignOut } from '../session';
+import { BootScreen } from './boot-screen';
 import { BrandLink } from './brand';
 import { FrameControlsContext, type FrameControls } from './frame-controls';
 import { useCurrentScreen, useDocumentTitle, useLayoutRole } from './frame-hooks';
@@ -28,16 +28,20 @@ import { TabBar, TopBar } from './tab-bar';
 const CommandPalette = lazy(async () => ({ default: (await import('./command-palette')).CommandPalette }));
 const ScanSheet = lazy(async () => ({ default: (await import('./scan-sheet')).ScanSheet }));
 const MoreSheet = lazy(async () => ({ default: (await import('./more-sheet')).MoreSheet }));
+// The session's providers start the demo's database: never in the entry chunk.
+const SessionRoot = lazy(async () => ({ default: (await import('../session-root')).SessionRoot }));
 
 /**
- * The frame (plan 2.5, docs/design/ia.md) around every screen of the app.
- * It renders under <Suspense> and the root route's errorElement, so the
- * session (src/app/session.ts) may load or fail above it.
+ * The frame (plan 2.5, docs/design/ia.md) around every screen of the app,
+ * under its session (../session-root.tsx): the boot screen until the
+ * session is in, and why it could not start if it cannot.
  */
 export function FrameRoot() {
   return (
-    <Suspense fallback={<RouteLoading />}>
-      <Frame />
+    <Suspense fallback={<BootScreen />}>
+      <SessionRoot>
+        <Frame />
+      </SessionRoot>
     </Suspense>
   );
 }
@@ -46,7 +50,7 @@ function Frame() {
   const session = useFrameSession();
   const addons = useFrameAddons();
   const now = useFrameNow();
-  if (session.active === undefined) return <NoShop />;
+  if (session.active == null) return <NoShop />;
   return (
     <AccessProvider session={session.active} addons={addons}>
       <NowProvider now={now}>

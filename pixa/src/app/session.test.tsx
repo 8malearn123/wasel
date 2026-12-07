@@ -1,83 +1,173 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { MemoryRouter, useLocation } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SessionOutput } from '@/domain/session';
 import { local } from '@/lib/storage';
-import { DEFAULT_FIXTURE, type FrameFixture } from './dev/frame-fixtures';
-import { branchStorageKey, setFrameFixture, useActiveBranch, useFrameSession, useGlobalSearch } from './session';
+import { startOn, type Answer, type TestAdapter } from '@/test/session';
+import { DEFAULT_FIXTURE, fixtureSession } from './dev/frame-fixtures';
+import { AppProviders } from './providers';
+import {
+  branchStorageKey,
+  useActiveBranch,
+  useDemoControls,
+  useFrameAddons,
+  useFrameNow,
+  useFrameSession,
+  useGlobalSearch,
+} from './session';
+import { SessionRoot } from './session-root';
 
-const as = (fixture: Partial<FrameFixture>) => act(() => setFrameFixture({ ...DEFAULT_FIXTURE, ...fixture }));
+// jsdom has no Worker for the demo's database: the session runs on the fixtures.
+vi.mock('./session-adapter', () => import('@/test/session'));
 
 afterEach(() => {
-  act(() => setFrameFixture(DEFAULT_FIXTURE));
   localStorage.clear();
   sessionStorage.clear();
 });
 
-describe('the session boundary', () => {
-  it('gives api.get_session’s output, the same object until it changes', () => {
-    as({ as: 'cashier' });
-    const { result, rerender } = renderHook(() => useFrameSession());
+/**
+ * Renders `hook` where the frame does, under the session (./session-root.tsx)
+ * at /today, and waits until the session is in and the hook has run.
+ */
+async function inSession<T>(hook: () => T, adapter: TestAdapter = startOn()) {
+  let pathname = '';
+  function Where() {
+    pathname = useLocation().pathname;
+    return null;
+  }
+  function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <AppProviders>
+        <MemoryRouter initialEntries={['/today']}>
+          <SessionRoot>{children}</SessionRoot>
+          <Where />
+        </MemoryRouter>
+      </AppProviders>
+    );
+  }
+  const view = renderHook(hook, { wrapper: Wrapper });
+  await waitFor(() => expect(view.result.current).not.toBeNull());
+  return { ...view, adapter, pathname: () => pathname };
+}
+
+/** The calls to one endpoint so far, by their params. */
+const paramsOf = (adapter: TestAdapter, name: string) => adapter.calls.filter((call) => call.name === name).map((call) => call.params);
+
+describe('the session (api.get_session)', () => {
+  it('is the database’s answer, field for field, the same object until it changes', async () => {
+    const { result, rerender, adapter } = await inSession(() => useFrameSession(), startOn({ as: 'cashier' }));
     const first = result.current;
+    expect(first).toEqual(fixtureSession({ ...DEFAULT_FIXTURE, as: 'cashier' }));
     rerender();
     expect(result.current).toBe(first);
-    expect(first.memberships[0]?.role).toBe('cashier');
-    as({ as: 'technician' });
-    expect(result.current.memberships[0]?.role).toBe('technician');
+    // The member's only shop: the database picks it, so nothing is asked for.
+    expect(paramsOf(adapter, 'get_session')).toEqual([{}]);
+  });
+
+  it('asks for the first shop by its id, for a member of several with none active', async () => {
+    const one = fixtureSession(DEFAULT_FIXTURE);
+    const shops = [
+      { ...one.memberships[0]!, shop_id: 'shop-a', shop_name: 'الأول' },
+      { ...one.memberships[0]!, shop_id: 'shop-b', shop_name: 'الثاني' },
+    ];
+    const getSession: Answer = ({ shop_id }) => ({
+      ...one,
+      memberships: shops,
+      active: typeof shop_id === 'string' ? { ...one.active!, shop_id } : null,
+    });
+    const { result, adapter } = await inSession(() => useFrameSession(), startOn({}, { get_session: getSession }));
+    expect(result.current.active?.shop_id).toBe('shop-a');
+    expect(paramsOf(adapter, 'get_session')).toEqual([{}, { shop_id: 'shop-a' }]);
+  });
+
+  it('takes a null `active`, as the database sends it, for no shop', async () => {
+    const none: SessionOutput = { ...fixtureSession(DEFAULT_FIXTURE), memberships: [], active: null };
+    const { result, adapter } = await inSession(
+      () => ({ session: useFrameSession(), addons: useFrameAddons() }),
+      startOn({}, { get_session: () => none }),
+    );
+    expect(result.current.session.active).toBeNull();
+    // Outside a shop: no member endpoint is called.
+    expect(result.current.addons).toBeUndefined();
+    expect(paramsOf(adapter, 'list_addons')).toEqual([]);
+  });
+});
+
+describe('where every call runs (contracts 1.2)', () => {
+  it('sends the shop and the member’s branch with each member endpoint, nothing with the caller’s own', async () => {
+    const { result, adapter } = await inSession(() => useFrameAddons(), startOn({ branches: 2 }));
+    await waitFor(() => expect(result.current).toBeDefined());
+    expect(paramsOf(adapter, 'list_addons')).toEqual([{ shop_id: 'shop-demo', branch_id: 'branch-olaya' }]);
+    expect(paramsOf(adapter, 'get_session')).toEqual([{}]);
+    expect(paramsOf(adapter, 'get_clock')).toEqual([{}]);
+  });
+
+  it('moves to the branch chosen', async () => {
+    const { result, adapter } = await inSession(() => ({ addons: useFrameAddons(), branch: useActiveBranch() }), startOn({ branches: 2 }));
+    await waitFor(() => expect(result.current.addons).toBeDefined());
+    act(() => result.current.branch.choose('branch-naseem'));
+    await waitFor(() => expect(paramsOf(adapter, 'list_addons')).toHaveLength(2));
+    expect(paramsOf(adapter, 'list_addons')[1]).toEqual({ shop_id: 'shop-demo', branch_id: 'branch-naseem' });
+  });
+
+  it('sends no branch while none of the member’s takes commands', async () => {
+    const paused = fixtureSession(DEFAULT_FIXTURE);
+    const session: SessionOutput = {
+      ...paused,
+      active: { ...paused.active!, branches: paused.active!.branches.map((branch) => ({ ...branch, operable: false })) },
+    };
+    const { result, adapter } = await inSession(() => useFrameAddons(), startOn({}, { get_session: () => session }));
+    await waitFor(() => expect(result.current).toBeDefined());
+    expect(paramsOf(adapter, 'list_addons')).toEqual([{ shop_id: 'shop-demo' }]);
   });
 });
 
 describe('the active branch (ia.md rule 5)', () => {
-  it('starts in the member’s first branch that takes commands', () => {
-    as({ branches: 2 });
-    const { result } = renderHook(() => useActiveBranch());
+  it('starts in the member’s first branch that takes commands', async () => {
+    const { result } = await inSession(() => useActiveBranch(), startOn({ branches: 2 }));
     expect(result.current.branch?.id).toBe('branch-olaya');
     expect(result.current.branches.map((branch) => branch.id)).toEqual(['branch-olaya', 'branch-naseem']);
   });
 
-  it('keeps the choice per shop, under pixa2:, for the next visit', () => {
-    as({ branches: 2 });
-    const first = renderHook(() => useActiveBranch());
+  it('keeps the choice per shop, under pixa2:, for the next visit', async () => {
+    const first = await inSession(() => useActiveBranch(), startOn({ branches: 2 }));
     act(() => first.result.current.choose('branch-naseem'));
     expect(first.result.current.branch?.id).toBe('branch-naseem');
     expect(localStorage.getItem('pixa2:branch:shop-demo')).toBe('branch-naseem');
     first.unmount();
 
-    const next = renderHook(() => useActiveBranch());
+    const next = await inSession(() => useActiveBranch(), startOn({ branches: 2 }));
     expect(next.result.current.branch?.id).toBe('branch-naseem');
   });
 
-  it('moves every screen at once', () => {
-    as({ branches: 2 });
-    const one = renderHook(() => useActiveBranch());
-    const other = renderHook(() => useActiveBranch());
-    act(() => one.result.current.choose('branch-naseem'));
-    expect(other.result.current.branch?.id).toBe('branch-naseem');
+  it('moves every screen at once', async () => {
+    const { result } = await inSession(() => ({ one: useActiveBranch(), other: useActiveBranch() }), startOn({ branches: 2 }));
+    act(() => result.current.one.choose('branch-naseem'));
+    expect(result.current.other.branch?.id).toBe('branch-naseem');
   });
 
-  it('never picks a branch outside the member’s branch_ids', () => {
-    as({ as: 'cashier', branches: 2 });
+  it('never picks a branch outside the member’s branch_ids', async () => {
     local.set(branchStorageKey('shop-demo'), 'branch-naseem');
-    const { result } = renderHook(() => useActiveBranch());
+    const { result } = await inSession(() => useActiveBranch(), startOn({ as: 'cashier', branches: 2 }));
     expect(result.current.branch?.id).toBe('branch-olaya');
     expect(result.current.branches).toHaveLength(1);
     act(() => result.current.choose('branch-naseem'));
     expect(result.current.branch?.id).toBe('branch-olaya');
   });
 
-  it('forgets a branch the shop no longer has', () => {
-    as({ branches: 2 });
+  it('forgets a branch the shop no longer has', async () => {
     local.set(branchStorageKey('shop-demo'), 'branch-naseem');
-    const { result } = renderHook(() => useActiveBranch());
+    const { result, adapter } = await inSession(() => useActiveBranch(), startOn({ branches: 2 }));
     expect(result.current.branch?.id).toBe('branch-naseem');
-    as({ branches: 1 });
-    expect(result.current.branch?.id).toBe('branch-olaya');
+    // Another tab took the second branch away: every answer is stale.
+    act(() => adapter.setFixture({ ...DEFAULT_FIXTURE, branches: 1 }));
+    await waitFor(() => expect(result.current.branch?.id).toBe('branch-olaya'));
   });
 
-  it('never works in a paused branch, over the quota (contracts 1.9)', () => {
-    as({ branches: 3 });
+  it('never works in a paused branch, over the quota (contracts 1.9)', async () => {
     local.set(branchStorageKey('shop-demo'), 'branch-malaz');
-    const { result } = renderHook(() => useActiveBranch());
+    const { result } = await inSession(() => useActiveBranch(), startOn({ branches: 3 }));
     expect(result.current.branches.map((branch) => branch.operable)).toEqual([true, true, false]);
     expect(result.current.branch?.id).toBe('branch-olaya');
     act(() => result.current.choose('branch-malaz'));
@@ -85,21 +175,82 @@ describe('the active branch (ia.md rule 5)', () => {
   });
 });
 
-describe('search (api.search_global)', () => {
-  function wrapper({ children }: { children: ReactNode }) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  }
+describe('the add-ons (api.list_addons)', () => {
+  it('are the shop’s, with the owner’s prices, and none for the team', async () => {
+    const owner = await inSession(() => useFrameAddons(), startOn({ as: 'owner' }));
+    await waitFor(() => expect(owner.result.current).toBeDefined());
+    expect(owner.result.current?.find((addon) => addon.key === 'repairs')?.price_monthly).toBeGreaterThan(0);
+    owner.unmount();
 
-  it('waits for two characters', () => {
-    const { result } = renderHook(() => useGlobalSearch('i'), { wrapper });
+    const cashier = await inSession(() => useFrameAddons(), startOn({ as: 'cashier' }));
+    await waitFor(() => expect(cashier.result.current).toBeDefined());
+    expect(cashier.result.current?.every((addon) => addon.price_monthly === null)).toBe(true);
+  });
+});
+
+describe('the clock (D25)', () => {
+  it('is the database’s, to the minute, not the device’s', async () => {
+    const frozen: Answer = () => ({ offset_ms: 0, frozen_at: '2026-12-07T09:41:30Z' });
+    const { result } = await inSession(() => useFrameNow(), startOn({}, { get_clock: frozen }));
+    await waitFor(() => expect(result.current).toBe(Date.parse('2026-12-07T09:41:00Z')));
+  });
+});
+
+describe('search (api.search_global)', () => {
+  it('waits for two characters', async () => {
+    const { result, adapter } = await inSession(() => useGlobalSearch('i'));
     expect(result.current).toEqual({ status: 'idle', results: [] });
+    expect(paramsOf(adapter, 'search_global')).toEqual([]);
   });
 
-  it('finds the member’s records', async () => {
-    const { result } = renderHook(() => useGlobalSearch('iphone'), { wrapper });
+  it('finds the member’s records, in the branch’s envelope', async () => {
+    const { result, adapter } = await inSession(() => useGlobalSearch(' iphone '));
     await waitFor(() => expect(result.current.status).toBe('success'));
     // The device, and the repair of another iPhone.
     expect(result.current.results.map((found) => found.id)).toEqual(['unit-1', 'repair-1']);
+    expect(paramsOf(adapter, 'search_global')).toEqual([{ shop_id: 'shop-demo', branch_id: 'branch-olaya', q: 'iphone' }]);
+  });
+});
+
+describe('the demo’s controls', () => {
+  function useDemo() {
+    return { demo: useDemoControls(), session: useFrameSession() };
+  }
+
+  it('act as another persona, then open where they start, once their session is in', async () => {
+    const { result, pathname } = await inSession(useDemo);
+    expect(result.current.demo?.persona).toBe('owner');
+    expect(result.current.demo?.personas).toEqual(['owner', 'manager', 'cashier', 'technician', 'accountant']);
+
+    act(() => result.current.demo?.actAs('cashier'));
+    await waitFor(() => expect(result.current.session.user.name).toBe('فهد'));
+    expect(result.current.demo?.persona).toBe('cashier');
+    await waitFor(() => expect(pathname()).toBe('/'));
+  });
+
+  it('start the demo over as the owner, then open where the owner starts', async () => {
+    const { result, pathname } = await inSession(useDemo, startOn({ as: 'technician', branches: 2 }));
+    await act(async () => {
+      await result.current.demo?.startOver();
+    });
+    await waitFor(() => expect(result.current.session.user.name).toBe('عبدالله'));
+    expect(result.current.session.active?.branches).toHaveLength(1);
+    await waitFor(() => expect(pathname()).toBe('/'));
+  });
+
+  it('start over as the owner too, though the persona stays the same', async () => {
+    const { result, pathname } = await inSession(useDemo, startOn({ branches: 2 }));
+    await act(async () => {
+      await result.current.demo?.startOver();
+    });
+    await waitFor(() => expect(pathname()).toBe('/'));
+    expect(result.current.session.active?.branches).toHaveLength(1);
+  });
+
+  it('leave the member where they are when only the data changes', async () => {
+    const { result, adapter, pathname } = await inSession(useDemo, startOn({ branches: 1 }));
+    act(() => adapter.setFixture({ ...DEFAULT_FIXTURE, branches: 2 }));
+    await waitFor(() => expect(result.current.session.active?.branches).toHaveLength(2));
+    expect(pathname()).toBe('/today');
   });
 });

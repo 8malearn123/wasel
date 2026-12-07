@@ -37,8 +37,8 @@ export interface SessionMembership {
 export interface SessionOutput {
   user: SessionUser;
   memberships: readonly SessionMembership[];
-  /** The shop being worked in. Missing when no shop is chosen, or the user has none. */
-  active?: ActiveSession;
+  /** The shop being worked in. Null (the database) or missing when no shop is chosen, or the user has none. */
+  active?: ActiveSession | null;
 }
 
 /** What `api.search_global` finds (its `types` input). */

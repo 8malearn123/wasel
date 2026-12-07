@@ -8,7 +8,6 @@ import type {
 } from '@/domain/access';
 import type { GlobalSearchResult, SessionOutput } from '@/domain/session';
 import { normalizeQuery } from '@/design';
-import { session as tabStorage } from '@/lib/storage';
 import {
   accountantPermissions,
   allow,
@@ -22,13 +21,15 @@ import {
 } from './access-fixtures';
 
 /**
- * The frame's demo sessions (plan 2.5), until `api.get_session` runs on the
- * demo database: the demo shop «النخبة للجوالات» as `api.get_session`,
- * `api.list_addons` and `api.search_global` would return it (contracts M0),
- * for each demo persona (contracts, «الديمو») and a custom role.
+ * The frame's sessions as fixtures (plan 2.5): the demo shop «النخبة
+ * للجوالات» as `api.get_session`, `api.list_addons` and `api.search_global`
+ * would return it (contracts M0), for each demo persona (contracts,
+ * «الديمو»), and the states the demo cannot reach yet: a custom role, no
+ * shop, an add-on the shop never had (the demo's trial has them all).
  *
- * Chosen by the URL, then kept for the tab (sessionStorage), so the app's
- * own links keep it:
+ * They answer the frame's endpoints through ./fixture-adapter.ts: in the
+ * unit tests, and under `npm run dev` for a URL that names one, until the
+ * page reloads (src/app/session-adapter.ts). A production build has none.
  *
  *   /v2/?as=cashier&branches=2&shop=read_only&addons=repairs,online_store&ended=accounting
  *
@@ -41,8 +42,9 @@ import {
  * - `ended`: add-ons the shop had, now lapsed: their data stays readable.
  *
  * A URL with any of these describes the whole session: what it leaves out
- * takes its default. They go away with the fixtures, once the real session
- * is wired (src/app/session.ts).
+ * takes its default. The demo reaches the rest of the frame's states
+ * itself: the five personas, the second branch, and through its tools
+ * read-only mode and a paused branch (tests/e2e/frame.spec.ts).
  */
 
 export const FIXTURE_ROLES = ['owner', 'manager', 'cashier', 'technician', 'accountant', 'custom'] as const;
@@ -74,7 +76,6 @@ export const DEFAULT_FIXTURE: FrameFixture = {
 };
 
 const PARAMS = ['as', 'branches', 'shop', 'addons', 'ended'] as const;
-const STORAGE_KEY = 'frame-fixture';
 
 function isOneOf<T extends string>(values: readonly T[], value: string | null): value is T {
   return value !== null && (values as readonly string[]).includes(value);
@@ -104,7 +105,7 @@ export function parseFixture(search: string): FrameFixture | null {
   };
 }
 
-/** A fixture as the query string that asks for it, as the tab keeps it. */
+/** A fixture as the query string that asks for it. */
 export function fixtureQuery(fixture: FrameFixture): string {
   const params = new URLSearchParams({
     as: fixture.as,
@@ -114,25 +115,6 @@ export function fixtureQuery(fixture: FrameFixture): string {
     ended: fixture.ended.join(','),
   });
   return params.toString();
-}
-
-/**
- * The URL's fixture (then kept for the tab), else the tab's, else the
- * default. The tab keeps it as its query string, read back the same way:
- * no schema library in the first load for a dev switch.
- */
-export function readFixture(search: string): FrameFixture {
-  const asked = parseFixture(search);
-  if (asked) {
-    storeFixture(asked);
-    return asked;
-  }
-  const kept = tabStorage.get(STORAGE_KEY);
-  return (kept === null ? null : parseFixture(kept)) ?? DEFAULT_FIXTURE;
-}
-
-export function storeFixture(fixture: FrameFixture): void {
-  tabStorage.set(STORAGE_KEY, fixtureQuery(fixture));
 }
 
 // ---------------------------------------------------------------------------

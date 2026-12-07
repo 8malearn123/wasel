@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { OPENING } from './support';
 
-/** Where the owner starts (the fixtures' default session, src/app/dev/frame-fixtures.ts). */
+/** Where the owner, the demo's first persona, starts (src/app/session-root.tsx). */
 const START = 'اليوم';
 const NOT_FOUND = 'الصفحة غير موجودة';
 
@@ -24,7 +25,7 @@ test('/v2/ opens where the owner starts, with no console errors and no failed re
   const problems = watchForProblems(page);
   await page.goto('/v2/');
 
-  await expect(page).toHaveURL(/\/v2\/today$/);
+  await expect(page).toHaveURL(/\/v2\/today$/, OPENING);
   await expect(page.getByRole('heading', { level: 1, name: START })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
@@ -40,7 +41,7 @@ test('/v2 without its slash moves to /v2/, inside the service worker’s scope',
   const response = await page.goto('/v2');
 
   expect(response?.request().redirectedFrom()?.url()).toMatch(/\/v2$/);
-  await expect(page).toHaveURL(/\/v2\/today$/);
+  await expect(page).toHaveURL(/\/v2\/today$/, OPENING);
   await expect(page.getByRole('heading', { level: 1, name: START })).toBeVisible();
 });
 
@@ -49,7 +50,7 @@ test('a deep link renders the in-app 404 page, inside the frame', async ({ page 
   const response = await page.goto('/v2/x/y');
 
   expect(response?.status()).toBe(200);
-  await expect(page.getByRole('heading', { level: 1, name: NOT_FOUND })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: NOT_FOUND })).toBeVisible(OPENING);
   // The menu stays, to go elsewhere.
   await expect(page.getByRole('navigation', { name: 'الأقسام' })).toBeVisible();
 
