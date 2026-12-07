@@ -44,6 +44,12 @@ function ShopName() {
   queries it changes stale (`invalidation.ts`).
 - **The actor.** With `as`, a call is sent only while the adapter acts as
   that actor (below).
+- **The network.** The adapter says whether its calls need it
+  (`Adapter.networkMode`), and the hooks give every query and command its
+  answer as TanStack Query's `networkMode`. The server's do (`'online'`, the
+  default): while the device is offline a query waits, and is sent once it
+  is back. The demo's run in this browser (`'always'`), so an iPad on a weak
+  Wi-Fi keeps working.
 
 ## Reading
 
@@ -52,6 +58,13 @@ one endpoint. It resolves to the envelope's `data` and is keyed
 `['rpc', name, params, actor]`, with the scope's `shop_id` and `branch_id`
 in `params`. So two shops, branches or actors never share an answer.
 `options` are `useQuery`'s, except the key and the function.
+
+A query that fails is asked again only as the app's QueryClient says
+(`createQueryClient`, `query-client.ts`): what the database refused is its
+answer, shown at once (`permission_denied`, `not_found`…, unless the error
+is `retryable`); a transport failure (`network_unavailable`) is asked again
+twice at most. TanStack Query's own default asked three more times, the
+last 7 s after the first.
 
 ## The actor
 
@@ -78,8 +91,12 @@ until the next member's session is in. Below it:
   focus, a retry or by hand). It keeps what it showed, and is asked again
   only if the adapter acts as its actor again.
 - **A command from a screen whose actor is gone is not sent:** it fails with
-  `internal_error` (`details.reason: 'acting_as_another'`). A call that
-  must run as whoever the adapter acts as now passes `{ as: null }`.
+  `internal_error` (`details.reason: 'acting_as_another'`), which reads
+  «لم يُرسل: تبدّل الدور أو بدأ الديمو من جديد قبل إرساله.» (`portErrors` in
+  the i18n catalogs: the database's catalog has no key for it). A call that
+  must run as whoever the adapter acts as now passes `{ as: null }`. The
+  frame holds its screens while the demo switches, so this is rare
+  (`src/app/session-root.tsx`).
 - **Old actors' answers are left to the cache's garbage collection** (five
   minutes unseen). Acting as a persona again shows their last answers at
   once, while they refetch.
@@ -87,8 +104,9 @@ until the next member's session is in. Below it:
 `useActor()` reads it. `rpcKey(name, params)` without an actor is the start
 of every actor's key, so invalidating by it reaches them all. A list that
 keeps its own query (`useCursorRows`) keys it by
-`rpcKey(name, withShopScope(name, params, useShopScope()), useActor())` and
-calls through `usePort()`, already bound to the actor.
+`rpcKey(name, withShopScope(name, params, useShopScope()), useActor())`,
+calls through `usePort()`, already bound to the actor, and passes its
+`networkMode`.
 
 In production the server's adapter has no actor: its user changes only by
 signing in or out, and **signing out (phase 5) clears the whole cache**
@@ -107,6 +125,20 @@ signing in or out, and **signing out (phase 5) clears the whole cache**
 
 After it commits, the queries it changes are refetched, here and in every
 other tab.
+
+## Stored files
+
+A logo or a photo is a file first, then its record (contracts
+`create_attachment`): `usePort().files` keeps the file at its
+`storage_path`, and the command records it there. The path names one file
+for good (`<shop_id>/logo/<sha256>.png`), so a screen reads it back by its
+path and keeps it (`staleTime: Infinity`).
+
+- The demo's adapter keeps them in this browser, in IndexedDB beside its
+  database (`adapters/pglite/files.ts`); starting the demo over empties it.
+- The server's will use Supabase Storage (phase 5).
+- The fixtures keep none: `files` is null, and a screen leaves out what
+  needs one.
 
 ## Errors
 
@@ -244,6 +276,7 @@ browsers (`tests/e2e/demo.spec.ts`).
 | `port.ts` | `createPort(adapter)`, the allow-list, the envelope, retries, changes, the actor (`as`, `actingAs`) |
 | `context.ts` | the hooks: `useRpcQuery`, `useRpcMutation`, `useNow`, `useErrorText`, `useShopScope`, `useActor` |
 | `provider.tsx` | `BackendProvider`, `ActorProvider`, `ClockProvider`, `ShopScopeProvider` |
+| `query-client.ts` | the app's QueryClient: which failed queries are asked again (`retryQuery`) |
 | `api.generated.ts` | the endpoints, and the read-only and wind-down lists (contracts 1.9), from the database |
 | `pixa-error.ts`, `rpc-error.ts` | errors: SQLSTATE to catalog key (contracts 1.3) |
 | `idempotency.ts` | UUIDv7 keys, and the request's stable JSON |

@@ -7,6 +7,7 @@ import type {
   SessionPermission,
 } from '@/domain/access';
 import type { GlobalSearchResult, SessionOutput } from '@/domain/session';
+import type { Address, Paged, ShopOutput } from '@/domain/shop';
 import { normalizeQuery } from '@/design';
 import {
   accountantPermissions,
@@ -250,6 +251,85 @@ export function fixtureAddons(fixture: FrameFixture): AddonListing[] {
       usage_hint: null,
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// The shop
+// ---------------------------------------------------------------------------
+
+const ADDRESS: Address = {
+  building_no: '7284',
+  street: 'شارع العليا العام',
+  district: 'العليا',
+  city: 'الرياض',
+  postal_code: '12214',
+  additional_no: '3125',
+  short_address: 'RAAB7284',
+};
+
+/** `api.get_shop`: the demo shop's profile, complete, as the demo's seed has it (db/pglite/demo.sql). */
+export function fixtureShop(fixture: FrameFixture): ShopOutput {
+  return {
+    profile: {
+      id: SHOP_ID,
+      trade_name: 'النخبة للجوالات',
+      legal_name: 'مؤسسة النخبة للاتصالات',
+      vat_registered: true,
+      vat_number: '310123456700003',
+      cr_number: '1010123456',
+      address: ADDRESS,
+      phone: '+966551234567',
+      email: null,
+      timezone: 'Asia/Riyadh',
+      logo_url: null,
+      complete: true,
+      missing: [],
+      version: 1,
+    },
+    settings: {},
+    branches: BRANCHES.slice(0, fixture.branches).map((branch, index) => ({
+      id: branch.id,
+      name: branch.name,
+      code: branch.code,
+      ordinal: index + 1,
+      active: true,
+      operable: branch.operable,
+      address: ADDRESS,
+      issuing_unit_code: branch.code,
+      egs_status: 'simulated',
+    })),
+    issuing_units: [],
+  };
+}
+
+/**
+ * The first page of the lists «اليوم» counts from (M1): a product, its
+ * opening balance, and two variants at or under their reorder point. Not
+ * the shop's records: enough for a set-up shop with something running low.
+ */
+export function fixtureList(name: 'list_products' | 'list_goods_receipts' | 'get_stock_levels'): Paged<unknown> {
+  switch (name) {
+    case 'list_products':
+      return {
+        items: [{ id: 'product-1', kind: 'accessory', name: 'AirPods Pro 3', brand: 'Apple', model: null, category_id: null, tracking: 'quantity', archived: false, variants: [] }],
+        next_cursor: null,
+      };
+    case 'list_goods_receipts':
+      return {
+        items: [
+          { id: 'receipt-1', receipt_no: 'GR-000001', kind: 'opening_balance', at: '2026-12-04T09:00:00Z', branch_id: 'branch-olaya', supplier_id: null, supplier_ref: null, lines: 12, total_cost: null },
+        ],
+        next_cursor: null,
+      };
+    case 'get_stock_levels':
+      return {
+        items: [
+          { variant_id: 'variant-1', branch_id: 'branch-olaya', label: 'iPhone 15 128GB', on_hand: 2, reserved: 0, available: 2, in_transit: 0, faulty: 0, reorder_point: 2 },
+          { variant_id: 'variant-2', branch_id: 'branch-olaya', label: 'Galaxy S24 256GB', on_hand: 0, reserved: 0, available: 0, in_transit: 0, faulty: 0, reorder_point: 1 },
+        ],
+        next_cursor: null,
+      };
+  }
 }
 
 // ---------------------------------------------------------------------------

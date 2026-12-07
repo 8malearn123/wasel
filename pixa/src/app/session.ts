@@ -10,6 +10,7 @@ import {
   type SessionOutput,
   type SystemRole,
 } from '@/domain/session';
+import { useT } from '@/i18n';
 import { local } from '@/lib/storage';
 
 /*
@@ -30,8 +31,9 @@ import { local } from '@/lib/storage';
  * - useFrameNow: `useNow()`, the database's clock (D25), not the device's.
  * - useGlobalSearch: `search_global` from two characters.
  * - useFrameSignOut: null in the demo, which has no sign-in.
- * - useDemoControls: acting as another persona, starting over; null where
- *   the session is not the demo's.
+ * - useDemoControls: the demo's tools (acting as another persona, starting
+ *   over from a scenario, moving its clock, its welcome) and the switch
+ *   under way; null where the session is not the demo's.
  */
 
 // ---------------------------------------------------------------------------
@@ -68,7 +70,25 @@ export function useFrameSignOut(): (() => void) | null {
 /** The demo's personas: one user for each built-in role (contracts, «الديمو»). */
 export type DemoPersona = SystemRole;
 
-/** What the account menu offers in the demo. */
+/**
+ * Where the demo starts over from (`api.demo_reset`): `standard`, a shop in
+ * day 4 of its trial; `empty`, no shop, so the visitor creates theirs;
+ * `busy`, the same shop 60 days on, paying, with three add-ons.
+ */
+export type DemoScenario = 'standard' | 'empty' | 'busy';
+
+/**
+ * The demo between two members, while the screens on view are still the last
+ * one's: they wait, and send nothing (./session-root.tsx).
+ * - `switch`: to another persona, here or in another tab;
+ * - `start-over`: from a scenario (null when another tab started it).
+ */
+export type DemoTransition = { kind: 'switch'; persona: DemoPersona | null } | { kind: 'start-over'; scenario: DemoScenario | null };
+
+/** A move of the demo's clock (`api.demo_set_clock`): forward by seconds, or back to now. */
+export type ClockMove = { seconds: number } | 'now';
+
+/** The demo's tools: its toolbar (./demo/demo-bar.tsx) and its welcome. */
 export interface DemoControls {
   /** The persona every call runs as; null for one that is none of them (the fixtures' custom role). */
   persona: DemoPersona | null;
@@ -76,8 +96,19 @@ export interface DemoControls {
   personas: readonly DemoPersona[];
   /** Acts as another persona, in every tab of this browser, then opens where that persona starts. */
   actAs: (persona: DemoPersona) => void;
-  /** Starts the demo over from its first state, as the owner, in every tab. Cannot be undone. */
-  startOver: () => Promise<void>;
+  /**
+   * Starts the demo over from a scenario, as the owner, in every tab, then
+   * opens where the owner starts. From scratch, `shop` names the shop it
+   * creates (`create_shop`), on its 14-day trial. Cannot be undone.
+   * Resolves true once done; false when it failed, which a toast has said.
+   */
+  startOver: (scenario: DemoScenario, shop?: { name: string }) => Promise<boolean>;
+  /** Moves the demo's clock, for every tab: the trial's end, its grace period, read-only mode. False when it failed. */
+  moveClock: (move: ClockMove) => Promise<boolean>;
+  /** Opens the welcome again: what PIXA is, and the two ways in. */
+  openWelcome: () => void;
+  /** The switch under way, or null. */
+  transition: DemoTransition | null;
 }
 
 export const DemoControlsContext = createContext<DemoControls | null>(null);
@@ -85,6 +116,13 @@ export const DemoControlsContext = createContext<DemoControls | null>(null);
 /** The demo's controls, or null where the session is not the demo's. */
 export function useDemoControls(): DemoControls | null {
   return use(DemoControlsContext);
+}
+
+/** What the demo is doing between two members, in words: «نفتح الديمو ككاشير…», «نبدأ الديمو من جديد…». */
+export function useTransitionText(transition: DemoTransition): string {
+  const t = useT();
+  if (transition.kind === 'start-over') return t('demo.startingOver');
+  return transition.persona === null ? t('demo.switchingRole') : t(`demo.switching.${transition.persona}`);
 }
 
 // ---------------------------------------------------------------------------

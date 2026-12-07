@@ -1,11 +1,13 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useMemo, useState, type ReactNode } from 'react';
+import { createQueryClient } from '@/backend';
 import { DesignProvider } from '@/design';
 import { I18nProvider, useI18n } from '@/i18n';
 import { designStrings } from './design-strings';
 
 export function AppProviders({ children }: { children: ReactNode }) {
-  const [queryClient] = useState(() => new QueryClient());
+  // A refusal shows at once; only a transport failure is asked again (src/backend/query-client.ts).
+  const [queryClient] = useState(createQueryClient);
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>

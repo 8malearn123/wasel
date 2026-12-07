@@ -24,6 +24,11 @@
  * 5. The frame's fixtures are in no chunk at all: they are for the unit
  *    tests and `npm run dev`, so a production build has no `?as=` switch
  *    (src/app/session-adapter.ts).
+ * 6. The demo's toolbar (src/app/demo/demo-bar.tsx) is in a lazy chunk, and
+ *    in none of the initial ones: it loads with the demo's session, the
+ *    only one with its tools. Today's build is the demo, so it has the
+ *    toolbar; the server's build (phase 5) will have none, as rule 5 says
+ *    of the fixtures.
  *
  *   npm run check:bundle
  */
@@ -48,6 +53,13 @@ export const WORKER_REFERENCE = /leader\.worker-[\w-]+\.js/;
 
 /** Strings only the frame's fixtures hold: their adapter's refusal, and a branch of theirs (src/app/dev/). */
 export const FIXTURE_MARKER = /not_in_fixtures|branch-naseem/;
+
+/**
+ * A string only the demo's toolbar holds: its region's data-slot
+ * (src/app/demo/demo-bar.tsx), quoted as the minifier quotes it
+ * (`"data-slot":`demo-toolbar``).
+ */
+export const DEMO_TOOLBAR_MARKER = /["'`]?data-slot["'`]?\s*:\s*["'`]demo-toolbar["'`]/;
 
 /** The files the demo's worker fetches, by their names before the hash. */
 export const DEMO_FILES = /^(snapshot|pglite|pglite\.data|initdb)-[\w-]{8,}\.(tar|wasm|gz|data)$/;
@@ -155,6 +167,15 @@ export function checkBundle(dist) {
     (f) => f.endsWith('.js') && FIXTURE_MARKER.test(readFileSync(join(dist, 'assets', f), 'utf8')),
   );
   if (fixtures.length > 0) problems.push(`the frame's fixtures are in the build, for the unit tests and npm run dev only: ${fixtures.join(', ')}`);
+  const toolbar = readdirSync(join(dist, 'assets')).filter(
+    (f) => f.endsWith('.js') && DEMO_TOOLBAR_MARKER.test(readFileSync(join(dist, 'assets', f), 'utf8')),
+  );
+  const earlyToolbar = toolbar.filter((f) => chunks.includes(f));
+  if (toolbar.length === 0) {
+    problems.push(`expected the demo's toolbar in a lazy chunk, found none: is DEMO_TOOLBAR_MARKER still its data-slot?`);
+  } else if (earlyToolbar.length > 0) {
+    problems.push(`the demo's toolbar is in the app's initial chunks, though only the demo's session has it: ${earlyToolbar.join(', ')}`);
+  }
   const bytes = chunks.reduce((sum, f) => sum + readFileSync(join(dist, 'assets', f)).length, 0);
   const gzip = chunks.reduce((sum, f) => sum + gzipSync(readFileSync(join(dist, 'assets', f))).length, 0);
   const kB = (/** @type {number} */ n) => `${(n / 1000).toFixed(0)} kB`;
@@ -180,7 +201,8 @@ export function checkBundle(dist) {
     problems,
     report:
       `no PGlite or demo adapter in the ${chunks.length} initial chunk(s), ${kB(bytes)} (${kB(gzip)} gzip, limit ${kB(INITIAL_GZIP_LIMIT)}); ` +
-      `the database worker is ${workers[0] ?? '?'}; the demo's files are in demo/; no fixtures; ${sw}.`,
+      `the database worker is ${workers[0] ?? '?'}; the demo's files are in demo/; no fixtures; ` +
+      `the demo's toolbar is in ${toolbar.join(', ') || '?'}, loaded with its session; ${sw}.`,
   };
 }
 

@@ -1,5 +1,4 @@
-import { Languages, LogOut, RotateCcw } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { Languages, LogOut } from 'lucide-react';
 import {
   Button,
   DropdownMenu,
@@ -7,19 +6,14 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuGroup,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/design';
 import { activeMembership, isSystemRole } from '@/domain/session';
 import { useT } from '@/i18n';
-import { useDemoControls, useFrameSession, useFrameSignOut, type DemoControls } from '../session';
+import { useFrameSession, useFrameSignOut } from '../session';
 import { useLanguageSwitch } from '../use-language-switch';
 import { useLayoutRole } from './frame-hooks';
-
-// Asked for rarely: it loads the first time.
-const StartOverDialog = lazy(async () => ({ default: (await import('./start-over-dialog')).StartOverDialog }));
 
 /**
  * The member's name and role as the frame shows them: a built-in role by its
@@ -53,101 +47,57 @@ function Avatar({ name }: { name: string }) {
   );
 }
 
-/** Starting the demo over, once asked: null until then, so its dialog loads only when it is wanted. */
-function useStartOver(demo: DemoControls | null, onDone?: () => void) {
-  const [open, setOpen] = useState<boolean | null>(null);
-  const dialog =
-    demo === null || open === null ? null : (
-      <Suspense fallback={null}>
-        <StartOverDialog demo={demo} open={open} onOpenChange={setOpen} onDone={onDone} />
-      </Suspense>
-    );
-  return { ask: () => setOpen(true), dialog };
-}
-
 /**
  * The account, at the foot of the sidebar: who is signed in and their role.
- * Its menu, in the demo, acts as another of the demo's personas (the one
- * acting now ticked) and starts the demo over; then the language; and
- * signing out where there is a sign-in, which the demo has not (contracts,
- * «الديمو»).
+ * Its menu: the language, and signing out where there is a sign-in, which
+ * the demo has not (contracts, «الديمو»). The demo's tools are in its
+ * toolbar (../demo/demo-bar.tsx), above every screen.
  */
 export function AccountMenu() {
   const t = useT();
   const who = useWho();
   const language = useLanguageSwitch();
   const signOut = useFrameSignOut();
-  const demo = useDemoControls();
-  const startOver = useStartOver(demo);
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-12 px-2 text-start transition-colors hover:bg-ink/5">
-          <Avatar name={who.name} />
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate text-15 font-semibold text-ink">{who.name}</span>
-            <span className="truncate text-13 text-ink-2">{who.where}</span>
-          </span>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>
-              {who.name} · {who.role}
-            </DropdownMenuLabel>
-            {demo === null ? null : (
-              <>
-                <DropdownMenuRadioGroup
-                  value={demo.persona}
-                  onValueChange={(persona: unknown) => {
-                    if (typeof persona === 'string' && isSystemRole(persona)) demo.actAs(persona);
-                  }}
-                >
-                  {demo.personas.map((persona) => (
-                    // One choice, then the menu has done its work: the frame opens where that persona starts.
-                    <DropdownMenuRadioItem key={persona} value={persona} closeOnClick>
-                      {t(`demo.tryAs.${persona}`)}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-                <DropdownMenuItem icon={<RotateCcw />} onClick={startOver.ask}>
-                  {t('demo.reset.label')}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem icon={<Languages />} lang={language.next} onClick={language.choose}>
-              {language.label}
+    <DropdownMenu>
+      <DropdownMenuTrigger className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-12 px-2 text-start transition-colors hover:bg-ink/5">
+        <Avatar name={who.name} />
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-15 font-semibold text-ink">{who.name}</span>
+          <span className="truncate text-13 text-ink-2">{who.where}</span>
+        </span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>
+            {who.name} · {who.role}
+          </DropdownMenuLabel>
+          <DropdownMenuItem icon={<Languages />} lang={language.next} onClick={language.choose}>
+            {language.label}
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        {signOut === null ? null : (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem icon={<LogOut />} onClick={signOut}>
+              {t('nav.signOut')}
             </DropdownMenuItem>
-          </DropdownMenuGroup>
-          {signOut === null ? null : (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem icon={<LogOut />} onClick={signOut}>
-                {t('nav.signOut')}
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {/* Outside the menu, which closes as it opens. */}
-      {startOver.dialog}
-    </>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 /**
- * The account at the foot of «المزيد» (ia.md: «الحساب والخروج»): who; in
- * the demo, its personas (the one acting now pressed) and starting over;
- * the language; and the way out where there is a sign-in. `onLeave`: the
- * demo is about to open somewhere else, so «المزيد» closes.
+ * The account at the foot of «المزيد» (ia.md: «الحساب والخروج»): who; the
+ * language; and the way out where there is a sign-in.
  */
-export function AccountBlock({ onLeave }: { onLeave?: () => void }) {
+export function AccountBlock() {
   const t = useT();
   const who = useWho();
   const language = useLanguageSwitch();
   const signOut = useFrameSignOut();
-  const demo = useDemoControls();
-  const startOver = useStartOver(demo, onLeave);
   return (
     <section aria-label={t('nav.account')} className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
@@ -157,30 +107,7 @@ export function AccountBlock({ onLeave }: { onLeave?: () => void }) {
           <p className="truncate text-13 text-ink-2">{who.where}</p>
         </div>
       </div>
-      {demo === null ? null : (
-        <div role="group" aria-label={t('demo.title')} className="flex flex-wrap gap-2">
-          {demo.personas.map((persona) => (
-            <Button
-              key={persona}
-              aria-pressed={demo.persona === persona}
-              onClick={() => {
-                if (persona === demo.persona) return;
-                onLeave?.();
-                demo.actAs(persona);
-              }}
-              className="aria-pressed:border-transparent aria-pressed:bg-ink aria-pressed:text-panel"
-            >
-              {t(`demo.tryAs.${persona}`)}
-            </Button>
-          ))}
-        </div>
-      )}
       <div className="flex flex-wrap gap-2">
-        {demo === null ? null : (
-          <Button icon={<RotateCcw />} onClick={startOver.ask}>
-            {t('demo.reset.label')}
-          </Button>
-        )}
         <Button icon={<Languages />} lang={language.next} loading={language.pending} onClick={language.choose}>
           {language.label}
         </Button>
@@ -190,7 +117,6 @@ export function AccountBlock({ onLeave }: { onLeave?: () => void }) {
           </Button>
         )}
       </div>
-      {startOver.dialog}
     </section>
   );
 }

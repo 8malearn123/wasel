@@ -290,9 +290,16 @@ function PaletteBody({ initialQuery, onChoose, input, close }: PaletteBodyProps)
               )}
             >
               <Icon aria-hidden className="size-5 shrink-0 text-ink-2" />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-15 text-ink">{option.title}</span>
-                {option.detail === null ? null : <span className="truncate text-13 text-ink-2">{option.detail}</span>}
+              {/* At the row's start, each line cut at its own end: dir="auto" gives «iPhone 15 Pro Max» its «…» after it, not before. */}
+              <span className="flex min-w-0 flex-1 flex-col items-start">
+                <span dir="auto" data-slot="option-title" className="max-w-full truncate text-15 text-ink">
+                  {option.title}
+                </span>
+                {option.detail === null ? null : (
+                  <span dir="auto" className="max-w-full truncate text-13 text-ink-2">
+                    {option.detail}
+                  </span>
+                )}
               </span>
               {option.plus ? <PlusMark /> : null}
               {option.status === null ? null : (

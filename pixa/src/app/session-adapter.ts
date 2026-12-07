@@ -10,6 +10,8 @@ export interface SessionStatus {
   state: 'opening' | 'ready' | 'failed';
   /** Null for a session that is none of the demo's personas (the fixtures' custom role). */
   persona: DemoPersona | null;
+  /** How many times the demo started over since this tab opened it, here or in another tab. */
+  run: number;
   /** Who every call runs as, for the cache (`Adapter.actor`): a new one for another persona, and after each start over. */
   actor: string;
   /** Why it could not open: demo_unavailable. */

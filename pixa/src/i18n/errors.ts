@@ -70,8 +70,11 @@ function render(name: string, value: unknown, language: Language, catalog: Catal
 export function errorText(key: string, details: unknown, language: Language = getLanguage()): ErrorText {
   const catalog = loadedCatalog(language) ?? ar;
   const errors = catalog.errors as Readonly<Record<string, ErrorEntry | undefined>>;
-  const entry = errors[key] ?? catalog.errors.internal_error;
   const values = isRecord(details) ? details : {};
+  // The port's own refusal says what happened in its own words (portErrors), not «حدث خطأ غير متوقع».
+  const portErrors = catalog.portErrors as Readonly<Record<string, ErrorEntry | undefined>>;
+  const refusal = key === 'internal_error' && typeof values.reason === 'string' ? portErrors[values.reason] : undefined;
+  const entry = refusal ?? errors[key] ?? catalog.errors.internal_error;
   const write = (text: string): string => {
     const filled: Record<string, string> = {};
     for (const name of placeholdersOf(text)) {

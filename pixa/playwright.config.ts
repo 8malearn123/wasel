@@ -21,6 +21,10 @@ export default defineConfig({
     // v2's service worker would answer requests the tests route or count, from
     // its cache. Only tests/e2e/pwa.spec.ts lets it in.
     serviceWorkers: 'block',
+    // A visitor who has answered the demo's welcome, which shows once per
+    // browser (src/app/session-root.tsx). tests/e2e/entry.spec.ts opens
+    // without it.
+    storageState: { cookies: [], origins: [{ origin: BASE_URL, localStorage: [{ name: 'pixa2:demo:welcomed', value: '1' }] }] },
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

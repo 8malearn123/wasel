@@ -136,7 +136,7 @@ describe('the session under the frame', () => {
 
   it('says why the demo could not open, with the way to try again', async () => {
     const adapter = startOn();
-    const failed = { state: 'failed', persona: 'owner', actor: 'owner:0', error: new RpcError('demo_unavailable', 'PORT', {}, false) } as const;
+    const failed = { state: 'failed', persona: 'owner', run: 0, actor: 'owner:0', error: new RpcError('demo_unavailable', 'PORT', {}, false) } as const;
     adapter.status = () => failed;
     renderAt('/v2');
     expect(await screen.findByRole('heading', { level: 1, name: 'تعذّر تشغيل الديمو في هذا المتصفح.' })).toBeDefined();
@@ -144,18 +144,24 @@ describe('the session under the frame', () => {
     expect(screen.getByRole('button', { name: 'أعد التحميل' })).toBeDefined();
   });
 
-  it('acts as the cashier from «المزيد», and opens where the cashier starts', async () => {
-    const router = renderAt('/v2/inventory/products');
+  it('names who is acting, as what, in which shop, at the foot of «المزيد»', async () => {
+    renderAt('/v2/inventory/products');
     await screen.findByRole('heading', { level: 1, name: 'الأصناف' });
     fireEvent.click(screen.getByRole('button', { name: 'المزيد' }));
     const more = await screen.findByRole('dialog', { name: 'المزيد' });
-    // Who, as what, in which shop.
     expect(within(more).getByText('عبدالله')).toBeDefined();
     expect(within(more).getByText('مالك · النخبة للجوالات')).toBeDefined();
-    const owner = within(more).getByRole('button', { name: 'جرّب كمالك' });
-    expect(owner.getAttribute('aria-pressed')).toBe('true');
+  });
 
-    fireEvent.click(within(more).getByRole('button', { name: 'جرّب ككاشير' }));
+  it('acts as the cashier from the demo’s toolbar, and opens where the cashier starts', async () => {
+    const router = renderAt('/v2/inventory/products');
+    await screen.findByRole('heading', { level: 1, name: 'الأصناف' });
+    // The toolbar says who the demo acts as, the one now ticked.
+    fireEvent.click(await roleMenu('مالك'));
+    const owner = await screen.findByRole('menuitemradio', { name: 'جرّب كمالك' });
+    expect(owner.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'جرّب ككاشير' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'البيع' })).toBeDefined();
     expect(router.state.location.pathname).toBe('/v2/sell');
     expect(screen.getByText('تجرّب الآن ككاشير')).toBeDefined();
@@ -171,9 +177,7 @@ describe('the session under the frame', () => {
     });
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 
-    fireEvent.click(screen.getByRole('button', { name: 'المزيد' }));
-    const more = await screen.findByRole('dialog', { name: 'المزيد' });
-    fireEvent.click(within(more).getByRole('button', { name: 'جرّب ككاشير' }));
+    await actAs('مالك', 'جرّب ككاشير');
     expect(await screen.findByRole('heading', { level: 1, name: 'البيع' })).toBeDefined();
     observer.disconnect();
     expect(titles).toContain('البيع');
@@ -185,7 +189,7 @@ describe('the session under the frame', () => {
     expect(router.state.location.pathname).toBe('/v2/sales/invoices');
   });
 
-  it('acts as the owner again from the cashier’s screens, and opens where the owner starts', async () => {
+  it('acts as the owner again from full-screen selling, and opens where the owner starts', async () => {
     const adapter = startOn();
     // The database answers a while after it is asked, as whom the demo acted as then: the frame hears of each
     // persona before their session is in.
@@ -195,17 +199,15 @@ describe('the session under the frame', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       return answered;
     };
-    const actAs = async (persona: string) => {
-      fireEvent.click(screen.getByRole('button', { name: 'المزيد' }));
-      const more = await screen.findByRole('dialog', { name: 'المزيد' });
-      fireEvent.click(within(more).getByRole('button', { name: persona }));
-    };
     const router = renderAt('/v2/today');
     await screen.findByRole('heading', { level: 1, name: 'اليوم' });
-    await actAs('جرّب ككاشير');
+    await actAs('مالك', 'جرّب ككاشير');
+    // Until the cashier's session is in, the owner's screen waits, takes nothing, and says what is under way.
+    expect(document.querySelector('[data-slot="demo-transition"]')?.textContent).toBe('نفتح الديمو ككاشير…');
+    expect(document.getElementById('main')?.hasAttribute('inert')).toBe(true);
     expect(await screen.findByRole('heading', { level: 1, name: 'البيع' })).toBeDefined();
-    fireEvent.click(screen.getByRole('link', { name: 'اخرج من البيع' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'الفواتير' })).toBeDefined();
+    expect(document.querySelector('[data-slot="demo-transition"]')).toBeNull();
+    expect(document.getElementById('main')?.hasAttribute('inert')).toBe(false);
 
     // Every title the page holds from now on: the owner's session never opens where the cashier starts.
     const titles: string[] = [];
@@ -213,34 +215,51 @@ describe('the session under the frame', () => {
       for (const h1 of document.querySelectorAll('h1')) titles.push(h1.textContent ?? '');
     });
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-    await actAs('جرّب كمالك');
+    // From selling itself, without leaving the sale: the toolbar is over selling's bar.
+    await actAs('كاشير', 'جرّب كمالك');
     expect(await screen.findByRole('heading', { level: 1, name: 'اليوم' })).toBeDefined();
     observer.disconnect();
     expect(router.state.location.pathname).toBe('/v2/today');
-    expect(titles).not.toContain('البيع');
+    expect(titles).not.toContain('الفواتير');
     fireEvent.click(screen.getByRole('button', { name: 'المزيد' }));
     expect(within(await screen.findByRole('dialog', { name: 'المزيد' })).getByText('مالك · النخبة للجوالات')).toBeDefined();
   });
 
-  it('starts the demo over only once asked, then opens where the owner starts', async () => {
+  it('starts the demo over only once asked, from the scenario chosen, then opens where the owner starts', async () => {
     const adapter = startOn({ as: 'cashier' });
     const router = renderAt('/v2/sales/invoices');
     await screen.findByRole('heading', { level: 1, name: 'الفواتير' });
-    fireEvent.click(screen.getByRole('button', { name: 'المزيد' }));
-    const more = await screen.findByRole('dialog', { name: 'المزيد' });
-    fireEvent.click(within(more).getByRole('button', { name: 'ابدأ الديمو من جديد' }));
+    const bar = await screen.findByRole('region', { name: 'أدوات الديمو' });
+    fireEvent.click(within(bar).getByRole('button', { name: 'ابدأ الديمو من جديد' }));
 
     const confirm = await screen.findByRole('alertdialog', { name: 'ابدأ الديمو من جديد؟' });
-    // It cannot be undone: the way back has the focus.
+    // It cannot be undone: the way back has the focus, and the ready shop is chosen.
     await waitFor(() => expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'تراجع' })));
+    expect(within(confirm).getByRole<HTMLInputElement>('radio', { name: /المحل الجاهز/ }).checked).toBe(true);
+    // From scratch asks for the shop's name.
+    fireEvent.click(within(confirm).getByRole('radio', { name: /محلك من الصفر/ }));
+    expect(within(confirm).getByRole('textbox', { name: 'اسم المحل' })).toBeDefined();
+    fireEvent.click(within(confirm).getByRole('radio', { name: /المحل الجاهز/ }));
     fireEvent.click(within(confirm).getByRole('button', { name: 'ابدأ الديمو من جديد' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'اليوم' })).toBeDefined();
     expect(router.state.location.pathname).toBe('/v2/today');
     expect(adapter.fixture()).toEqual(DEFAULT_FIXTURE);
-    expect(screen.getByText('بدأ الديمو من جديد')).toBeDefined();
+    expect(screen.getByText('بدأ الديمو من جديد بالمحل الجاهز')).toBeDefined();
   });
 });
+
+/** The toolbar's role menu, by the role on it. */
+async function roleMenu(role: string): Promise<HTMLElement> {
+  const bar = await screen.findByRole('region', { name: 'أدوات الديمو' });
+  return within(bar).getByRole('button', { name: `${role}، بدّل الدور` });
+}
+
+/** Acts as another persona from the toolbar's role menu, as `role` now. */
+async function actAs(role: string, persona: string) {
+  fireEvent.click(await roleMenu(role));
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: persona }));
+}
 
 describe('toRouterBasename', () => {
   it.each([

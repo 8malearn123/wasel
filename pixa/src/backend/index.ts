@@ -40,6 +40,8 @@ export {
   type Adapter,
   type Change,
   type Envelope,
+  type FileStore,
+  type NetworkMode,
   type Port,
   type PortOptions,
   type RpcOptions,
@@ -47,4 +49,5 @@ export {
   type ShopScope,
 } from './port';
 export { ActorProvider, BackendProvider, ClockProvider, ShopScopeProvider } from './provider';
+export { createQueryClient, QUERY_RETRIES, retryQuery } from './query-client';
 export type { Json } from './rpc-error';

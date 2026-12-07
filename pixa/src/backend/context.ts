@@ -105,6 +105,8 @@ export function useRpcQuery<T = Json>(
   const input = withShopScope(name, params, useShopScope());
   const { enabled } = options;
   return useQuery<T, PixaError, T, QueryKey>({
+    // The demo's adapter needs no network, the server's does (Adapter.networkMode).
+    networkMode: port.networkMode,
     ...options,
     queryKey: rpcKey(name, input, actor),
     // Not refetched, on a change or a focus, while the adapter acts as another: the answer stays the actor's last.
@@ -139,6 +141,7 @@ export function useRpcMutation<T = Json, P extends RpcParams = RpcParams>(
   const scope = useShopScope();
   const action = useRef<{ request: string; key: string } | null>(null);
   return useMutation<T, PixaError, P>({
+    networkMode: port.networkMode,
     ...options,
     mutationFn: async (params) => {
       const input = withShopScope(name, params, scope);

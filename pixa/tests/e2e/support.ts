@@ -28,7 +28,7 @@ const sessionOf = (persona: DemoPersona): Session => ({
 
 /**
  * From the context's next page on, the demo acts as `persona`, as if chosen
- * in the account menu: the demo keeps it for the browser (localStorage, D31).
+ * in its toolbar: the demo keeps it for the browser (localStorage, D31).
  * Only where none is kept yet, so a switch during the test outlives its reloads.
  */
 export async function actAs(context: BrowserContext, persona: DemoPersona) {
@@ -38,6 +38,20 @@ export async function actAs(context: BrowserContext, persona: DemoPersona) {
     },
     [PERSONA_KEY, persona] as const,
   );
+}
+
+/**
+ * A sentence as t() writes it, its values set apart by Unicode's isolates
+ * (src/i18n/bidi.ts): `said('باقي 11 يومًا')` matches «باقي ⁨11⁩ يومًا».
+ */
+export function said(text: string): RegExp {
+  const between = '[\\u2066-\\u2069]*';
+  return new RegExp([...text].map((char) => char.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join(between), 'u');
+}
+
+/** The demo's toolbar (src/app/demo/demo-bar.tsx), above every screen. */
+export function demoToolbar(page: Page): Locator {
+  return page.getByRole('region', { name: 'أدوات الديمو' });
 }
 
 /** Sends a request to the demo's database on the open page, as its tabs do (protocol.ts), and returns the answer. */
@@ -69,8 +83,9 @@ async function askDemo<T>(page: Page, request: Request): Promise<T> {
 /**
  * Runs one of the demo's tools (db/pglite/demo.sql: demo_toggle_addon,
  * demo_set_clock…) on the open demo, as `as`, the way another tab would:
- * the page sees the change and refetches what it shows. Until the demo's
- * toolbar (M0.2), the e2e tests' way to put the shop in a state.
+ * the page sees the change and refetches what it shows. The tests' way to
+ * put the shop in a state its toolbar does not reach (an add-on that ended),
+ * or that the test is not about.
  */
 export async function runDemoTool(page: Page, name: string, params: Record<string, Json>, as: DemoPersona = 'owner') {
   return await askDemo<{ data: Json }>(page, {

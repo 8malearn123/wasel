@@ -7,8 +7,8 @@ import { actAs, OPENING, runDemoTool } from './support';
  * Screenshots of the frame on the demo, for review (plan 2.5, M0.1): each
  * persona's start at the plan's widths, in light and dark; the boot screen
  * and why the demo could not open; search on the demo's records, the branch
- * menu and read-only mode; the account's demo controls and starting over's
- * confirmation; «المزيد» and «مسح» where the tab bar has them; the sidebar
+ * menu and read-only mode; the account's menu, the demo toolbar's menus and
+ * starting over's confirmation; «المزيد» and «مسح» where the tab bar has them; the sidebar
  * scrolled where it has the room. Off unless PIXA_SHOTS_DIR says where to
  * write them:
  *
@@ -113,7 +113,7 @@ const states: { slug: string; widths: readonly Size[]; open: (page: Page) => Pro
     },
   },
   {
-    // The account's menu: the personas, starting over, the language.
+    // The account's menu: who, and the language.
     slug: 'account-menu',
     widths: sidebars.filter(({ width }) => width !== 1024),
     open: async (page) => {
@@ -122,7 +122,7 @@ const states: { slug: string; widths: readonly Size[]; open: (page: Page) => Pro
     },
   },
   {
-    // «المزيد»: the rest of the sections, then the account with the personas and starting over.
+    // «المزيد»: the rest of the sections, then the account.
     slug: 'more',
     widths: phones,
     open: async (page) => {
@@ -131,16 +131,28 @@ const states: { slug: string; widths: readonly Size[]; open: (page: Page) => Pro
     },
   },
   {
+    // The demo's toolbar: the personas.
+    slug: 'demo-personas',
+    widths: planWidths,
+    open: async (page) => {
+      await page.getByRole('region', { name: 'أدوات الديمو' }).getByRole('button', { name: 'مالك، بدّل الدور' }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+    },
+  },
+  {
+    // The demo's toolbar: the clock's moves.
+    slug: 'demo-clock',
+    widths: planWidths,
+    open: async (page) => {
+      await page.getByRole('region', { name: 'أدوات الديمو' }).getByRole('button', { name: /ساعة الديمو$/ }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+    },
+  },
+  {
     slug: 'start-over-confirm',
     widths: planWidths,
     open: async (page) => {
-      if ((page.viewportSize()?.width ?? 0) >= 1024) {
-        await page.locator('[data-slot="sidebar-account"]').getByRole('button').click();
-        await page.getByRole('menuitem', { name: 'ابدأ الديمو من جديد' }).click();
-      } else {
-        await page.getByRole('navigation', { name: 'الأقسام' }).getByRole('button', { name: 'المزيد' }).click();
-        await page.getByRole('dialog', { name: 'المزيد' }).getByRole('button', { name: 'ابدأ الديمو من جديد' }).click();
-      }
+      await page.getByRole('region', { name: 'أدوات الديمو' }).getByRole('button', { name: 'ابدأ الديمو من جديد' }).click();
       await expect(page.getByRole('alertdialog', { name: 'ابدأ الديمو من جديد؟' })).toBeVisible();
     },
   },
