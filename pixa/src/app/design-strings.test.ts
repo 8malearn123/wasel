@@ -46,8 +46,8 @@ describe('the design system’s words, from the catalogs', () => {
   });
 
   it('build a summary chip in the language’s own order and commas', () => {
-    expect(arabic.filters.chip('الحالة', ['مدفوعة', 'آجلة'])).toBe('الحالة: مدفوعة، آجلة');
-    expect(english.filters.chip('Status', ['Paid', 'On credit'])).toBe('Status: Paid, On credit');
+    expect(arabic.filters.chip('الحالة', ['مدفوعة', 'مسترجعة'])).toBe('الحالة: مدفوعة، مسترجعة');
+    expect(english.filters.chip('Status', ['Paid', 'Returned'])).toBe('Status: Paid, Returned');
   });
 
   it('describe a custom range with the days as they read', () => {

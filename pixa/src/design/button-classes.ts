@@ -29,8 +29,9 @@ export const iconButtonSizeClasses: Record<ButtonSize, string> = {
   lg: 'size-13',
 };
 
+// Held (aria-disabled, not busy) looks like disabled; busy keeps its look, with the spinner.
 const baseClasses =
-  'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-12 font-semibold whitespace-nowrap select-none transition active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 aria-disabled:cursor-not-allowed aria-disabled:active:scale-100';
+  'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-12 font-semibold whitespace-nowrap select-none transition active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 aria-disabled:cursor-not-allowed aria-disabled:active:scale-100 aria-disabled:not-aria-busy:opacity-50';
 
 /** A button's classes, for elements that look like a button but are not one (a link). */
 export function buttonClasses({

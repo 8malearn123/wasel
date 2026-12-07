@@ -19,7 +19,7 @@ type Step =
 const steps: { name: string; step: Step }[] = [
   { name: 'sort by amount', step: { kind: 'sort', header: 'الإجمالي' } },
   { name: 'sort by name (Arabic collation)', step: { kind: 'sort', header: 'العميل' } },
-  { name: 'status filter', step: { kind: 'chip', on: 'آجلة', off: 'آجلة' } },
+  { name: 'status filter', step: { kind: 'chip', on: 'مسترجعة جزئيًا', off: 'مسترجعة جزئيًا' } },
   { name: 'period filter (this month)', step: { kind: 'chip', on: 'هذا الشهر', off: 'كل الأيام' } },
   { name: 'search (Enter)', step: { kind: 'search', text: 'عبدالله' } },
 ];

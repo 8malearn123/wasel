@@ -18,6 +18,11 @@
     "allowJs": true,
     "checkJs": true,
 
+    /* Script tests import app modules (the boot script's keys), which use the app's alias, as vitest.config.ts resolves it */
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+
     /* Strictness */
     "strict": true,
     "noUncheckedIndexedAccess": true,

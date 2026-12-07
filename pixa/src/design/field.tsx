@@ -14,6 +14,17 @@ export interface FieldProps {
    */
   error?: ReactNode;
   required?: boolean;
+  /**
+   * Read by screen readers but not shown, for a field whose purpose shows
+   * otherwise: the scan field at the top of «البيع», with its icon and
+   * placeholder.
+   */
+  hideLabel?: boolean;
+  /**
+   * Reads the error out the moment it appears (role="alert"), for a field
+   * that shows one while focus stays put: a scan that is not an IMEI.
+   */
+  announceError?: boolean;
   /** The control: an <Input> (or any control that reads `useFieldControl`). */
   children: ReactNode;
   /** The control's id, when the page needs to know it. */
@@ -22,7 +33,7 @@ export interface FieldProps {
 }
 
 /** A label, a control, a hint and an error, wired together for screen readers. */
-export function Field({ label, hint, error, required, children, id, className }: FieldProps) {
+export function Field({ label, hint, error, required, hideLabel, announceError, children, id, className }: FieldProps) {
   const generated = useId();
   const controlId = id ?? `field-${generated}`;
   const hintId = `${controlId}-hint`;
@@ -39,12 +50,12 @@ export function Field({ label, hint, error, required, children, id, className }:
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      <label htmlFor={controlId} className="text-13 font-medium text-ink">
+      <label htmlFor={controlId} className={cn('text-13 font-medium text-ink', hideLabel && 'sr-only')}>
         {label}
       </label>
       <FieldContext value={control}>{children}</FieldContext>
       {hasError ? (
-        <p id={errorId} className="flex items-start gap-1 text-13 text-bad">
+        <p id={errorId} role={announceError ? 'alert' : undefined} className="flex items-start gap-1 text-13 text-bad">
           {/* As tall as the first line, so the icon sits on it when the message wraps. */}
           <span className="flex h-5 shrink-0 items-center">
             <CircleAlert size={16} aria-hidden />

@@ -141,6 +141,16 @@ export const ar = {
     message_credits: 'رصيد الرسائل',
   },
 
+  /** What each add-on opens, in one sentence, from docs/pricing.md: its offer to the owner (AddonGate), and its page. */
+  addonPitches: {
+    extra_branch: 'فرع بورديته وتسلسل فواتيره ووحدة إصداره، والتحويلات بين الفروع.',
+    repairs: 'التذاكر، وموافقة العميل، والعربون، والقطع، ولوحة الفني، والضمان.',
+    online_store: 'واجهة بهوية المحل، والدفع الإلكتروني، والشحن، والطلبات.',
+    loyalty_marketing: 'النقاط بثلاثة مستويات، والكوبونات، والعروض، والحملات.',
+    accounting: 'مساحة المحاسب، وقيود الورديات، والمصروفات، والتقارير المالية، والتصدير لبرامج المحاسبة.',
+    message_credits: 'إيصال واتساب، وتحديثات الصيانة، والحملات.',
+  },
+
   /** Common actions: the button, then the success message in the same verb. */
   actions: {
     save: { label: 'احفظ', done: 'حُفظ' },
@@ -326,7 +336,7 @@ export const ar = {
       remove: 'أزل «{filter}»',
       /** The search, as a summary chip. */
       search: 'البحث: {query}',
-      /** A filter, as a summary chip: «الحالة: مدفوعة، آجلة». */
+      /** A filter, as a summary chip: «الحالة: مدفوعة، مسترجعة». */
       chip: '{filter}: {values}',
       /** Between the values of one filter; a space follows it. */
       separator: '،',
@@ -357,6 +367,50 @@ export const ar = {
       done: 'مكتملة',
       current: 'الحالية',
       upcoming: 'لم تبدأ',
+    },
+
+    /** NumPad. */
+    numPad: {
+      keys: 'لوحة الأرقام',
+      /** The ⌫ key. */
+      backspace: 'امسح آخر رقم',
+      /** Back to zero. Not «امسح»: that is the scan. */
+      clear: 'صفّر',
+      quickAmounts: 'مبالغ سريعة',
+      /** Over the amount due, the first quick amount. */
+      exact: 'بالضبط',
+    },
+
+    /** ScanInput: 15 digits whose check digit is wrong (contracts 2.4, `imei_invalid`). */
+    scan: {
+      imeiInvalid: 'رقم IMEI غير صحيح.',
+      /** U+200E keeps «*#06#» in its order inside Arabic. */
+      imeiInvalidFix: 'أحد أرقامه خطأ. قارنه بالرقم على العلبة، أو اطلب ‎*#06#‎ على الجهاز.',
+    },
+
+    /** AddonGate and PermissionGate. Add-on names are `addons`, their pitches `addonPitches`, the button `actions.add.label`. */
+    access: {
+      /** The add button, as read with the add-on's name. */
+      addAddon: 'أضف {addon}',
+      /** After the price, which is before VAT (contracts 2.2). */
+      perMonth: 'شهريًا، قبل الضريبة',
+      /** What the team sees, without prices (contracts 2.4, `feature_not_entitled`). */
+      notInShop: 'هذه الميزة غير مفعّلة في محلك',
+      notInShopFix: 'اطلب من المالك تفعيلها.',
+      /** Over an add-on's data after it ended: the data stays (contracts 1.9). */
+      ended: 'انتهت إضافة «{addon}»، وبياناتها باقية للقراءة.',
+      /** Read-only mode (contracts 2.4, `subscription_read_only`). `{screen}` is «الاشتراك». */
+      readOnly: 'المحل في وضع القراءة لأن الاشتراك متوقف',
+      readOnlyFixOwner: 'ادفع من «{screen}»، فيعود كل شيء فورًا.',
+      readOnlyFixTeam: 'يستطيع المالك الدفع من «{screen}»، فيعود كل شيء فورًا.',
+      /** The owner's way to pay. */
+      renew: 'ادفع الاشتراك',
+      /** Under an action held in read-only mode: the notice at the top of the screen says why and how. */
+      heldReadOnly: 'متوقف في وضع القراءة',
+      /** Under an action held because its add-on is not on, to the owner. */
+      heldNeedsAddon: 'يحتاج إضافة «{addon}»',
+      /** To the owner, on an add-on they never had, in read-only mode: add_addon waits for the payment. */
+      addAfterRenew: 'تُضاف بعد دفع الاشتراك.',
     },
   },
 } as const;

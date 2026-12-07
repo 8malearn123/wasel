@@ -1,13 +1,15 @@
 import type { DesignStrings } from '@/design';
+import { isAddonKey } from '@/domain/access';
 import type { Format, Translate } from '@/i18n';
 
 /**
  * The design system's words, from the catalog in the app's language
- * (`design.*`, and «أغلق» and «أعد المحاولة» from `actions`), and its
- * formatters, from useFormat().
+ * (`design.*`; «أغلق», «أعد المحاولة» and «أضف» from `actions`; the add-ons'
+ * names and pitches), and its formatters, from useFormat().
  */
 export function designStrings(t: Translate, format: Format): DesignStrings {
   const day = (value: string) => format.date(value);
+  const subscription = t('screens.settings.subscription');
   return {
     currency: t('design.currency'),
     copy: t('design.copy'),
@@ -75,6 +77,34 @@ export function designStrings(t: Translate, format: Format): DesignStrings {
       done: t('design.stepper.done'),
       current: t('design.stepper.current'),
       upcoming: t('design.stepper.upcoming'),
+    },
+    numPad: {
+      keys: t('design.numPad.keys'),
+      backspace: t('design.numPad.backspace'),
+      clear: t('design.numPad.clear'),
+      quickAmounts: t('design.numPad.quickAmounts'),
+      exact: t('design.numPad.exact'),
+    },
+    scan: {
+      imeiInvalid: t('design.scan.imeiInvalid'),
+      imeiInvalidFix: t('design.scan.imeiInvalidFix'),
+    },
+    access: {
+      addonName: (key) => (isAddonKey(key) ? t(`addons.${key}`) : key),
+      addonPitch: (key) => (isAddonKey(key) ? t(`addonPitches.${key}`) : ''),
+      addAddon: (addon) => t('design.access.addAddon', { addon }),
+      add: t('actions.add.label'),
+      perMonth: t('design.access.perMonth'),
+      notInShop: t('design.access.notInShop'),
+      notInShopFix: t('design.access.notInShopFix'),
+      ended: (addon) => t('design.access.ended', { addon }),
+      readOnly: t('design.access.readOnly'),
+      readOnlyFixOwner: t('design.access.readOnlyFixOwner', { screen: subscription }),
+      readOnlyFixTeam: t('design.access.readOnlyFixTeam', { screen: subscription }),
+      renew: t('design.access.renew'),
+      heldReadOnly: t('design.access.heldReadOnly'),
+      heldNeedsAddon: (addon) => t('design.access.heldNeedsAddon', { addon }),
+      addAfterRenew: t('design.access.addAfterRenew'),
     },
   };
 }

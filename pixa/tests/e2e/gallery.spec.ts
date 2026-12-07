@@ -32,6 +32,8 @@ test('the theme switch sets data-theme on <html> and remembers it', async ({ pag
   await page.getByText('داكن', { exact: true }).click();
   await expect(html).toHaveAttribute('data-theme', 'dark');
   await expect(html).toHaveCSS('background-color', surfaceColor.dark);
+  // The browser's toolbar follows the choice, not the system.
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#141319');
 
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'نظام التصميم' })).toBeVisible();
@@ -41,6 +43,22 @@ test('the theme switch sets data-theme on <html> and remembers it', async ({ pag
   await page.getByText('كالنظام', { exact: true }).click();
   await expect(html).not.toHaveAttribute('data-theme');
   await expect(html).toHaveCSS('background-color', surfaceColor.light);
+});
+
+test('a dark theme chosen on a light system is on screen before any of the app’s code runs', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.addInitScript(() => {
+    localStorage.setItem('pixa2:theme', 'dark');
+  });
+  // No app code at all: only index.html's own script can set it.
+  await page.route('**/v2/assets/*.js', (route) => route.abort());
+  await page.goto('/v2/');
+
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await expect(html).toHaveCSS('background-color', surfaceColor.dark);
+  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
+  await expect(page.locator('meta[name="theme-color"]').last()).toHaveAttribute('content', '#141319');
 });
 
 test('the dialog takes focus, closes on Escape and gives focus back', async ({ page }) => {

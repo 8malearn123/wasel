@@ -12,6 +12,12 @@ interface CommonProps extends Omit<ComponentProps<'button'>, 'children'> {
    * so keyboard and screen reader users do not lose their place.
    */
   loading?: boolean;
+  /**
+   * Held: it looks disabled and ignores clicks, but stays focusable, so a
+   * screen reader still reaches it and the reason it points to
+   * (aria-describedby). <PermissionGate> sets it with the reason.
+   */
+  'aria-disabled'?: boolean | 'true' | 'false';
 }
 
 export interface ButtonProps extends CommonProps {
@@ -29,13 +35,14 @@ function buttonBehavior({
   onClick,
   'aria-disabled': ariaDisabled,
 }: Pick<CommonProps, 'loading' | 'type' | 'onClick' | 'aria-disabled'>) {
+  const held = loading || ariaDisabled === true || ariaDisabled === 'true';
   return {
     // A button inside a form submits it by default; PIXA's buttons only submit when asked.
     type,
     'aria-busy': loading || undefined,
-    'aria-disabled': loading || ariaDisabled || undefined,
+    'aria-disabled': held || undefined,
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
-      if (loading) {
+      if (held) {
         event.preventDefault();
         return;
       }

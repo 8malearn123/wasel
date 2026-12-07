@@ -18,6 +18,15 @@ for (const { width, height, side } of [
     const sheet = page.getByRole('dialog', { name: 'عدّل سعر البيع' });
     await expect(sheet).toBeVisible();
     await expect.poll(() => holdsFocus(sheet)).toBe(true);
+    // Focus lands on the first frame, while Base UI still holds the sheet at its starting style
+    // (off its edge): measure once it has arrived.
+    await expect(sheet).not.toHaveAttribute('data-starting-style');
+    await expect
+      .poll(async () => {
+        const settled = await sheet.boundingBox();
+        return settled && (side === 'bottom' ? Math.round(settled.y + settled.height) : Math.round(settled.x));
+      })
+      .toBe(side === 'bottom' ? height : 0);
     const box = await sheet.boundingBox();
     if (!box) throw new Error('the sheet has no box');
     if (side === 'bottom') {

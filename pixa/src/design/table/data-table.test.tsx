@@ -14,7 +14,7 @@ interface Sale {
   number: number;
   customer: string;
   total: number;
-  status: 'paid' | 'credit';
+  status: 'paid' | 'returned';
   day: string;
   imei: string | null;
 }
@@ -23,9 +23,9 @@ const TODAY = '2026-12-06';
 
 const sales: Sale[] = [
   { id: 's1', number: 1001, customer: 'أحمد الشمري', total: 534900, status: 'paid', day: '2026-12-06', imei: '352093124182253' },
-  { id: 's2', number: 1002, customer: 'سارة العتيبي', total: 9800, status: 'credit', day: '2026-12-05', imei: null },
+  { id: 's2', number: 1002, customer: 'سارة العتيبي', total: 9800, status: 'returned', day: '2026-12-05', imei: null },
   { id: 's3', number: 1003, customer: 'فهد الدوسري', total: 99900, status: 'paid', day: '2026-11-20', imei: null },
-  { id: 's4', number: 1004, customer: 'بدر الحربي', total: 1250050, status: 'credit', day: '2026-12-06', imei: '354918276630142' },
+  { id: 's4', number: 1004, customer: 'بدر الحربي', total: 1250050, status: 'returned', day: '2026-12-06', imei: '354918276630142' },
 ];
 
 const schema: TableViewSchema = {
@@ -39,7 +39,7 @@ const schema: TableViewSchema = {
       label: 'الحالة',
       options: [
         { value: 'paid', label: 'مدفوعة' },
-        { value: 'credit', label: 'آجلة' },
+        { value: 'returned', label: 'مسترجعة' },
       ],
     },
   ],
@@ -55,7 +55,7 @@ const columns: TableColumn<Sale>[] = [
     header: 'الحالة',
     kind: 'status',
     value: (sale) => sale.status,
-    status: (sale) => (sale.status === 'paid' ? { tone: 'ok', label: 'مدفوعة' } : { tone: 'wait', label: 'آجلة' }),
+    status: (sale) => (sale.status === 'paid' ? { tone: 'ok', label: 'مدفوعة' } : { tone: 'bad', label: 'مسترجعة' }),
   },
   { id: 'total', header: 'الإجمالي', kind: 'money', value: (sale) => sale.total },
 ];
@@ -123,7 +123,7 @@ describe('DataTable on a phone (a list of rows)', () => {
   });
 
   it('filters by option and by period from the URL', () => {
-    renderWithDesign(<Ledger />, { url: '/?status=credit' });
+    renderWithDesign(<Ledger />, { url: '/?status=returned' });
     expect(listedNumbers()).toEqual(['1002', '1004']);
   });
 
@@ -221,10 +221,10 @@ describe('FilterBar', () => {
     const open = screen.getByRole('button', { name: 'الفلاتر، فلتران مفعّلان' });
     fireEvent.click(open);
     const sheet = screen.getByRole('dialog', { name: 'الفلاتر' });
-    fireEvent.click(within(sheet).getByRole('checkbox', { name: 'آجلة' }));
-    expect(url()).toBe('?day=this_week&status=paid&status=credit');
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: 'مسترجعة' }));
+    expect(url()).toBe('?day=this_week&status=paid&status=returned');
     fireEvent.click(within(sheet).getByRole('radio', { name: 'كل الأيام' }));
-    expect(url()).toBe('?status=paid&status=credit');
+    expect(url()).toBe('?status=paid&status=returned');
   });
 });
 

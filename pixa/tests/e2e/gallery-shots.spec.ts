@@ -22,10 +22,26 @@ const pages = [
   { slug: 'lists', path: '/lists', screen: 2000 },
   { slug: 'server-lists', path: '/server-lists', screen: 2400 },
   { slug: 'overlays', path: '/overlays' },
+  { slug: 'input', path: '/input' },
+  { slug: 'access', path: '/access' },
 ] as const;
 
-/** A state that shows after some taps, at a phone and a desktop width. */
-const states: { slug: string; path: string; widths: readonly number[]; open: (page: Page) => Promise<void> }[] = [
+/** Scrolls a gallery section to the top of the screen, for a shot of it alone. */
+async function showSection(page: Page, id: string) {
+  await page.locator(`#${id}`).evaluate((section) => section.scrollIntoView({ block: 'start' }));
+}
+
+/**
+ * A state that shows after some taps, or from the URL, at a phone and a
+ * desktop width. `fullPage`: the whole page, not the screen.
+ */
+const states: {
+  slug: string;
+  path: string;
+  widths: readonly number[];
+  fullPage?: boolean;
+  open: (page: Page) => Promise<void>;
+}[] = [
   {
     slug: 'sheet',
     path: '/overlays',
@@ -73,7 +89,7 @@ const states: { slug: string; path: string; widths: readonly number[]; open: (pa
   },
   {
     slug: 'filters-sheet',
-    path: '/lists?status=credit&day=this_week',
+    path: '/lists?status=partially_returned&day=this_week',
     widths: [390],
     open: async (page) => {
       await page.getByRole('button', { name: 'الفلاتر' }).click();
@@ -112,6 +128,62 @@ const states: { slug: string; path: string; widths: readonly number[]; open: (pa
       await page.getByRole('heading', { name: 'لا توجد نتائج' }).waitFor();
     },
   },
+  {
+    slug: 'numpad',
+    path: '/input',
+    widths: [390, 1440],
+    open: async (page) => {
+      const pad = page.getByRole('group', { name: 'لوحة الأرقام' }).first();
+      for (const key of ['1', '0', '0', '0', '0']) await pad.getByRole('button', { name: key, exact: true }).click();
+      await showSection(page, 'num-pad');
+      // The page moved under the pointer: no key should look hovered.
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    slug: 'scan-error',
+    path: '/input',
+    widths: [390, 1440],
+    open: async (page) => {
+      const field = page.getByRole('textbox', { name: 'امسح أو ابحث' });
+      await field.fill('352093124182254');
+      await field.press('Enter');
+      await page.getByRole('alert').filter({ hasText: 'IMEI' }).waitFor();
+      await showSection(page, 'scan-input');
+    },
+  },
+  {
+    slug: 'addon-gate-owner',
+    path: '/access',
+    widths: [390, 1440],
+    open: (page) => showSection(page, 'addon-gate'),
+  },
+  {
+    slug: 'addon-gate-cashier',
+    path: '/access?as=cashier',
+    widths: [390, 1440],
+    open: (page) => showSection(page, 'addon-gate'),
+  },
+  {
+    slug: 'repairs-ended',
+    path: '/access?shop=repairs_ended',
+    widths: [390, 1440],
+    open: (page) => showSection(page, 'addon-gate'),
+  },
+  {
+    slug: 'read-only-owner',
+    path: '/access?shop=read_only',
+    widths: [390, 1440],
+    fullPage: true,
+    open: async () => {},
+  },
+  {
+    slug: 'read-only-cashier',
+    path: '/access?as=cashier&shop=read_only',
+    widths: [390, 1440],
+    fullPage: true,
+    open: async () => {},
+  },
 ];
 
 async function settle(page: Page) {
@@ -145,7 +217,7 @@ test.describe('gallery screenshots', () => {
           await openGallery(page, state.path);
           await state.open(page);
           await settle(page);
-          await page.screenshot({ path: out(`state-${state.slug}-${width}-${theme}`) });
+          await page.screenshot({ path: out(`state-${state.slug}-${width}-${theme}`), fullPage: state.fullPage ?? false });
         });
       }
     }

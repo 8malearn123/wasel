@@ -22,7 +22,7 @@ const schema: TableViewSchema = {
       label: 'الحالة',
       options: [
         { value: 'paid', label: 'مدفوعة' },
-        { value: 'credit', label: 'آجلة' },
+        { value: 'partially_returned', label: 'مسترجعة جزئيًا' },
         { value: 'returned', label: 'مسترجعة' },
       ],
     },
@@ -40,11 +40,11 @@ describe('parseView', () => {
   });
 
   it('reads the search, the sort, the options and the period', () => {
-    const view = parse('q=%D8%A3%D8%AD%D9%85%D8%AF&sort=-total&status=credit&status=paid&day=this_week');
+    const view = parse('q=%D8%A3%D8%AD%D9%85%D8%AF&sort=-total&status=partially_returned&status=paid&day=this_week');
     expect(view).toEqual({
       q: 'أحمد',
       sort: { id: 'total', desc: true },
-      options: { status: ['paid', 'credit'] },
+      options: { status: ['paid', 'partially_returned'] },
       periods: { day: { preset: 'this_week' } },
     });
   });
@@ -107,7 +107,7 @@ describe('writeView', () => {
     const urls = [
       'q=أحمد',
       'sort=-total',
-      'sort=customer&status=paid&status=credit',
+      'sort=customer&status=paid&status=partially_returned',
       'day=yesterday',
       'q=35209312&sort=day&day=2026-11-01..&status=returned',
     ];

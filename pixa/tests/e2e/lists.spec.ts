@@ -119,8 +119,8 @@ test.describe('the ledger from md: a grid', () => {
     await search.fill('عبدالله');
     // The search runs once typing stops.
     await expect(page).toHaveURL(/[?&]q=/);
-    await bar.getByText('آجلة', { exact: true }).click();
-    await expect(page).toHaveURL(/[?&]status=credit/);
+    await bar.getByText('مسترجعة جزئيًا', { exact: true }).click();
+    await expect(page).toHaveURL(/[?&]status=partially_returned/);
     await page.getByRole('columnheader', { name: 'العميل' }).getByRole('button').click();
     await expect(page).toHaveURL(/[?&]sort=customer/);
     await expect(count).toHaveText(/^\d+ من 2,000$/);
@@ -129,7 +129,7 @@ test.describe('the ledger from md: a grid', () => {
 
     await page.reload();
     await expect(search).toHaveValue('عبدالله');
-    await expect(page.getByRole('checkbox', { name: 'آجلة' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'مسترجعة جزئيًا' })).toBeChecked();
     await expect(page.getByRole('columnheader', { name: 'العميل' })).toHaveAttribute('aria-sort', 'ascending');
     await expect(count).toHaveText(narrowed ?? '');
     // The summary names what narrows the list.
@@ -188,8 +188,8 @@ test.describe('the ledger on a phone: a list of rows', () => {
     ]);
 
     // A change applies at once, under the sheet.
-    await sheet.getByText('آجلة', { exact: true }).click();
-    await expect(page).toHaveURL(/[?&]status=credit/);
+    await sheet.getByText('مسترجعة جزئيًا', { exact: true }).click();
+    await expect(page).toHaveURL(/[?&]status=partially_returned/);
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(open).toBeFocused();
