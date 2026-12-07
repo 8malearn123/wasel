@@ -5,7 +5,7 @@
 // concurrency.test.ts.
 import { describe, expect, it } from 'vitest';
 import type { Json } from '../../src/backend/rpc-error.ts';
-import { addBranch, addMember, command, expectError, newShop, query, uuid, type Shop } from './fixtures.ts';
+import { addBranch, addMember, command, expectError, newShop, plus, query, setClock, uuid, type Shop } from './fixtures.ts';
 import { setupTestDb, type Caller } from './harness.ts';
 import { average, item, level, phone, receive, receiveDevices } from './inventory-fixtures.ts';
 import {
@@ -322,6 +322,26 @@ describe('complete_sale', () => {
     expect(await average(db(), iphone)).toEqual({ avg_cost: 300000, qty_basis: 0 });
   });
 
+  it('a new device sold by its model is the oldest one here', async () => {
+    const shop = await newShop(db());
+    const iphone = (await phone(db(), shop)).variantIds[0] ?? '';
+    // One device received each hour; their ids say nothing of their age.
+    const now = new Date().toISOString();
+    const received: string[] = [];
+    for (const hour of [1, 2, 3]) {
+      await setClock(db(), { frozenAt: plus(now, hour * 3_600_000) });
+      received.push((await receiveDevices(db(), shop, iphone, 1)).unitIds[0] ?? '');
+    }
+    await setClock(db(), { frozenAt: plus(now, 4 * 3_600_000) });
+    const t = await till(db(), shop);
+    const res = await sell(db(), shop, t, [
+      { variant_id: iphone, qty: 1 },
+      { variant_id: iphone, qty: 1 },
+      { variant_id: iphone, qty: 1 },
+    ]);
+    expect(res.data.lines.map((l) => l.unit_id)).toEqual(received);
+  });
+
   it('a used device sells at its own price and cost, outside the average', async () => {
     const { shop, iphone } = await stocked();
     const used = await receiveDevices(db(), shop, iphone, 1, { condition: 'used', cost: 150000, price: 199900 });
@@ -525,6 +545,63 @@ describe('a VAT-registered shop (1.10)', () => {
     // An issued document never changes (invariant 4).
     await expect(db().sql(`update app.tax_documents set amount_due = 1 where id = $1`, [first.data.document.id])).rejects.toThrow();
     await expect(db().sql(`delete from app.payments where document_id = $1`, [first.data.document.id])).rejects.toThrow();
+  });
+
+  it("a sale's rows only grow: none changes or goes, and a device's sale link and a ZATCA attempt keep who they are", async () => {
+    const { shop, iphone, charger } = await stocked(await vatShop(db()));
+    const t = await till(db(), shop, { float: 5000 });
+    const res = await sell(db(), shop, t, [{ variant_id: iphone, qty: 1 }, { variant_id: charger, qty: 1 }]);
+    await command(db(), shop.owner, 'submit_shift_count', shop.shopId, {
+      branch_id: shop.branchId,
+      shift_id: t.shiftId,
+      counts: [{ tender: 'cash', counted: 5000 + res.data.document.totals.amount_due }],
+    });
+    const doc = res.data.document.id;
+    const sale = res.data.sale_id;
+    const lines = 'select id from app.tax_document_lines where document_id = $1';
+    const changes: [string, string][] = [
+      [`update app.tax_documents set buyer_snapshot = '{}' where id = $1`, doc],
+      ['delete from app.tax_documents where id = $1', doc],
+      [`update app.tax_document_lines set description = 'شاحن' where document_id = $1`, doc],
+      ['delete from app.tax_document_lines where document_id = $1', doc],
+      [`update app.line_costs set unit_cost = 0, cost = 0 where line_id in (${lines})`, doc],
+      [`delete from app.line_costs where line_id in (${lines})`, doc],
+      [`update app.sales set completed_at = completed_at - interval '1 day' where id = $1`, sale],
+      ['delete from app.sales where id = $1', sale],
+      ['update app.payments set amount = amount + 1 where document_id = $1', doc],
+      ['update app.cash_movements set amount = amount + 1 where shift_id = $1', t.shiftId],
+      ['delete from app.cash_movements where shift_id = $1', t.shiftId],
+      [`update app.shift_counts set counted = '{"cash": 0}' where shift_id = $1`, t.shiftId],
+      ['delete from app.shift_counts where shift_id = $1', t.shiftId],
+      // Only a return may touch the link, once (M3).
+      ['update app.unit_sales set sale_id = gen_random_uuid() where sale_id = $1', sale],
+      ['delete from app.unit_sales where sale_id = $1', sale],
+      // The attempt's state moves; its identity and hashes do not.
+      ['update app.zatca_documents set uuid = gen_random_uuid() where document_id = $1', doc],
+      [`update app.zatca_documents set pih = 'x' where document_id = $1`, doc],
+      [`update app.zatca_documents set invoice_hash = 'x' where document_id = $1`, doc],
+      ['delete from app.zatca_documents where document_id = $1', doc],
+    ];
+    for (const [sql, id] of changes) {
+      await expect(db().sql(sql, [id]), sql).rejects.toMatchObject({ message: 'document_immutable' });
+    }
+  });
+
+  it('a payment added after the invoice is refused at commit (invariant 6)', async () => {
+    const { shop, charger } = await stocked();
+    const t = await till(db(), shop);
+    const res = await sell(db(), shop, t, [{ variant_id: charger, qty: 1 }], {
+      payments: [{ tender: 'card', amount: 10000, card_network: 'mada' }],
+    });
+    const doc = res.data.document.id;
+    await expect(
+      db().sql(
+        `insert into app.payments (shop_id, branch_id, document_id, shift_id, direction, tender, amount, card_network, member_id)
+         select shop_id, branch_id, document_id, shift_id, 'in', 'card', 1, 'mada', member_id from app.payments where document_id = $1`,
+        [doc],
+      ),
+    ).rejects.toMatchObject({ message: 'payments_mismatch' });
+    expect(await count('select count(*)::int as n from app.payments where document_id = $1', [doc])).toBe(1);
   });
 
   it('a unit that signs queues the document for ZATCA; one that does not is not ready', async () => {
