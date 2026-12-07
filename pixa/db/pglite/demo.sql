@@ -141,12 +141,15 @@ create trigger demo_simulated_unit before insert on app.issuing_units
 -- ---------------------------------------------------------------------------
 -- The seed, through the commands. Scenarios:
 --   standard  a shop in day 4 of its trial, with its five personas, a paid
---             extra branch, and M1's catalog and stock in its two branches
+--             extra branch, M1's catalog and stock in its two branches, and
+--             M2's shifts and sales on days 2 and 3 and today, today's
+--             shifts still open
 --   busy      the same shop, opened 60 days ago and paying: an extra branch
 --             paid in the trial, two paid subscription invoices, three
---             add-ons kept after the trial
+--             add-ons kept after the trial; and a shift a day in each
+--             branch in the last five days
 --   empty     no shop: the visitor signs up and creates one
--- Later modules add their data (sales, repairs) to these scenarios.
+-- Later modules add their data (repairs, customers) to these scenarios.
 -- ---------------------------------------------------------------------------
 
 -- The seed's commands run as p_user: the claims PostgREST would set.
@@ -164,7 +167,8 @@ begin
 end
 $$;
 
--- One command of the seed, as a persona of the shop: its data.
+-- One command of the seed, as a persona of the shop: its data. An error the
+-- command returns instead of raising (a wrong PIN) stops the seed too.
 create function private.demo_cmd(p_persona text, p_shop uuid, p_command text, p jsonb) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -174,8 +178,32 @@ begin
   perform private.demo_act_as(private.demo_persona_user(p_persona));
   execute format('select api.%I($1)', p_command) into v_r
     using jsonb_build_object('idempotency_key', gen_random_uuid(), 'shop_id', p_shop) || p;
+  if not v_r ? 'data' then
+    raise exception 'demo seed: % returned %', p_command, v_r;
+  end if;
   return v_r -> 'data';
 end
+$$;
+
+-- The seed's clock, frozen at p_at (D25).
+create function private.demo_at(p_at timestamptz) returns void
+language sql set search_path = ''
+as $$
+  update private.clock c set frozen_at = p_at where c.id;
+$$;
+
+-- A time of a day in the shop's time zone: the seed's days follow the
+-- shop's calendar, whatever the time of the build.
+create function private.demo_local(p_shop uuid, p_day date, p_time time) returns timestamptz
+language sql stable set search_path = ''
+as $$
+  select (p_day + p_time) at time zone s.timezone from app.shops s where s.id = p_shop
+$$;
+
+create function private.demo_at(p_shop uuid, p_day date, p_time time) returns void
+language sql set search_path = ''
+as $$
+  select private.demo_at(private.demo_local(p_shop, p_day, p_time));
 $$;
 
 -- A valid IMEI for the demo: the TAC, a 6-digit serial, the Luhn digit
@@ -214,25 +242,370 @@ as $$
     from generate_series(0, p_n - 1) as i
 $$;
 
--- M1's seed (contracts, M1), in the shop's first three days, as the
--- personas whose roles allow each step:
+-- ---------------------------------------------------------------------------
+-- M2's seed helpers. A sale is made as the till makes it: the cart priced
+-- (price_cart), then complete_sale paid to the halala. A drawer is counted
+-- as its cashier would: the card slips as expected, the cash as told.
+-- ---------------------------------------------------------------------------
+
+-- A branch of the shop, by its code.
+create function private.demo_branch(p_shop uuid, p_code text) returns uuid
+language sql stable set search_path = ''
+as $$
+  select b.id from app.branches b where b.shop_id = p_shop and b.code = p_code
+$$;
+
+-- A branch's drawer, by its name.
+create function private.demo_register(p_shop uuid, p_branch text, p_name text default 'الدرج 1') returns uuid
+language sql stable set search_path = ''
+as $$
+  select r.id from app.registers r
+   where r.shop_id = p_shop and r.branch_id = private.demo_branch(p_shop, p_branch) and r.name = p_name
+$$;
+
+-- A LineDiscount (1.13).
+create function private.demo_discount(p_kind text, p_value int, p_reason text default null) returns jsonb
+language sql immutable set search_path = ''
+as $$
+  select jsonb_strip_nulls(jsonb_build_object('kind', p_kind, 'value', p_value, 'reason', p_reason))
+$$;
+
+-- A cart line: a variant by its SKU (a new device by its model: the till
+-- picks the oldest one in the branch).
+create function private.demo_line(p_shop uuid, p_sku text, p_qty int default 1, p_discount jsonb default null)
+returns jsonb
+language sql stable set search_path = ''
+as $$
+  select jsonb_strip_nulls(jsonb_build_object('variant_id', v.id, 'qty', p_qty, 'discount', p_discount))
+    from app.variants v
+   where v.shop_id = p_shop and v.sku = p_sku
+$$;
+
+-- A cart line for a used device: by its IMEI.
+create function private.demo_unit_line(p_shop uuid, p_imei text) returns jsonb
+language sql stable set search_path = ''
+as $$
+  select jsonb_build_object('unit_id', u.id, 'qty', 1)
+    from app.device_units u
+   where u.shop_id = p_shop and u.imei1 = p_imei
+$$;
+
+-- Tenders. Without an amount, the tender takes what is left of the amount
+-- due (private.demo_sale); cash may say what the customer handed over.
+create function private.demo_card(p_amount bigint default null, p_network text default 'mada') returns jsonb
+language sql immutable set search_path = ''
+as $$
+  select jsonb_strip_nulls(jsonb_build_object('tender', 'card', 'card_network', p_network, 'amount', p_amount))
+$$;
+
+create function private.demo_cash(p_tendered bigint default null, p_amount bigint default null) returns jsonb
+language sql immutable set search_path = ''
+as $$
+  select jsonb_strip_nulls(jsonb_build_object('tender', 'cash', 'tendered', p_tendered, 'amount', p_amount))
+$$;
+
+-- A shift opened on the branch's first drawer, with the float counted: its
+-- id.
+create function private.demo_open(p_persona text, p_shop uuid, p_branch text, p_float bigint, p_note text default null)
+returns uuid
+language sql security definer set search_path = ''
+as $$
+  select (private.demo_cmd(p_persona, p_shop, 'open_shift', jsonb_strip_nulls(jsonb_build_object(
+            'branch_id', private.demo_branch(p_shop, p_branch), 'register_id', private.demo_register(p_shop, p_branch),
+            'opening_counted', p_float, 'note', p_note))) ->> 'shift_id')::uuid
+$$;
+
+-- One sale at the branch's first drawer. p_extra: doc_discount, approval.
+create function private.demo_sale(
+  p_persona text, p_shop uuid, p_branch text, p_lines jsonb, p_payments jsonb, p_extra jsonb default '{}'
+) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_branch uuid := private.demo_branch(p_shop, p_branch);
+  v_due bigint;
+  v_rest bigint;
+begin
+  perform private.demo_act_as(private.demo_persona_user(p_persona));
+  v_due := (api.price_cart(jsonb_build_object('shop_id', p_shop, 'branch_id', v_branch, 'lines', p_lines)
+                           || (p_extra - 'approval')) #>> '{data,totals,amount_due}')::bigint;
+  v_rest := v_due - (select coalesce(sum((x ->> 'amount')::bigint), 0) from jsonb_array_elements(p_payments) x);
+  return private.demo_cmd(p_persona, p_shop, 'complete_sale', jsonb_build_object(
+    'branch_id', v_branch,
+    'register_id', private.demo_register(p_shop, p_branch),
+    'lines', p_lines,
+    'payments', (select jsonb_agg(case when t.x ? 'amount' then t.x else t.x || jsonb_build_object('amount', v_rest) end
+                                  order by t.n)
+                   from jsonb_array_elements(p_payments) with ordinality as t(x, n)),
+    'invoice', jsonb_build_object('subtype', 'simplified'),
+    'expected_amount_due', v_due) || p_extra);
+end
+$$;
+
+-- Cash paid out of a shift's drawer.
+create function private.demo_paid_out(p_persona text, p_shop uuid, p_shift uuid, p_amount bigint, p_reason text)
+returns void
+language sql security definer set search_path = ''
+as $$
+  select private.demo_cmd(p_persona, p_shop, 'record_cash_movement', jsonb_build_object(
+    'branch_id', s.branch_id, 'shift_id', s.id, 'type', 'paid_out', 'amount', p_amount, 'reason', p_reason))
+    from app.shifts s
+   where s.id = p_shift;
+$$;
+
+-- The drawer counted: every tender as expected, the cash p_short below.
+create function private.demo_count(p_persona text, p_shop uuid, p_shift uuid, p_short bigint default 0) returns void
+language sql security definer set search_path = ''
+as $$
+  select private.demo_cmd(p_persona, p_shop, 'submit_shift_count', jsonb_build_object(
+    'branch_id', s.branch_id, 'shift_id', s.id,
+    'counts', (select jsonb_agg(jsonb_build_object(
+                        'tender', t.e ->> 'tender',
+                        'counted', (t.e ->> 'expected')::bigint - case when t.e ->> 'tender' = 'cash' then p_short else 0 end)
+                      order by t.n)
+                 from jsonb_array_elements(private.shift_totals(s.id)) with ordinality as t(e, n))))
+    from app.shifts s
+   where s.id = p_shift;
+$$;
+
+-- The shift closed, keeping p_float in the drawer and the rest to the safe.
+create function private.demo_close(p_persona text, p_shop uuid, p_shift uuid, p_float bigint, p_note text default null)
+returns void
+language sql security definer set search_path = ''
+as $$
+  select private.demo_cmd(p_persona, p_shop, 'close_shift', jsonb_strip_nulls(jsonb_build_object(
+    'branch_id', s.branch_id, 'shift_id', s.id, 'float_kept', p_float, 'note', p_note)))
+    from app.shifts s
+   where s.id = p_shift;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- M2's days (contracts, the demo section), on the shop's calendar: p_day is
+-- a date in its time zone, and each runs in the afternoon and evening,
+-- after M1's steps of that day.
+-- ---------------------------------------------------------------------------
+
+-- Day 2: B01's first shift. The owner adds a second drawer for busy hours.
+-- فهد opens the first with the owner's float (nothing was expected: the
+-- drawer's first shift), sells an iPhone with its case and screen protector
+-- (a round price, by card and cash), chargers for cash, and a Galaxy at a
+-- competitor's price, over his 5%: نورة approves it with her PIN. He pays
+-- for the shop's water and coffee from the drawer, نورة sells at it too,
+-- and he counts and closes, keeping the float.
+create function private.demo_seed_day2_sales(p_shop uuid, p_day date) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_shift uuid;
+  v_pin jsonb := jsonb_build_object(
+    'approver_member_id', (select m.id from app.memberships m
+                            where m.shop_id = p_shop and m.user_id = private.demo_persona_user('manager')),
+    'pin', '2580');
+begin
+  perform private.demo_at(p_shop, p_day, '13:30');
+  perform private.demo_cmd('owner', p_shop, 'save_register', jsonb_build_object(
+    'branch_id', private.demo_branch(p_shop, 'B01'), 'name', 'الدرج 2'));
+  perform private.demo_at(p_shop, p_day, '14:00');
+  v_shift := private.demo_open('cashier', p_shop, 'B01', 50000, 'عهدة الدرج من المالك');
+  perform private.demo_at(p_shop, p_day, '15:00');
+  perform private.demo_sale('cashier', p_shop, 'B01',
+    jsonb_build_array(private.demo_line(p_shop, 'IP15-128-BK'), private.demo_line(p_shop, 'ACC-CASE15'),
+                      private.demo_line(p_shop, 'ACC-GLASS')),
+    jsonb_build_array(private.demo_card(300000), private.demo_cash(60000)),
+    jsonb_build_object('doc_discount', private.demo_discount('amount', 2700, 'سعر الباقة')));
+  perform private.demo_at(p_shop, p_day, '16:30');
+  perform private.demo_sale('cashier', p_shop, 'B01',
+    jsonb_build_array(private.demo_line(p_shop, 'ACC-CHG20', 2), private.demo_line(p_shop, 'ACC-USBC1')),
+    jsonb_build_array(private.demo_cash(20000)));
+  perform private.demo_at(p_shop, p_day, '18:00');
+  perform private.demo_sale('cashier', p_shop, 'B01',
+    jsonb_build_array(private.demo_line(p_shop, 'S24-256-BK', 1, private.demo_discount('amount', 20000, 'مطابقة سعر منافس'))),
+    jsonb_build_array(private.demo_card()),
+    jsonb_build_object('approval', v_pin));
+  perform private.demo_at(p_shop, p_day, '19:00');
+  perform private.demo_paid_out('cashier', p_shop, v_shift, 3000, 'ماء وقهوة للمحل');
+  perform private.demo_at(p_shop, p_day, '20:30');
+  perform private.demo_sale('manager', p_shop, 'B01',
+    jsonb_build_array(private.demo_line(p_shop, 'A55-128-NV'), private.demo_line(p_shop, 'ACC-EAR')),
+    jsonb_build_array(private.demo_card(100000, 'visa'), private.demo_cash(55000)));
+  perform private.demo_at(p_shop, p_day, '22:30');
+  perform private.demo_count('cashier', p_shop, v_shift);
+  perform private.demo_close('cashier', p_shop, v_shift, 50000);
+end
+$$;
+
+-- Day 3: both branches. In B02, نورة opens its drawer's first shift, sells
+-- an iPhone and a case (cash and card), and screen protectors with 10% off,
+-- counts and closes. In B01, فهد sells a Pro Max by card, a used iPhone 13
+-- by its IMEI for cash, and cases with his own 5%, and pays the courier;
+-- his count is 10 riyals short, نورة asks for a recount, it is short again,
+-- and she closes his shift.
+create function private.demo_seed_day3_sales(p_shop uuid, p_day date) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_b01 uuid;
+  v_b02 uuid;
+begin
+  perform private.demo_at(p_shop, p_day, '13:30');
+  v_b01 := private.demo_open('cashier', p_shop, 'B01', 50000);
+  perform private.demo_at(p_shop, p_day, '14:00');
+  v_b02 := private.demo_open('manager', p_shop, 'B02', 30000, 'عهدة الدرج من المالك');
+  perform private.demo_at(p_shop, p_day, '15:00');
+  perform private.demo_sale('cashier', p_shop, 'B01',
+    jsonb_build_array(private.demo_line(p_shop, 'IP15PM-256-NT')),
+    jsonb_build_array(private.demo_card()));
+  perform private.demo_at(p_shop, p_day, '16:00');
+  perform private.demo_sale('manager', p_shop, 'B02',
+    jsonb_build_array(private.demo_line(p_shop, 'IP15-128-BK'), private.demo_line(p_shop, 'ACC-CASE15')),
+    jsonb_build_array(private.demo_cash(null, 100000), private.demo_card()));
+  perform private.demo_at(p_shop, p_day, '17:30');
+  perform private.demo_sale('cashier', p_shop, 'B01',
+    jsonb_build_array(private.demo_unit_line(p_shop, private.demo_imei('35332811', 731000))),
+    jsonb_build_array(private.demo_cash(190000)));
+  perform private.demo_at(p_shop, p_day, '18:30');
+  perform private.demo_sale('manager', p_shop, 'B02',
+    jsonb_build_array(private.demo_line(p_shop, 'ACC-GLASS', 3), private.demo_line(p_shop, 'ACC-CHG20')),
+    jsonb_build_array(private.demo_card()),
+    jsonb_build_object('doc_discount', private.demo_discount('percent', 1000, 'عرض الإكسسوارات')));
+  perform private.demo_at(p_shop, p_day, '19:30');
+  perform private.demo_paid_out('cashier', p_shop, v_b01, 15000, 'أجرة توصيل شحنة الموزع');
+  perform private.demo_at(p_shop, p_day, '20:30');
+  perform private.demo_sale('cashier', p_shop, 'B01',
+    jsonb_build_array(private.demo_line(p_shop, 'ACC-CASE15', 2), private.demo_line(p_shop, 'ACC-EAR')),
+    jsonb_build_array(private.demo_cash(14000)),
+    jsonb_build_object('doc_discount', private.demo_discount('percent', 500)));
+  perform private.demo_at(p_shop, p_day, '21:30');
+  perform private.demo_count('manager', p_shop, v_b02);
+  perform private.demo_close('manager', p_shop, v_b02, 30000);
+  perform private.demo_at(p_shop, p_day, '22:00');
+  perform private.demo_count('cashier', p_shop, v_b01, 1000);
+  perform private.demo_at(p_shop, p_day, '22:10');
+  perform private.demo_cmd('manager', p_shop, 'request_shift_recount', jsonb_build_object(
+    'branch_id', private.demo_branch(p_shop, 'B01'), 'shift_id', v_b01, 'reason', 'العد ناقص 10 ريال، أعد العد'));
+  perform private.demo_at(p_shop, p_day, '22:20');
+  perform private.demo_count('cashier', p_shop, v_b01, 1000);
+  perform private.demo_at(p_shop, p_day, '22:30');
+  perform private.demo_close('manager', p_shop, v_b01, 50000, 'نقص 10 ريال بعد إعادة العد، نُبّه الكاشير');
+end
+$$;
+
+-- The busy shop's last p_days days, before today in the shop's time zone:
+-- a shift a day in each branch, counted and closed. فهد sells accessories
+-- in B01 every day and a phone every other day (by card and cash); نورة
+-- sells accessories in B02.
+create function private.demo_seed_recent_days(p_shop uuid, p_now timestamptz, p_days int) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_today date := (select (p_now at time zone s.timezone)::date from app.shops s where s.id = p_shop);
+  v_phones text[] := array['A55-128-NV', 'S24-256-BK', 'IP15-256-BL'];
+  v_day date;
+  v_b01 uuid;
+  v_b02 uuid;
+begin
+  for i in reverse p_days .. 1 loop
+    v_day := v_today - i;
+    perform private.demo_at(p_shop, v_day, '10:00');
+    v_b01 := private.demo_open('cashier', p_shop, 'B01', 50000);
+    perform private.demo_at(p_shop, v_day, '10:30');
+    v_b02 := private.demo_open('manager', p_shop, 'B02', 30000);
+    perform private.demo_at(p_shop, v_day, '13:00');
+    perform private.demo_sale('cashier', p_shop, 'B01',
+      jsonb_build_array(private.demo_line(p_shop, 'ACC-CHG20'), private.demo_line(p_shop, 'ACC-USBC1')),
+      jsonb_build_array(private.demo_cash(20000)));
+    perform private.demo_at(p_shop, v_day, '16:00');
+    perform private.demo_sale('manager', p_shop, 'B02',
+      jsonb_build_array(private.demo_line(p_shop, 'ACC-GLASS', 2), private.demo_line(p_shop, 'ACC-CASE15')),
+      jsonb_build_array(private.demo_card()));
+    perform private.demo_at(p_shop, v_day, '18:00');
+    perform private.demo_sale('cashier', p_shop, 'B01',
+      jsonb_build_array(private.demo_line(p_shop, 'ACC-CASE15'), private.demo_line(p_shop, 'ACC-GLASS')),
+      jsonb_build_array(private.demo_card(null, 'visa')));
+    if i % 2 = 1 then
+      perform private.demo_at(p_shop, v_day, '20:00');
+      perform private.demo_sale('cashier', p_shop, 'B01',
+        jsonb_build_array(private.demo_line(p_shop, v_phones[(i + 1) / 2])),
+        jsonb_build_array(private.demo_card(100000), private.demo_cash()));
+    end if;
+    perform private.demo_at(p_shop, v_day, '22:00');
+    perform private.demo_count('manager', p_shop, v_b02);
+    perform private.demo_close('manager', p_shop, v_b02, 30000);
+    perform private.demo_at(p_shop, v_day, '22:30');
+    perform private.demo_count('cashier', p_shop, v_b01);
+    perform private.demo_close('cashier', p_shop, v_b01, 50000);
+  end loop;
+end
+$$;
+
+-- Today: both branches' first drawers open, their shifts still open. فهد
+-- sells a Galaxy by card and cables for cash, parks a cart for a customer
+-- who will be back, and sells an iPhone with 3% off by card and cash; نورة
+-- sells B02's last Galaxy A55. All of it within today's date in the shop's
+-- time zone, in the last hours before p_now.
+create function private.demo_seed_today(p_shop uuid, p_now timestamptz) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_tz text := (select s.timezone from app.shops s where s.id = p_shop);
+  v_from timestamptz;
+  v_span interval;
+begin
+  v_from := greatest(p_now - interval '150 minutes', date_trunc('day', p_now at time zone v_tz) at time zone v_tz);
+  v_span := p_now - v_from;
+  perform private.demo_at(v_from + v_span * 0.1);
+  perform private.demo_open('cashier', p_shop, 'B01', 50000);
+  perform private.demo_at(v_from + v_span * 0.2);
+  perform private.demo_sale('cashier', p_shop, 'B01',
+    jsonb_build_array(private.demo_line(p_shop, 'S24-512-VT')),
+    jsonb_build_array(private.demo_card()));
+  perform private.demo_at(v_from + v_span * 0.3);
+  perform private.demo_open('manager', p_shop, 'B02', 30000);
+  perform private.demo_at(v_from + v_span * 0.4);
+  perform private.demo_sale('cashier', p_shop, 'B01',
+    jsonb_build_array(private.demo_line(p_shop, 'ACC-USBC1', 2), private.demo_line(p_shop, 'ACC-CHG20')),
+    jsonb_build_array(private.demo_cash(15000)));
+  perform private.demo_at(v_from + v_span * 0.55);
+  perform private.demo_sale('manager', p_shop, 'B02',
+    jsonb_build_array(private.demo_line(p_shop, 'A55-128-NV')),
+    jsonb_build_array(private.demo_cash(null, 49900), private.demo_card()));
+  perform private.demo_at(v_from + v_span * 0.7);
+  perform private.demo_cmd('cashier', p_shop, 'park_cart', jsonb_build_object(
+    'branch_id', private.demo_branch(p_shop, 'B01'), 'label', 'زبون يعود بعد قليل',
+    'lines', jsonb_build_array(private.demo_line(p_shop, 'IP15-256-BL'), private.demo_line(p_shop, 'ACC-CASE15'))));
+  perform private.demo_at(v_from + v_span * 0.85);
+  perform private.demo_sale('cashier', p_shop, 'B01',
+    jsonb_build_array(private.demo_line(p_shop, 'IP15-128-BK', 1, private.demo_discount('percent', 300)),
+                      private.demo_line(p_shop, 'ACC-GLASS')),
+    jsonb_build_array(private.demo_card(300000), private.demo_cash(50000)));
+end
+$$;
+
+-- M1's seed and M2's first days (contracts, M1 and the demo section), in
+-- the shop's first three days on its calendar (day 1 is the day it opened,
+-- from 9:00 or its opening if later), as the personas whose roles allow
+-- each step:
 --   day 1  the owner pays for an extra branch and opens «فرع الملز» (B02;
 --          directly, until create_branch arrives with M6); the manager
 --          files the catalog: iPhone and Galaxy phones, accessories, parts;
 --          the owner imports the opening stock of accessories and parts
 --          (GR-000001)
 --   day 2  the manager receives scanned phones into B01 (GR-000002); the
---          cashier buys two used iPhones with the manager's PIN (GR-000003)
+--          cashier buys two used iPhones with the manager's PIN (GR-000003);
+--          B01's first shift (private.demo_seed_day2_sales)
 --   day 3  the manager receives phones and accessories into B02
 --          (GR-000004), writes off two broken screen protectors (ADJ-000001)
---          and marks a Galaxy faulty in B02 (ADJ-000002); the cashier
---          counts the accessories blind (ST-000001), and the manager applies
---          the missing case (ADJ-000003)
-create function private.demo_seed_inventory(p_shop uuid) returns void
+--          and marks a Galaxy faulty in B02 (ADJ-000002); a shift in each
+--          branch (private.demo_seed_day3_sales); after closing, the cashier
+--          counts B01's accessories blind (ST-000001), and the manager
+--          applies the missing case (ADJ-000003)
+create function private.demo_seed_first_days(p_shop uuid) returns void
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_open timestamptz := private.clock_now();
+  v_opened timestamptz := private.clock_now();
+  v_day1 date := (select (v_opened at time zone s.timezone)::date from app.shops s where s.id = p_shop);
+  v_open timestamptz := greatest(v_opened, private.demo_local(p_shop, v_day1, '09:00'));
   v_b01 uuid := (select b.id from app.branches b where b.shop_id = p_shop and b.code = 'B01');
   v_b02 uuid;
   v_manager uuid := (select m.id from app.memberships m
@@ -253,7 +626,7 @@ declare
   r record;
 begin
   -- Day 1: the second branch. An extra branch is not in the trial: paid.
-  update private.clock c set frozen_at = v_open + interval '30 minutes' where c.id;
+  perform private.demo_at(v_open + interval '30 minutes');
   v_invoice := private.create_subscription_invoice(
     p_shop, 'addon', 'monthly', private.clock_now(), private.clock_now() + interval '1 month',
     (select jsonb_build_array(jsonb_build_object('key', a.key, 'quantity', 1, 'unit_price', a.price_monthly))
@@ -270,7 +643,7 @@ begin
   insert into app.registers (shop_id, branch_id, name) values (p_shop, v_b02, 'الدرج 1');
 
   -- Day 1: the catalog, by the manager.
-  update private.clock c set frozen_at = v_open + interval '1 hour' where c.id;
+  perform private.demo_at(v_open + interval '1 hour');
   v_phones := private.demo_cmd('manager', p_shop, 'save_category', jsonb_build_object('name', 'جوالات')) ->> 'category_id';
   v_apple := private.demo_cmd('manager', p_shop, 'save_category',
     jsonb_build_object('name', 'آيفون', 'parent_id', v_phones)) ->> 'category_id';
@@ -337,7 +710,7 @@ begin
   end loop;
 
   -- Day 1: the opening stock of accessories and parts, imported by SKU.
-  update private.clock c set frozen_at = v_open + interval '2 hours' where c.id;
+  perform private.demo_at(v_open + interval '2 hours');
   perform private.demo_cmd('owner', p_shop, 'import_batch', jsonb_build_object(
     'branch_id', v_b01, 'kind', 'opening_stock', 'mode', 'commit', 'rows', jsonb_build_array(
       jsonb_build_object('sku', 'ACC-CHG20', 'qty', 25, 'unit_cost', 4500),
@@ -352,21 +725,21 @@ begin
 
   -- Day 2: phones scanned into B01; then two used iPhones, bought by the
   -- cashier with the manager's PIN (inventory.receive needs her approval).
-  update private.clock c set frozen_at = v_open + interval '1 day 3 hours' where c.id;
+  perform private.demo_at(p_shop, v_day1 + 1, '11:00');
   perform private.demo_cmd('manager', p_shop, 'receive_goods', jsonb_build_object(
     'branch_id', v_b01, 'supplier_ref', 'INV-24117', 'note', 'شحنة الموزع الأسبوعية',
     'lines', jsonb_build_array(
-      jsonb_build_object('variant_id', v_ip15 ->> 0, 'unit_cost', 305000, 'units', private.demo_devices('35693803', 104000, 4)),
-      jsonb_build_object('variant_id', v_ip15 ->> 1, 'unit_cost', 348000, 'units', private.demo_devices('35693803', 105000, 2)),
-      jsonb_build_object('variant_id', v_pro ->> 0, 'unit_cost', 469000, 'units', private.demo_devices('35491124', 301000, 2)),
-      jsonb_build_object('variant_id', v_pro ->> 1, 'unit_cost', 548000, 'units', private.demo_devices('35491124', 302000, 1)),
-      jsonb_build_object('variant_id', v_s24 ->> 0, 'unit_cost', 279000,
+      jsonb_build_object('variant_id', v_ip15 ->> 0, 'unit_cost', 283000, 'units', private.demo_devices('35693803', 104000, 4)),
+      jsonb_build_object('variant_id', v_ip15 ->> 1, 'unit_cost', 322000, 'units', private.demo_devices('35693803', 105000, 2)),
+      jsonb_build_object('variant_id', v_pro ->> 0, 'unit_cost', 428000, 'units', private.demo_devices('35491124', 301000, 2)),
+      jsonb_build_object('variant_id', v_pro ->> 1, 'unit_cost', 501000, 'units', private.demo_devices('35491124', 302000, 1)),
+      jsonb_build_object('variant_id', v_s24 ->> 0, 'unit_cost', 264000,
                          'units', private.demo_devices('35260528', 210000, 3, true)),
-      jsonb_build_object('variant_id', v_s24 ->> 1, 'unit_cost', 324000,
+      jsonb_build_object('variant_id', v_s24 ->> 1, 'unit_cost', 305000,
                          'units', private.demo_devices('35260528', 211000, 1, true)),
       jsonb_build_object('variant_id', v_a55 ->> 0, 'unit_cost', 118000,
                          'units', private.demo_devices('35880741', 420000, 3, true)))));
-  update private.clock c set frozen_at = v_open + interval '1 day 5 hours' where c.id;
+  perform private.demo_at(p_shop, v_day1 + 1, '12:30');
   perform private.demo_cmd('cashier', p_shop, 'receive_goods', jsonb_build_object(
     'branch_id', v_b01, 'note', 'مستعمل من تاجر جملة، مفحوص',
     'approval', jsonb_build_object('approver_member_id', v_manager, 'pin', '2580'),
@@ -376,13 +749,16 @@ begin
       jsonb_build_object('variant_id', v_ip13 ->> 0, 'unit_cost', 125000, 'units', jsonb_build_array(jsonb_build_object(
         'imei1', private.demo_imei('35332811', 731002), 'condition', 'used', 'grade', 'B', 'price', 174900))))));
 
+  -- Day 2: B01's first shift (M2).
+  perform private.demo_seed_day2_sales(p_shop, v_day1 + 1);
+
   -- Day 3: B02's stock.
-  update private.clock c set frozen_at = v_open + interval '2 days 2 hours' where c.id;
+  perform private.demo_at(p_shop, v_day1 + 2, '10:30');
   perform private.demo_cmd('manager', p_shop, 'receive_goods', jsonb_build_object(
     'branch_id', v_b02, 'supplier_ref', 'INV-24163',
     'lines', jsonb_build_array(
-      jsonb_build_object('variant_id', v_ip15 ->> 0, 'unit_cost', 306000, 'units', private.demo_devices('35693803', 106000, 2)),
-      jsonb_build_object('variant_id', v_s24 ->> 0, 'unit_cost', 280000,
+      jsonb_build_object('variant_id', v_ip15 ->> 0, 'unit_cost', 284000, 'units', private.demo_devices('35693803', 106000, 2)),
+      jsonb_build_object('variant_id', v_s24 ->> 0, 'unit_cost', 265000,
                          'units', private.demo_devices('35260528', 212000, 2, true)),
       jsonb_build_object('variant_id', v_a55 ->> 0, 'unit_cost', 117000,
                          'units', private.demo_devices('35880741', 421000, 2, true)),
@@ -395,7 +771,7 @@ begin
 
   -- Day 3: two broken screen protectors in B01, a Galaxy that does not
   -- charge in B02.
-  update private.clock c set frozen_at = v_open + interval '2 days 4 hours' where c.id;
+  perform private.demo_at(p_shop, v_day1 + 2, '11:30');
   perform private.demo_cmd('manager', p_shop, 'adjust_stock', jsonb_build_object(
     'branch_id', v_b01, 'reason', 'damaged', 'note', 'انكسرت أثناء التركيب',
     'lines', jsonb_build_array(jsonb_build_object(
@@ -408,21 +784,27 @@ begin
     'branch_id', v_b02, 'reason', 'mark_faulty', 'note', 'لا يشحن، يُعاد للمورد',
     'lines', jsonb_build_array(jsonb_build_object('unit_id', v_unit))));
 
-  -- Day 3, closing: the accessories of B01 counted blind by the cashier; one
-  -- case is missing, and the manager applies it.
-  update private.clock c set frozen_at = v_open + interval '2 days 20 hours' where c.id;
+  -- Day 3: a shift in each branch (M2).
+  perform private.demo_seed_day3_sales(p_shop, v_day1 + 2);
+
+  -- Day 3, closing: the accessories of B01 counted blind by the cashier,
+  -- after the day's sales; one case is missing, and the manager applies it.
+  perform private.demo_at(p_shop, v_day1 + 2, '23:00');
   v_stocktake := private.demo_cmd('cashier', p_shop, 'start_stocktake', jsonb_build_object(
     'branch_id', v_b01, 'scope', jsonb_build_object('kind', 'category', 'ids', jsonb_build_array(v_accessories)),
     'note', 'جرد الإكسسوارات الأسبوعي')) ->> 'stocktake_id';
   perform private.demo_cmd('cashier', p_shop, 'record_stocktake_counts', jsonb_build_object(
     'branch_id', v_b01, 'stocktake_id', v_stocktake,
-    'counts', (select jsonb_agg(jsonb_build_object('variant_id', v.id, 'qty', x.qty) order by x.sku)
-                 from (values ('ACC-CHG20', 25), ('ACC-CASE15', 39), ('ACC-GLASS', 58), ('ACC-USBC1', 30),
-                              ('ACC-EAR', 15)) as x (sku, qty)
-                 join app.variants v on v.shop_id = p_shop and v.sku = x.sku)));
+    'counts', (select jsonb_agg(jsonb_build_object(
+                        'variant_id', v.id,
+                        'qty', l.on_hand - case when v.sku = 'ACC-CASE15' then 1 else 0 end)
+                      order by v.sku)
+                 from app.variants v
+                 join app.stock_levels l on l.variant_id = v.id and l.branch_id = v_b01
+                where v.shop_id = p_shop and v.sku in ('ACC-CHG20', 'ACC-CASE15', 'ACC-GLASS', 'ACC-USBC1', 'ACC-EAR'))));
   perform private.demo_cmd('cashier', p_shop, 'submit_stocktake', jsonb_build_object(
     'branch_id', v_b01, 'stocktake_id', v_stocktake));
-  update private.clock c set frozen_at = v_open + interval '2 days 21 hours' where c.id;
+  perform private.demo_at(p_shop, v_day1 + 2, '23:30');
   perform private.demo_cmd('manager', p_shop, 'apply_stocktake', jsonb_build_object(
     'branch_id', v_b01, 'stocktake_id', v_stocktake,
     'resolutions', (select jsonb_agg(jsonb_build_object('line_id', l.id, 'reason', 'lost'))
@@ -487,8 +869,9 @@ begin
       jsonb_build_object('key', 'sales.view_all', 'mode', 'allow'),
       jsonb_build_object('key', 'returns.create', 'mode', 'allow'))));
 
-  -- M1: the second branch, the catalog and the stock, in the first days.
-  perform private.demo_seed_inventory(v_shop);
+  -- M1 and M2: the second branch, the catalog, the stock and the first
+  -- shifts, in the first days.
+  perform private.demo_seed_first_days(v_shop);
 
   if p_scenario = 'busy' then
     -- The trial ends; the owner keeps repairs, accounting and the extra
@@ -512,7 +895,13 @@ begin
       'event_id', 'demo_seed_card', 'provider', 'demo', 'type', 'card_saved', 'shop_id', v_shop,
       'occurred_at', private.clock_now(),
       'card', jsonb_build_object('brand', 'mada', 'last4', '4242', 'token_ref', 'demo_card')));
+    -- The last five days' shifts (M2).
+    perform private.demo_seed_recent_days(v_shop, v_start, 5);
   end if;
+
+  -- Today's shifts, still open (M2).
+  perform private.demo_seed_today(v_shop, v_start);
+  perform private.demo_act_as(private.demo_persona_user('owner'), 'عبدالله');
 
   -- The time runs again, from the moment the seed started.
   update private.clock c set frozen_at = null where c.id;
