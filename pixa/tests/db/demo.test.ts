@@ -181,32 +181,25 @@ describe.runIf(onPglite)('the demo', () => {
 
   it("M2: shifts and sales on days 2 and 3 and today, through the commands, on the shop's calendar", async () => {
     const shopId = (await demoShop()) ?? '';
-    const shifts = await db().sql<{
-      shift_no: string;
-      branch: string;
-      status: string;
-      opened_by: string;
-      closed_by: string | null;
-      opened: string;
-      variance: number | null;
-      recount_no: number;
-    }>(
+    // Days 2 and 3 in the afternoon and evening, whatever the time of the
+    // build; today's (their hours are the build's) still open.
+    const shifts = await db().sql(
       `select s.shift_no, b.code as branch, s.status, o.display_name as opened_by, c.display_name as closed_by,
-              to_char(s.opened_at at time zone 'Asia/Riyadh', 'HH24:MI') as opened, s.variance::int as variance, s.recount_no
+              to_char(s.opened_at at time zone 'Asia/Riyadh', 'HH24:MI') || '–' ||
+                to_char(s.closed_at at time zone 'Asia/Riyadh', 'HH24:MI') as hours,
+              s.variance::int as variance, s.recount_no
          from app.shifts s join app.branches b on b.id = s.branch_id
          join app.memberships o on o.id = s.opened_by left join app.memberships c on c.id = s.closed_by
         order by s.shift_no`,
     );
-    expect(shifts.map(({ opened: _, ...s }) => s)).toEqual([
-      { shift_no: 'SH-000001', branch: 'B01', status: 'closed', opened_by: 'فهد', closed_by: 'فهد', variance: 0, recount_no: 0 },
+    expect(shifts).toEqual([
+      { shift_no: 'SH-000001', branch: 'B01', status: 'closed', opened_by: 'فهد', closed_by: 'فهد', hours: '14:00–22:30', variance: 0, recount_no: 0 },
       // Ten riyals short twice: the manager closed it.
-      { shift_no: 'SH-000002', branch: 'B01', status: 'closed', opened_by: 'فهد', closed_by: 'نورة', variance: -1000, recount_no: 1 },
-      { shift_no: 'SH-000003', branch: 'B02', status: 'closed', opened_by: 'نورة', closed_by: 'نورة', variance: 0, recount_no: 0 },
-      { shift_no: 'SH-000004', branch: 'B01', status: 'open', opened_by: 'فهد', closed_by: null, variance: null, recount_no: 0 },
-      { shift_no: 'SH-000005', branch: 'B02', status: 'open', opened_by: 'نورة', closed_by: null, variance: null, recount_no: 0 },
+      { shift_no: 'SH-000002', branch: 'B01', status: 'closed', opened_by: 'فهد', closed_by: 'نورة', hours: '13:30–22:30', variance: -1000, recount_no: 1 },
+      { shift_no: 'SH-000003', branch: 'B02', status: 'closed', opened_by: 'نورة', closed_by: 'نورة', hours: '14:00–21:30', variance: 0, recount_no: 0 },
+      { shift_no: 'SH-000004', branch: 'B01', status: 'open', opened_by: 'فهد', closed_by: null, hours: null, variance: null, recount_no: 0 },
+      { shift_no: 'SH-000005', branch: 'B02', status: 'open', opened_by: 'نورة', closed_by: null, hours: null, variance: null, recount_no: 0 },
     ]);
-    // Days 2 and 3 open in the afternoon, whatever the time of the build.
-    expect(shifts.slice(0, 3).map((s) => s.opened)).toEqual(['14:00', '13:30', '14:00']);
 
     // Today's: on the day the open shifts opened (the seed's).
     const [docs] = await db().sql<{ numbers: string[]; today: number; split: number; discounted: number; signed: boolean }>(
