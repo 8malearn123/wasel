@@ -1,8 +1,12 @@
 name: Deploy to Vercel
 
+# Manual only. Vercel's Git integration already deploys every push to main to
+# production. Triggering this hook on push as well made two production builds
+# of each commit. The builds differ (the demo's snapshot is seeded at build
+# time, so its hashed name and every chunk that imports it change), and the
+# alias moved from one to the other seconds apart. A page loaded from the first
+# build then asked for chunks the second does not have, and got 404s.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
