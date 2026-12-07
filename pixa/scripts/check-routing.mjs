@@ -12,7 +12,7 @@
  *
  * Needs the build output: run `npm run build:all` at the repo root first.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
@@ -213,9 +213,9 @@ function assertBuilt() {
   }
 }
 
-/** @param {string} origin @param {string} urlPath */
-async function get(origin, urlPath) {
-  const response = await fetch(origin + urlPath);
+/** @param {string} origin @param {string} urlPath @param {'GET' | 'HEAD'} [method] HEAD for large files */
+async function get(origin, urlPath, method = 'GET') {
+  const response = await fetch(origin + urlPath, { method });
   return {
     status: response.status,
     type: response.headers.get('content-type') ?? '',
@@ -286,6 +286,15 @@ async function runChecks() {
       check(`${url} is a 404, not HTML`, r.status === 404 && !r.type.startsWith('text/html'), `status ${r.status}, ${r.type}`);
     }
 
+    // The demo's engine and snapshot: hashed names, so cached for good, like assets/.
+    const demoDir = path.join(DIST_DIR, 'v2/demo');
+    const demoFiles = existsSync(demoDir) ? readdirSync(demoDir) : [];
+    check('dist/v2/demo/ holds the demo files', demoFiles.length > 0, 'empty or missing: did the build run?');
+    for (const file of demoFiles) {
+      const r = await get(server.origin, `/v2/demo/${file}`, 'HEAD');
+      check(`/v2/demo/${file} is served and cached for a year`, r.status === 200 && r.cache === IMMUTABLE, `status ${r.status}, "${r.cache}"`);
+    }
+
     // .wasm: the compiled header rule runs before the filesystem, so it applies to files served from it...
     const filesystemAt = routes.findIndex((route) => 'handle' in route && route.handle === 'filesystem');
     const wasmRuleAt = routes.findIndex(
@@ -314,7 +323,11 @@ async function runChecks() {
           `status ${asset.status}, ${asset.type}, "${asset.cache}"`,
         );
         const demo = await get(fixture.origin, '/v2/demo/fixture.wasm');
-        check('/v2/demo/*.wasm is application/wasm', demo.status === 200 && demo.type === 'application/wasm', `status ${demo.status}, ${demo.type}`);
+        check(
+          '/v2/demo/*.wasm is application/wasm and cached for a year',
+          demo.status === 200 && demo.type === 'application/wasm' && demo.cache === IMMUTABLE,
+          `status ${demo.status}, ${demo.type}, "${demo.cache}"`,
+        );
       } finally {
         await fixture.close();
       }

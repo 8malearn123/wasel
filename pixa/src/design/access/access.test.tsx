@@ -54,6 +54,8 @@ const listing = (key: string, price: number | null): AddonListing => ({
   type: 'toggle',
   features: [key],
   price_monthly: price,
+  // As api.list_addons totals it: these tests do not read it.
+  price_monthly_with_vat: price === null ? null : 5635,
   effective_status: null,
   quantity: 0,
   trial_ends_at: null,

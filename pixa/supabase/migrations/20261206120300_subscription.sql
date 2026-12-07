@@ -311,6 +311,19 @@ as $$
   ]
 $$;
 
+-- Wind-down commands (contracts 1.9): they keep a promise made to a customer,
+-- so they still run after the add-on they need has ended, if the shop ever
+-- had it (private.require_feature_ever). The contract index marks them
+-- «تصفية»; a test compares the two lists. The app gets both lists from here
+-- (src/backend/api.generated.ts), never a copy.
+create function private.wind_down_commands() returns text[]
+language sql immutable set search_path = ''
+as $$
+  select array[
+    'deliver_repair', 'close_repair_unrepaired', 'receive_transfer', 'resolve_transfer_discrepancy', 'cancel_order'
+  ]
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Row level security. Subscription state is visible to members (the session
 -- needs it); invoices and payment events only to billing.manage (the owner).

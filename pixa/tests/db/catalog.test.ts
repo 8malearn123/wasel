@@ -153,6 +153,13 @@ describe('the api index (contracts section 6)', () => {
     const [row] = await db().sql<{ allowed: string[] }>('select private.read_only_allowed() as allowed');
     expect([...(row?.allowed ?? [])].sort()).toEqual(tagged);
   });
+
+  it('the commands tagged «تصفية» are exactly the wind-down list (1.9)', async () => {
+    const tagged = rows.filter((r) => r.tags.includes('تصفية')).map((r) => r.name).sort();
+    const [row] = await db().sql<{ commands: string[] }>('select private.wind_down_commands() as commands');
+    expect([...(row?.commands ?? [])].sort()).toEqual(tagged);
+    expect(tagged).toHaveLength(5);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -307,7 +314,7 @@ const OUR_FUNCTIONS = `
  * INVOKER queries and row level security call. A new one is a decision.
  */
 const PRIVATE_FOR_MEMBERS = [
-  'auth_uid', 'base_ok', 'begin_query', 'branch_summaries', 'check_fields', 'clock_now', 'ctx_branch',
+  'auth_uid', 'base_ok', 'begin_query', 'branch_summaries', 'check_fields', 'clock_now', 'clock_state', 'ctx_branch',
   'ctx_command', 'ctx_member', 'ctx_shop', 'effective_status', 'entitled', 'ever_entitled', 'get_bool',
   'get_enum', 'get_int', 'get_text', 'get_ts', 'get_uuid', 'has_perm_in', 'invalid', 'jwt_claims', 'member_phone',
   'my_member_ids', 'my_shop_ids', 'ok', 'percent_of', 'price_lines', 'quota', 'raise', 'read_only_allowed',

@@ -1,11 +1,12 @@
 -- The demo database (docs/contracts.md, the demo section; D21, D25). PGlite
--- only: the demo snapshot build (plan step 3.4) and tests/db/demo.test.ts run
--- this file after the migrations, then private.demo_install(). It is not a migration
--- and never reaches Supabase, so production has no demo tools, no demo state
--- and no way to act as anyone but the JWT's subject.
+-- only: the demo snapshot build (scripts/build-demo-db.ts) and
+-- tests/db/demo.test.ts run this file after the migrations, then
+-- private.demo_install(). It is not a migration and never reaches Supabase,
+-- so production has no demo tools, no demo state and no way to act as
+-- anyone but the JWT's subject.
 --
 -- There is no sign-in in the demo. Its five personas are five users with
--- fixed ids (private.demo_persona_user), each a member of the demo shop with
+-- fixed ids (private.demo_personas), each a member of the demo shop with
 -- the built-in role of the same name. The PGlite adapter sends the active
 -- persona's id as the subject: switching persona is the port's, not the
 -- database's (contracts, the demo section).
@@ -32,25 +33,34 @@ alter table private.clock add column base_offset interval not null default inter
 -- ---------------------------------------------------------------------------
 -- Personas
 -- ---------------------------------------------------------------------------
+-- The five, in the order the demo shows them. The app reads this list at
+-- build time (scripts/build-demo-db.ts → DEMO_PERSONAS), so the subjects the
+-- PGlite adapter sends are these, never a copy.
+create function private.demo_personas() returns table (key text, user_id uuid)
+language sql immutable set search_path = ''
+as $$
+  select v.key, v.user_id::uuid
+    from (values
+      (1, 'owner', 'de000000-0000-4000-8000-000000000001'),
+      (2, 'manager', 'de000000-0000-4000-8000-000000000002'),
+      (3, 'cashier', 'de000000-0000-4000-8000-000000000003'),
+      (4, 'technician', 'de000000-0000-4000-8000-000000000004'),
+      (5, 'accountant', 'de000000-0000-4000-8000-000000000005')
+    ) as v (sort, key, user_id)
+   order by v.sort
+$$;
+
 create function private.demo_persona_user(p_persona text) returns uuid
 language sql immutable set search_path = ''
 as $$
-  select case p_persona
-    when 'owner' then 'de000000-0000-4000-8000-000000000001'
-    when 'manager' then 'de000000-0000-4000-8000-000000000002'
-    when 'cashier' then 'de000000-0000-4000-8000-000000000003'
-    when 'technician' then 'de000000-0000-4000-8000-000000000004'
-    when 'accountant' then 'de000000-0000-4000-8000-000000000005'
-  end::uuid
+  select p.user_id from private.demo_personas() p where p.key = p_persona
 $$;
 
 -- The persona a user is, or null: the demo has no other users.
 create function private.demo_persona_of(p_user uuid) returns text
 language sql immutable set search_path = ''
 as $$
-  select k.key
-    from unnest(array['owner', 'manager', 'cashier', 'technician', 'accountant']) as k (key)
-   where private.demo_persona_user(k.key) = p_user
+  select p.key from private.demo_personas() p where p.user_id = p_user
 $$;
 
 -- Names and PINs are public: this is the demo.
