@@ -1,11 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { blockingViolations, watchForErrors } from './support';
+import type { DemoPersona } from '../../src/backend/adapters/pglite/demo-db.generated';
+import { actAs, blockingViolations, OPENING, runDemoTool, watchForErrors } from './support';
 
 /*
  * The frame (plan 2.5, docs/design/ia.md) at the four widths it is drawn
- * for, on the fixtures' session (src/app/dev/frame-fixtures.ts): `as=` picks
- * the role, `branches=` the shop's branches, `shop=` its state. The tab keeps
- * the fixture, so the addresses after the first need no query.
+ * for, on the demo (src/app/session-root.tsx): its five personas, its two
+ * branches, and its tools for what a shop goes through (read-only, a paused
+ * branch). Each test opens a new browser, where the demo opens cold, seconds
+ * in CI: so a test walks through several things, and goes to the next width
+ * by resizing rather than opening again. What the demo cannot reach is in the
+ * unit tests, on the fixtures: a custom role, no shop, an add-on the shop
+ * never had (src/app/router.test.tsx, src/app/frame/nav.test.ts).
  */
 
 const SIZES = [
@@ -15,10 +20,15 @@ const SIZES = [
   { width: 1440, height: 900, nav: 'sidebar' },
 ] as const;
 
-/** A section of an add-on the shop does not have, as read to the owner beside its «+». */
-const notAdded = (section: string) => `${section}، إضافة غير مفعّلة`;
+type Nav = (typeof SIZES)[number]['nav'];
+
+/** The demo's shop (db/pglite/demo.sql). */
+const SHOP = 'النخبة للجوالات';
+const READ_ONLY = 'المحل في وضع القراءة لأن الاشتراك متوقف';
 
 interface RoleCase {
+  /** The persona's name, and their role as the account shows it. */
+  who: { name: string; role: string };
   /** Where `/v2` takes the member, and that screen's title. */
   start: { path: string; title: string };
   /** Full-screen selling's way out, when the member starts there. */
@@ -29,51 +39,58 @@ interface RoleCase {
   tabs: readonly string[];
   /** The section marked as the current one, where the member lands. */
   current: string;
+  /** Whether the member works in both of the shop's branches, so the switcher shows. */
+  branches: boolean;
 }
 
-const ROLES: Record<string, RoleCase> = {
+// The demo's shop has every add-on (its trial), so no section carries the owner's «+».
+const ROLES: Record<DemoPersona, RoleCase> = {
   owner: {
+    who: { name: 'عبدالله', role: 'مالك' },
     start: { path: '/v2/today', title: 'اليوم' },
-    sidebar: ['اليوم', 'البيع', 'المبيعات', 'الصيانة', 'المخزون', 'العملاء', 'التقارير', notAdded('المتجر الإلكتروني'), 'الإضافات', 'الإعدادات'],
+    sidebar: ['اليوم', 'البيع', 'المبيعات', 'الصيانة', 'المخزون', 'العملاء', 'التقارير', 'المتجر الإلكتروني', 'الإضافات', 'الإعدادات'],
     tabs: ['اليوم', 'البيع', 'مسح', 'الصيانة', 'المزيد'],
     current: 'اليوم',
+    branches: true,
   },
   manager: {
+    who: { name: 'نورة', role: 'مدير' },
     start: { path: '/v2/today', title: 'اليوم' },
-    sidebar: ['اليوم', 'البيع', 'المبيعات', 'الصيانة', 'المخزون', 'العملاء', 'التقارير', 'الإعدادات'],
+    sidebar: ['اليوم', 'البيع', 'المبيعات', 'الصيانة', 'المخزون', 'العملاء', 'التقارير', 'المتجر الإلكتروني', 'الإعدادات'],
     tabs: ['اليوم', 'البيع', 'مسح', 'الصيانة', 'المزيد'],
     current: 'اليوم',
+    branches: true,
   },
   cashier: {
+    who: { name: 'فهد', role: 'كاشير' },
     start: { path: '/v2/sell', title: 'البيع' },
     exit: { path: '/v2/sales/invoices', title: 'الفواتير' },
-    sidebar: ['اليوم', 'البيع', 'المبيعات', 'الصيانة', 'المخزون', 'العملاء', 'الإعدادات'],
+    sidebar: ['اليوم', 'البيع', 'المبيعات', 'الصيانة', 'المخزون', 'العملاء', 'المتجر الإلكتروني', 'الإعدادات'],
     tabs: ['البيع', 'المبيعات', 'مسح', 'العملاء', 'المزيد'],
     current: 'المبيعات',
+    branches: false,
   },
   technician: {
+    who: { name: 'ماجد', role: 'فني' },
     start: { path: '/v2/repairs/board', title: 'لوحة الفني' },
     sidebar: ['اليوم', 'الصيانة', 'المخزون', 'العملاء', 'الإعدادات'],
     tabs: ['الصيانة', 'مسح', 'المخزون', 'المزيد'],
     current: 'الصيانة',
+    branches: false,
   },
   accountant: {
+    who: { name: 'ريم', role: 'محاسب' },
     start: { path: '/v2/reports/sales', title: 'المبيعات والربح' },
     sidebar: ['اليوم', 'المبيعات', 'المخزون', 'العملاء', 'التقارير', 'الإعدادات'],
     tabs: ['التقارير', 'المبيعات', 'المزيد'],
     current: 'التقارير',
-  },
-  // The fixtures' custom role («أمين المخزن»): its menu is built from its permissions.
-  custom: {
-    start: { path: '/v2/today', title: 'اليوم' },
-    sidebar: ['اليوم', 'المخزون', 'الإعدادات'],
-    tabs: ['اليوم', 'المخزون', 'مسح', 'المزيد'],
-    current: 'اليوم',
+    branches: true,
   },
 };
 
-/** The IMEI of the fixtures' iPhone 15 Pro, which search finds. */
-const IMEI = '352093124182253';
+/** An IMEI of the demo's (db/pglite/demo.sql: demo_imei('35491124', 301000)), an iPhone 15 Pro Max that search finds. */
+const IMEI = '354911243010006';
+const DEVICE = /iPhone 15 Pro Max/;
 
 function title(page: Page, name: string): Locator {
   return page.getByRole('heading', { level: 1, name, exact: true });
@@ -100,6 +117,19 @@ async function openMore(page: Page): Promise<Locator> {
   const sheet = page.getByRole('dialog', { name: 'المزيد' });
   await expect(sheet).toBeVisible();
   return sheet;
+}
+
+/** Goes to a section from the menu: the sidebar, a tab, or «المزيد». */
+async function goTo(page: Page, nav: Nav, name: string) {
+  await expect(sections(page)).toBeVisible();
+  const link = sections(page).getByRole('link', { name, exact: true });
+  if (nav === 'sidebar' || (await link.count()) > 0) {
+    await link.click();
+    return;
+  }
+  const more = await openMore(page);
+  await more.getByRole('link', { name, exact: true }).click();
+  await expect(more).toBeHidden();
 }
 
 /** Keys sent as a barcode scanner sends them: fast, then Enter, to whatever has focus. */
@@ -136,29 +166,37 @@ function smallTargets(page: Page): Promise<string[]> {
   });
 }
 
-for (const size of SIZES) {
-  test.describe(`at ${size.width}px`, () => {
-    test.use({ viewport: { width: size.width, height: size.height } });
+for (const [persona, expected] of Object.entries(ROLES) as [DemoPersona, RoleCase][]) {
+  test(`the ${persona} starts on «${expected.start.title}», with their sections only, at every width`, async ({ page, context }) => {
+    const errors = watchForErrors(page);
+    await actAs(context, persona);
+    // Widest first: where selling's way out is checked, and the account is on screen.
+    const widestFirst = [SIZES[3], SIZES[2], SIZES[1], SIZES[0]] as const;
+    await page.setViewportSize(widestFirst[0]);
+    await page.goto('/v2/');
+    await expect(title(page, expected.start.title)).toBeVisible(OPENING);
+    await expectPath(page, expected.start.path);
+    await expect(page).toHaveTitle(`${expected.start.title} · PIXA`);
 
-    for (const [role, expected] of Object.entries(ROLES)) {
-      test(`the ${role} starts on «${expected.start.title}», with their sections only`, async ({ page }) => {
-        const errors = watchForErrors(page);
-        await page.goto(`/v2/?as=${role}`);
-        await expect(title(page, expected.start.title)).toBeVisible();
-        await expectPath(page, expected.start.path);
-        await expect(page).toHaveTitle(`${expected.start.title} · PIXA`);
+    if (expected.exit) {
+      // Selling fills the screen: no menu, one way out.
+      await expect(sections(page)).toHaveCount(0);
+      await page.getByRole('link', { name: 'اخرج من البيع' }).click();
+      await expect(title(page, expected.exit.title)).toBeVisible();
+      await expectPath(page, expected.exit.path);
+    }
+    // Who, as what, in which shop.
+    const account = page.locator('[data-slot="sidebar-account"]');
+    await expect(account).toContainText(expected.who.name);
+    await expect(account).toContainText(`${expected.who.role} · ${SHOP}`);
 
-        if (expected.exit) {
-          // Selling fills the screen: no menu, one way out.
-          await expect(sections(page)).toHaveCount(0);
-          await page.getByRole('link', { name: 'اخرج من البيع' }).click();
-          await expect(title(page, expected.exit.title)).toBeVisible();
-          await expectPath(page, expected.exit.path);
-        }
-
-        const names = size.nav === 'sidebar' ? expected.sidebar : expected.tabs;
-        await expectControls(sections(page), names);
+    for (const size of widestFirst) {
+      await test.step(`${size.width}px`, async () => {
+        await page.setViewportSize(size);
+        await expectControls(sections(page), size.nav === 'sidebar' ? expected.sidebar : expected.tabs);
         await expect(sections(page).getByRole('link', { name: expected.current, exact: true })).toHaveAttribute('aria-current', 'page');
+        // The switcher, in the sidebar's head or the top bar, for a member of more than one branch.
+        await expect(page.getByRole('button', { name: /^الفرع: / })).toHaveCount(expected.branches ? 1 : 0);
 
         if (size.nav === 'tabs') {
           // «المزيد» holds the rest of the sidebar, in its order; nothing the role does not have.
@@ -167,204 +205,201 @@ for (const size of SIZES) {
             more.getByRole('navigation', { name: 'المزيد' }),
             expected.sidebar.filter((name) => !expected.tabs.includes(name)),
           );
-        }
-        expect(errors).toEqual([]);
-      });
-    }
-
-    test('⌘K finds «المخزون» from «مخزون», and Enter goes there', async ({ page }) => {
-      const errors = watchForErrors(page);
-      await page.goto('/v2/?as=owner');
-      await expect(title(page, 'اليوم')).toBeVisible();
-
-      await page.keyboard.press('ControlOrMeta+KeyK');
-      const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
-      await expect(search).toBeVisible();
-      const field = search.getByRole('combobox', { name: 'ابحث عن شاشة أو جهاز أو فاتورة أو عميل' });
-      await expect(field).toBeFocused();
-      await field.fill('مخزون');
-      const first = search.getByRole('option').first();
-      await expect(first).toHaveAccessibleName('المخزون');
-      await expect(first).toHaveAttribute('aria-selected', 'true');
-
-      await page.keyboard.press('Enter');
-      await expect(search).toBeHidden();
-      // A section opens on its first tab, and focus goes to its title.
-      await expectPath(page, '/v2/inventory/products');
-      await expect(title(page, 'الأصناف')).toBeFocused();
-      expect(errors).toEqual([]);
-    });
-
-    test('the branch chosen stays after a reload; a paused branch cannot be chosen', async ({ page }) => {
-      const errors = watchForErrors(page);
-      await page.goto('/v2/?as=owner&branches=3');
-      await expect(title(page, 'اليوم')).toBeVisible();
-
-      await page.getByRole('button', { name: 'الفرع: فرع العليا' }).click();
-      const menu = page.getByRole('menu');
-      await expect(menu.getByRole('menuitemradio', { name: 'فرع العليا' })).toBeChecked();
-      // Over the shop's branches: its data reads, but no one works in it.
-      await expect(menu.getByRole('menuitemradio', { name: 'فرع الملز' })).toBeDisabled();
-      await menu.getByRole('menuitemradio', { name: 'فرع النسيم' }).click();
-      await expect(menu).toBeHidden();
-      await expect(page.getByText('صرت في «فرع النسيم»')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'الفرع: فرع النسيم' })).toBeVisible();
-
-      await page.reload();
-      await expect(title(page, 'اليوم')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'الفرع: فرع النسيم' })).toBeVisible();
-      expect(errors).toEqual([]);
-    });
-
-    test('selling fills the screen, and its one way out leads back', async ({ page }) => {
-      const errors = watchForErrors(page);
-      await page.goto('/v2/?as=owner');
-      await expect(title(page, 'اليوم')).toBeVisible();
-
-      await sections(page).getByRole('link', { name: 'البيع', exact: true }).click();
-      await expect(title(page, 'البيع')).toBeVisible();
-      await expectPath(page, '/v2/sell');
-      await expect(sections(page)).toHaveCount(0);
-      await expect(page.getByRole('banner')).toHaveCount(0);
-
-      await page.getByRole('link', { name: 'اخرج من البيع' }).click();
-      await expectPath(page, '/v2/today');
-      await expect(title(page, 'اليوم')).toBeFocused();
-      expect(errors).toEqual([]);
-    });
-
-    test('the owner’s «+» on a section the shop has not added leads to its add-on', async ({ page }) => {
-      const errors = watchForErrors(page);
-      await page.goto('/v2/?as=owner');
-      await expect(title(page, 'اليوم')).toBeVisible();
-
-      const menu = size.nav === 'sidebar' ? sections(page) : await openMore(page);
-      await menu.getByRole('link', { name: notAdded('المتجر الإلكتروني') }).click();
-      await expect(title(page, 'المتجر الإلكتروني')).toBeVisible();
-      await expectPath(page, '/v2/addons/online_store');
-      expect(errors).toEqual([]);
-    });
-
-    test('moving to another screen puts focus on its title and says its name; the skip link leads past the menu', async ({ page }) => {
-      const errors = watchForErrors(page);
-      await page.goto('/v2/?as=owner');
-      await expect(title(page, 'اليوم')).toBeVisible();
-
-      const skip = page.getByRole('link', { name: 'انتقل إلى المحتوى' });
-      await skip.focus();
-      await page.keyboard.press('Enter');
-      await expect(page.getByRole('main')).toBeFocused();
-
-      if (size.nav === 'sidebar') {
-        await sections(page).getByRole('link', { name: 'المخزون', exact: true }).click();
-      } else {
-        const more = await openMore(page);
-        await more.getByRole('link', { name: 'المخزون', exact: true }).click();
-        await expect(more).toBeHidden();
-      }
-      await expectPath(page, '/v2/inventory/products');
-      await expect(title(page, 'الأصناف')).toBeFocused();
-      await expect(page.getByRole('status').filter({ hasText: 'الأصناف' })).toHaveCount(1);
-      await expect(page).toHaveTitle('الأصناف · PIXA');
-      expect(errors).toEqual([]);
-    });
-
-    test('a scanner’s burst, anywhere on a screen, opens search on what it read', async ({ page }) => {
-      const errors = watchForErrors(page);
-      await page.goto('/v2/?as=owner');
-      await expect(title(page, 'اليوم')).toBeVisible();
-
-      await scanWithReader(page, IMEI);
-      const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
-      await expect(search).toBeVisible();
-      await expect(search.getByRole('combobox')).toHaveValue(IMEI);
-      await expect(search.getByRole('option', { name: /iPhone 15 Pro/ })).toBeVisible();
-      expect(errors).toEqual([]);
-    });
-
-    test('every control of the frame is a 44px target', async ({ page }) => {
-      await page.goto('/v2/?as=owner&branches=2');
-      await expect(title(page, 'اليوم')).toBeVisible();
-      expect(await smallTargets(page), 'start').toEqual([]);
-
-      // A section's tabs.
-      await page.goto('/v2/inventory/products');
-      await expect(title(page, 'الأصناف')).toBeVisible();
-      expect(await smallTargets(page), 'inventory').toEqual([]);
-
-      await page.goto('/v2/sell');
-      await expect(title(page, 'البيع')).toBeVisible();
-      expect(await smallTargets(page), 'selling').toEqual([]);
-    });
-
-    for (const scheme of ['light', 'dark'] as const) {
-      test(`axe finds nothing serious in the frame, ${scheme}`, async ({ page }) => {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-        await page.goto('/v2/?as=owner&branches=2&shop=read_only');
-        await expect(title(page, 'اليوم')).toBeVisible();
-        await page.evaluate(async () => {
-          await document.fonts.ready;
-        });
-        expect(await blockingViolations(page), 'start').toEqual([]);
-
-        await page.keyboard.press('ControlOrMeta+KeyK');
-        const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
-        await search.getByRole('combobox').fill('مخزون');
-        await expect(search.getByRole('option').first()).toBeVisible();
-        expect(await blockingViolations(page), 'search').toEqual([]);
-        await page.keyboard.press('Escape');
-        await expect(search).toBeHidden();
-
-        if (size.nav === 'tabs') {
-          const more = await openMore(page);
-          expect(await blockingViolations(page), 'more').toEqual([]);
           await page.keyboard.press('Escape');
           await expect(more).toBeHidden();
         }
-
-        await page.goto('/v2/sell');
-        await expect(title(page, 'البيع')).toBeVisible();
-        expect(await blockingViolations(page), 'selling').toEqual([]);
       });
     }
-
-    if (size.nav === 'tabs') {
-      test('«مسح» opens the scanner sheet; with no camera here, the number typed by hand searches', async ({ page }) => {
-        const errors = watchForErrors(page);
-        await page.goto('/v2/?as=owner');
-        await expect(title(page, 'اليوم')).toBeVisible();
-
-        await sections(page).getByRole('button', { name: 'مسح' }).click();
-        const sheet = page.getByRole('dialog', { name: 'مسح' });
-        await expect(sheet).toBeVisible();
-        // No camera in a headless browser: denied or missing, it says so, and the field stays.
-        await expect(sheet.getByRole('alert')).toContainText(/لا توجد كاميرا متاحة|لم يُسمح باستخدام الكاميرا/);
-        const field = sheet.getByRole('textbox', { name: 'اكتب الرقم' });
-        await field.fill(IMEI);
-        await field.press('Enter');
-
-        await expect(sheet).toBeHidden();
-        const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
-        await expect(search).toBeVisible();
-        await expect(search.getByRole('option', { name: /iPhone 15 Pro/ })).toBeVisible();
-        expect(errors).toEqual([]);
-      });
-
-      test('search opens from its button in the top bar', async ({ page }) => {
-        await page.goto('/v2/?as=owner');
-        await expect(title(page, 'اليوم')).toBeVisible();
-
-        await page.getByRole('banner').getByRole('button', { name: 'ابحث' }).click();
-        const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
-        await expect(search.getByRole('combobox')).toBeFocused();
-        await search.getByRole('combobox').fill('الجرد');
-        await search.getByRole('option', { name: 'الجرد، في المخزون' }).click();
-        await expectPath(page, '/v2/inventory/stocktake');
-        await expect(title(page, 'الجرد')).toBeVisible();
-      });
-    }
+    expect(errors).toEqual([]);
   });
 }
+
+for (const size of SIZES) {
+  test.describe(`at ${size.width}px`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    test('the owner gets around: ⌘K, the skip link, focus on each title, selling and its way out, the scanner', async ({ page }) => {
+      const errors = watchForErrors(page);
+      await page.goto('/v2/');
+      await expect(title(page, 'اليوم')).toBeVisible(OPENING);
+
+      await test.step('⌘K finds «المخزون» from «مخزون», and Enter goes there', async () => {
+        await page.keyboard.press('ControlOrMeta+KeyK');
+        const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
+        await expect(search).toBeVisible();
+        const field = search.getByRole('combobox', { name: 'ابحث عن شاشة أو جهاز أو فاتورة أو عميل' });
+        await expect(field).toBeFocused();
+        await field.fill('مخزون');
+        const first = search.getByRole('option').first();
+        await expect(first).toHaveAccessibleName('المخزون');
+        await expect(first).toHaveAttribute('aria-selected', 'true');
+
+        await page.keyboard.press('Enter');
+        await expect(search).toBeHidden();
+        // A section opens on its first tab, and focus goes to its title.
+        await expectPath(page, '/v2/inventory/products');
+        await expect(title(page, 'الأصناف')).toBeFocused();
+      });
+
+      await test.step('the skip link leads past the menu; another screen puts focus on its title and says its name', async () => {
+        const skip = page.getByRole('link', { name: 'انتقل إلى المحتوى' });
+        await skip.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('main')).toBeFocused();
+
+        await goTo(page, size.nav, 'اليوم');
+        await expectPath(page, '/v2/today');
+        await expect(title(page, 'اليوم')).toBeFocused();
+        await expect(page.getByRole('status').filter({ hasText: 'اليوم' })).toHaveCount(1);
+        await expect(page).toHaveTitle('اليوم · PIXA');
+      });
+
+      await test.step('selling fills the screen, and its one way out leads back', async () => {
+        await sections(page).getByRole('link', { name: 'البيع', exact: true }).click();
+        await expect(title(page, 'البيع')).toBeVisible();
+        await expectPath(page, '/v2/sell');
+        await expect(sections(page)).toHaveCount(0);
+        await expect(page.getByRole('banner')).toHaveCount(0);
+
+        await page.getByRole('link', { name: 'اخرج من البيع' }).click();
+        await expectPath(page, '/v2/today');
+        await expect(title(page, 'اليوم')).toBeFocused();
+      });
+
+      await test.step('a scanner’s burst, anywhere on a screen, opens search on the device it read', async () => {
+        await scanWithReader(page, IMEI);
+        const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
+        await expect(search).toBeVisible();
+        await expect(search.getByRole('combobox')).toHaveValue(IMEI);
+        await expect(search.getByRole('option', { name: DEVICE })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(search).toBeHidden();
+      });
+
+      if (size.nav === 'tabs') {
+        await test.step('«مسح» opens the scanner sheet; with no camera here, the number typed by hand searches', async () => {
+          await sections(page).getByRole('button', { name: 'مسح' }).click();
+          const sheet = page.getByRole('dialog', { name: 'مسح' });
+          await expect(sheet).toBeVisible();
+          // No camera in a headless browser: denied or missing, it says so, and the field stays.
+          await expect(sheet.getByRole('alert')).toContainText(/لا توجد كاميرا متاحة|لم يُسمح باستخدام الكاميرا/);
+          const field = sheet.getByRole('textbox', { name: 'اكتب الرقم' });
+          await field.fill(IMEI);
+          await field.press('Enter');
+
+          await expect(sheet).toBeHidden();
+          const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
+          await expect(search).toBeVisible();
+          await expect(search.getByRole('option', { name: DEVICE })).toBeVisible();
+          await page.keyboard.press('Escape');
+          await expect(search).toBeHidden();
+        });
+
+        await test.step('search opens from its button in the top bar', async () => {
+          await page.getByRole('banner').getByRole('button', { name: 'ابحث' }).click();
+          const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
+          await expect(search.getByRole('combobox')).toBeFocused();
+          await search.getByRole('combobox').fill('الجرد');
+          await search.getByRole('option', { name: 'الجرد، في المخزون' }).click();
+          await expectPath(page, '/v2/inventory/stocktake');
+          await expect(title(page, 'الجرد')).toBeVisible();
+        });
+      }
+      expect(errors).toEqual([]);
+    });
+
+    test('every control is a 44px target, and axe finds nothing serious, light and dark, read-only too', async ({ page }) => {
+      await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+      await page.goto('/v2/');
+      await expect(title(page, 'اليوم')).toBeVisible(OPENING);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+
+      // The start, with the branch switcher; a section's tabs; selling.
+      expect(await smallTargets(page), 'start').toEqual([]);
+      await goTo(page, size.nav, 'المخزون');
+      await expect(title(page, 'الأصناف')).toBeVisible();
+      expect(await smallTargets(page), 'inventory').toEqual([]);
+      await sections(page).getByRole('link', { name: 'البيع', exact: true }).click();
+      await expect(title(page, 'البيع')).toBeVisible();
+      expect(await smallTargets(page), 'selling').toEqual([]);
+      await page.getByRole('link', { name: 'اخرج من البيع' }).click();
+      await expect(title(page, 'الأصناف')).toBeVisible();
+      await goTo(page, size.nav, 'اليوم');
+      await expect(title(page, 'اليوم')).toBeVisible();
+
+      // The plan lapses: the notice at the top of every screen, with the owner's way to pay.
+      await runDemoTool(page, 'demo_toggle_addon', { addon_key: 'base', state: 'lapsed' });
+      await expect(page.getByText(READ_ONLY)).toBeVisible();
+      expect(await smallTargets(page), 'read-only').toEqual([]);
+
+      for (const scheme of ['light', 'dark'] as const) {
+        await test.step(scheme, async () => {
+          await page.emulateMedia({ colorScheme: scheme });
+          expect(await blockingViolations(page), 'start').toEqual([]);
+
+          await page.keyboard.press('ControlOrMeta+KeyK');
+          const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
+          await search.getByRole('combobox').fill('مخزون');
+          await expect(search.getByRole('option').first()).toBeVisible();
+          expect(await blockingViolations(page), 'search').toEqual([]);
+          await page.keyboard.press('Escape');
+          await expect(search).toBeHidden();
+
+          if (size.nav === 'tabs') {
+            const more = await openMore(page);
+            expect(await blockingViolations(page), 'more').toEqual([]);
+            await page.keyboard.press('Escape');
+            await expect(more).toBeHidden();
+          }
+
+          await sections(page).getByRole('link', { name: 'البيع', exact: true }).click();
+          await expect(title(page, 'البيع')).toBeVisible();
+          expect(await blockingViolations(page), 'selling').toEqual([]);
+          await page.getByRole('link', { name: 'اخرج من البيع' }).click();
+          await expect(title(page, 'اليوم')).toBeVisible();
+        });
+      }
+    });
+  });
+}
+
+test.describe('the branch', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('the one chosen stays after a reload, in the top bar too; a paused one shows, not to be chosen', async ({ page }) => {
+    const errors = watchForErrors(page);
+    await page.goto('/v2/');
+    await expect(title(page, 'اليوم')).toBeVisible(OPENING);
+
+    await page.getByRole('button', { name: 'الفرع: فرع العليا' }).click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitemradio', { name: 'فرع العليا' })).toBeChecked();
+    await menu.getByRole('menuitemradio', { name: 'فرع الملز' }).click();
+    await expect(menu).toBeHidden();
+    await expect(page.getByText('صرت في «فرع الملز»')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'الفرع: فرع الملز' })).toBeVisible();
+
+    await page.reload();
+    await expect(title(page, 'اليوم')).toBeVisible(OPENING);
+    await expect(page.getByRole('button', { name: 'الفرع: فرع الملز' })).toBeVisible();
+    // Under 1024px the switcher is in the top bar, on the same branch.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole('banner').getByRole('button', { name: 'الفرع: فرع الملز' })).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // The extra branch's add-on ends: «فرع الملز» is over the shop's branches, so paused. The frame moves
+    // to a branch it can work in, and the paused one stays in the list, not to be chosen.
+    await runDemoTool(page, 'demo_toggle_addon', { addon_key: 'extra_branch', state: 'canceled' });
+    await expect(page.getByRole('button', { name: 'الفرع: فرع العليا' })).toBeVisible();
+    await page.getByRole('button', { name: 'الفرع: فرع العليا' }).click();
+    await expect(menu.getByRole('menuitemradio', { name: 'فرع العليا' })).toBeChecked();
+    await expect(menu.getByRole('menuitemradio', { name: /فرع الملز/ })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    expect(errors).toEqual([]);
+  });
+});
 
 /*
  * The sidebar from 1024px (ia.md): its head (the mark, the branch, search)
@@ -380,33 +415,36 @@ const SIDEBAR_SIZES = [
 ] as const;
 
 const SIDEBAR_CASES = [
-  { who: 'the owner with one branch', query: 'as=owner', branches: 1, scrollsAt: [1366] },
-  { who: 'the owner with two branches', query: 'as=owner&branches=2', branches: 2, scrollsAt: [1024, 1366] },
-  { who: 'the manager with two branches', query: 'as=manager&branches=2', branches: 2, scrollsAt: [1366] },
+  { who: 'the owner, in two branches', persona: 'owner', scrollsAt: [1024, 1366] },
+  { who: 'the manager, in two branches', persona: 'manager', scrollsAt: [1366] },
+  { who: 'the technician, in one', persona: 'technician', scrollsAt: [] },
 ] as const;
 
 /** A line that is not drawn. */
 const NO_LINE = 'rgba(0, 0, 0, 0)';
 
-for (const size of SIDEBAR_SIZES) {
-  test.describe(`the sidebar at ${size.width}×${size.height}`, () => {
-    test.use({ viewport: size });
+for (const { who, persona, scrollsAt } of SIDEBAR_CASES) {
+  test(`the sidebar, ${who}: the head and the account in sight at every height, the sections scrolling between them where short`, async ({ page, context }) => {
+    const errors = watchForErrors(page);
+    await actAs(context, persona);
+    await page.setViewportSize(SIDEBAR_SIZES[0]);
+    await page.goto('/v2/');
+    await expect(page.locator('main h1')).toBeVisible(OPENING);
+    const sidebar = page.getByRole('banner');
+    const head = sidebar.locator('[data-slot="sidebar-head"]');
+    const foot = sidebar.locator('[data-slot="sidebar-account"]');
+    const list = sections(page);
+    const last = list.getByRole('link', { name: 'الإعدادات', exact: true });
 
-    for (const { who, query, branches, scrollsAt } of SIDEBAR_CASES) {
+    for (const size of SIDEBAR_SIZES) {
       const scrolls = (scrollsAt as readonly number[]).includes(size.width);
-      test(`${who}: the head and the account in sight, the sections ${scrolls ? 'scrolling between them' : 'all shown'}`, async ({ page }) => {
-        const errors = watchForErrors(page);
-        await page.goto(`/v2/?${query}`);
-        await expect(title(page, 'اليوم')).toBeVisible();
-        const sidebar = page.getByRole('banner');
-        const head = sidebar.locator('[data-slot="sidebar-head"]');
-        const foot = sidebar.locator('[data-slot="sidebar-account"]');
-        const list = sections(page);
-        const last = list.getByRole('link', { name: 'الإعدادات', exact: true });
+      await test.step(`${size.width}×${size.height}: ${scrolls ? 'scrolling' : 'all shown'}`, async () => {
+        await page.setViewportSize(size);
+        await list.evaluate((nav) => nav.scrollTo({ top: 0 }));
 
         // Nothing scrolled yet: the head and the account are whole on screen.
         await expect(head.getByRole('link', { name: 'PIXA' })).toBeInViewport({ ratio: 1 });
-        if (branches > 1) await expect(head.getByRole('button', { name: /^الفرع: / })).toBeInViewport({ ratio: 1 });
+        if (ROLES[persona].branches) await expect(head.getByRole('button', { name: /^الفرع: / })).toBeInViewport({ ratio: 1 });
         await expect(head.getByRole('button', { name: /ابحث/ })).toBeInViewport({ ratio: 1 });
         await expect(foot.getByRole('button')).toBeInViewport({ ratio: 1 });
         await expect(head).toHaveCSS('border-bottom-color', NO_LINE);
@@ -426,55 +464,57 @@ for (const size of SIDEBAR_SIZES) {
           await expect(foot).toHaveCSS('border-top-color', NO_LINE);
         }
         expect(await smallTargets(page)).toEqual([]);
-        expect(errors).toEqual([]);
+
+        if (persona === 'owner' && size.height < 700) {
+          // A section reached by search is brought into sight in the list.
+          await list.evaluate((nav) => nav.scrollTo({ top: 0 }));
+          await expect(last).not.toBeInViewport({ ratio: 1 });
+          await page.keyboard.press('ControlOrMeta+KeyK');
+          const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
+          await search.getByRole('combobox').fill('الإعدادات');
+          await expect(search.getByRole('option').first()).toHaveAccessibleName('الإعدادات');
+          await page.keyboard.press('Enter');
+          await expect(search).toBeHidden();
+          await expect(title(page, 'المحل')).toBeVisible();
+          await expect(last).toHaveAttribute('aria-current', 'page');
+          await expect(last).toBeInViewport({ ratio: 1 });
+        }
       });
     }
-
-    if (size.height < 700) {
-      test('a section reached by search is brought into sight in the list', async ({ page }) => {
-        await page.goto('/v2/?as=owner&branches=2');
-        await expect(title(page, 'اليوم')).toBeVisible();
-        const settings = sections(page).getByRole('link', { name: 'الإعدادات', exact: true });
-        await expect(settings).not.toBeInViewport({ ratio: 1 });
-
-        await page.keyboard.press('ControlOrMeta+KeyK');
-        const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
-        await search.getByRole('combobox').fill('الإعدادات');
-        await expect(search.getByRole('option').first()).toHaveAccessibleName('الإعدادات');
-        await page.keyboard.press('Enter');
-        await expect(title(page, 'المحل')).toBeVisible();
-        await expect(settings).toHaveAttribute('aria-current', 'page');
-        await expect(settings).toBeInViewport({ ratio: 1 });
-      });
-    }
+    expect(errors).toEqual([]);
   });
 }
 
-test('a screen the role does not include, opened by its address, says so and leads back', async ({ page }) => {
+test('a screen the role does not include, opened by its address, says so and leads back', async ({ page, context }) => {
   const errors = watchForErrors(page);
-  await page.goto('/v2/?as=cashier');
-  await expect(title(page, 'البيع')).toBeVisible();
+  await actAs(context, 'cashier');
+  await page.goto('/v2/');
+  await expect(title(page, 'البيع')).toBeVisible(OPENING);
 
   await page.goto('/v2/reports/vat');
-  await expect(title(page, 'لا تستطيع فتح «الضريبة»')).toBeVisible();
+  await expect(title(page, 'لا تستطيع فتح «الضريبة»')).toBeVisible(OPENING);
   await page.getByRole('link', { name: 'ارجع إلى «البيع»' }).click();
   await expectPath(page, '/v2/sell');
   expect(errors).toEqual([]);
 });
 
 test('a shop in read-only mode says so at the top of its screens, with the owner’s way to pay', async ({ page }) => {
-  await page.goto('/v2/?as=owner&shop=read_only');
-  await expect(title(page, 'اليوم')).toBeVisible();
-  await expect(page.getByText('المحل في وضع القراءة لأن الاشتراك متوقف')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'ادفع الاشتراك' })).toBeVisible();
+  const errors = watchForErrors(page);
+  await page.goto('/v2/');
+  await expect(title(page, 'اليوم')).toBeVisible(OPENING);
+  await expect(page.getByText(READ_ONLY)).toHaveCount(0);
 
-  await page.goto('/v2/inventory/products');
+  // The demo's tool, as its toolbar will (M0.2): the plan's grace ended yesterday.
+  await runDemoTool(page, 'demo_toggle_addon', { addon_key: 'base', state: 'lapsed' });
+  await expect(page.getByText(READ_ONLY)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'ادفع الاشتراك' })).toHaveAttribute('href', '/v2/settings/subscription');
+
+  await sections(page).getByRole('link', { name: 'المخزون', exact: true }).click();
   await expect(title(page, 'الأصناف')).toBeVisible();
-  await expect(page.getByText('المحل في وضع القراءة لأن الاشتراك متوقف')).toBeVisible();
-});
+  await expect(page.getByText(READ_ONLY)).toBeVisible();
 
-test('signed in, in no shop yet: it says so, with no menu', async ({ page }) => {
-  await page.goto('/v2/?shop=none');
-  await expect(title(page, 'لم تنضم إلى محل بعد')).toBeVisible();
-  await expect(sections(page)).toHaveCount(0);
+  // Paid again: the notice goes, everywhere.
+  await runDemoTool(page, 'demo_toggle_addon', { addon_key: 'base', state: 'active' });
+  await expect(page.getByText(READ_ONLY)).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

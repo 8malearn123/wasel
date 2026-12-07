@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { Fragment, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import {
   BackendProvider,
   ClockProvider,
@@ -116,21 +116,26 @@ function SessionGate({ adapter, persona, children }: { adapter: SessionAdapter; 
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   // Each start over is a new run: its session is a new answer, even as the same persona.
   const [run, setRun] = useState(0);
   const session = useSessionQuery(persona, run);
   const key = `${persona ?? ''}:${run}`;
   const error = useErrorText(session.data === undefined ? session.error : null);
 
-  // A new persona (here or in another tab) or a new run: once its session is in, open where the member starts,
-  // before the screen is drawn, so the last screen never shows to someone it is not for.
-  const shownKey = useRef(key);
-  const landed = session.data !== undefined && !session.isPlaceholderData;
+  // The session on screen, and whose it is. The first one opens wherever the member asked for; each refetch
+  // takes its place. A new persona's (here or in another tab) or a new run's changes hands only at '/', so no
+  // screen ever shows to someone it is not for: once it is in, the frame goes to '/' with the last session
+  // still on screen, and there the new one opens where its member starts, in a frame of its own (selling's
+  // way out, an open sheet: nothing of the last member's stays).
+  const [shown, setShown] = useState<{ key: string; session: SessionOutput } | null>(null);
+  const landed = session.data !== undefined && !session.isPlaceholderData ? session.data : null;
+  const takesOver = shown === null || (shown.key === key ? shown.session !== landed : pathname === '/');
+  if (landed !== null && takesOver) setShown({ key, session: landed });
+  const switching = landed !== null && shown !== null && shown.key !== key;
   useLayoutEffect(() => {
-    if (!landed || shownKey.current === key) return;
-    shownKey.current = key;
-    void navigate('/');
-  }, [landed, key, navigate]);
+    if (switching) void navigate('/');
+  }, [switching, navigate]);
 
   const controls = useMemo<DemoControls>(
     () => ({
@@ -153,11 +158,13 @@ function SessionGate({ adapter, persona, children }: { adapter: SessionAdapter; 
   if (error !== null) {
     return <BootFailed title={error.message} fix={error.hint ?? ''} action={<ReloadButton label={t('demo.reload')} />} />;
   }
-  if (session.data === undefined) return <BootScreen />;
+  if (shown === null) return <BootScreen />;
   return (
-    <FrameSessionContext value={session.data}>
+    <FrameSessionContext value={shown.session}>
       <BranchScope>
-        <DemoControlsContext value={controls}>{children}</DemoControlsContext>
+        <DemoControlsContext value={controls}>
+          <Fragment key={shown.key}>{children}</Fragment>
+        </DemoControlsContext>
       </BranchScope>
     </FrameSessionContext>
   );

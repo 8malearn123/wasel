@@ -72,6 +72,17 @@ describe('router', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'الصيانة' })).toBeDefined();
   });
 
+  // The demo's shop has every add-on, so the «+» is the fixtures' (e2e cannot reach it).
+  it('leads the owner’s «+» on a section the shop never added to its add-on', async () => {
+    const router = renderAt('/v2');
+    await screen.findByRole('heading', { level: 1, name: 'اليوم' });
+    fireEvent.click(screen.getByRole('button', { name: 'المزيد' }));
+    const more = await screen.findByRole('dialog', { name: 'المزيد' });
+    fireEvent.click(within(more).getByRole('link', { name: 'المتجر الإلكتروني، إضافة غير مفعّلة' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'المتجر الإلكتروني' })).toBeDefined();
+    expect(router.state.location.pathname).toBe('/v2/addons/online_store');
+  });
+
   it('shows the in-app 404 for an unknown deep link, inside the frame', async () => {
     renderAt('/v2/x/y');
     expect(await screen.findByRole('heading', { level: 1, name: NOT_FOUND })).toBeDefined();
@@ -138,6 +149,9 @@ describe('the session under the frame', () => {
     await screen.findByRole('heading', { level: 1, name: 'الأصناف' });
     fireEvent.click(screen.getByRole('button', { name: 'المزيد' }));
     const more = await screen.findByRole('dialog', { name: 'المزيد' });
+    // Who, as what, in which shop.
+    expect(within(more).getByText('عبدالله')).toBeDefined();
+    expect(within(more).getByText('مالك · النخبة للجوالات')).toBeDefined();
     const owner = within(more).getByRole('button', { name: 'جرّب كمالك' });
     expect(owner.getAttribute('aria-pressed')).toBe('true');
 
@@ -145,6 +159,30 @@ describe('the session under the frame', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'البيع' })).toBeDefined();
     expect(router.state.location.pathname).toBe('/v2/sell');
     expect(screen.getByText('تجرّب الآن ككاشير')).toBeDefined();
+  });
+
+  it('never shows the cashier the owner’s screen they cannot open, and gives them their own way out of selling', async () => {
+    const router = renderAt('/v2/reports/vat');
+    await screen.findByRole('heading', { level: 1, name: 'الضريبة' });
+    // Every title the page holds from now on, at each change.
+    const titles: string[] = [];
+    const observer = new MutationObserver(() => {
+      for (const h1 of document.querySelectorAll('h1')) titles.push(h1.textContent ?? '');
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'المزيد' }));
+    const more = await screen.findByRole('dialog', { name: 'المزيد' });
+    fireEvent.click(within(more).getByRole('button', { name: 'جرّب ككاشير' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'البيع' })).toBeDefined();
+    observer.disconnect();
+    expect(titles).toContain('البيع');
+    expect(titles.filter((title) => title.startsWith('لا تستطيع'))).toEqual([]);
+
+    // The owner's last screen is not the cashier's to go back to.
+    fireEvent.click(screen.getByRole('link', { name: 'اخرج من البيع' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'الفواتير' })).toBeDefined();
+    expect(router.state.location.pathname).toBe('/v2/sales/invoices');
   });
 
   it('starts the demo over only once asked, then opens where the owner starts', async () => {

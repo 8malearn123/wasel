@@ -1,7 +1,91 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { DEMO_DB, DEMO_PERSONAS, type DemoPersona } from '../../src/backend/adapters/pglite/demo-db.generated';
+import { channelName, type Broadcast, type OpenInfo, type Request } from '../../src/backend/adapters/pglite/protocol';
+import type { Session } from '../../src/backend/adapters/pglite/rpc';
+import type { Json } from '../../src/backend/rpc-error';
 
 export const GALLERY = '/v2/dev/ui';
+
+/**
+ * The frame opens on the demo (src/app/session-root.tsx). Every test has a
+ * new browser context, so its first opening is cold: the engine and the
+ * snapshot from the local server, seconds in CI. The opening after a reload
+ * reads this browser's copy (IndexedDB) instead.
+ */
+export const OPENING = { timeout: 60_000 };
+
+/*
+ * The demo adapter's own (src/backend/adapters/pglite/client.ts:
+ * personaStorageKey, personaSession). Not imported: client.ts brings the
+ * port, and with it the app's React, into the tests' Node typecheck.
+ */
+const PERSONA_KEY = `${DEMO_DB.name}:persona`;
+const sessionOf = (persona: DemoPersona): Session => ({
+  role: 'authenticated',
+  claims: { sub: DEMO_PERSONAS[persona], role: 'authenticated', user_metadata: {} },
+});
+
+/**
+ * From the context's next page on, the demo acts as `persona`, as if chosen
+ * in the account menu: the demo keeps it for the browser (localStorage, D31).
+ * Only where none is kept yet, so a switch during the test outlives its reloads.
+ */
+export async function actAs(context: BrowserContext, persona: DemoPersona) {
+  await context.addInitScript(
+    ([key, value]) => {
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
+    },
+    [PERSONA_KEY, persona] as const,
+  );
+}
+
+/** Sends a request to the demo's database on the open page, as its tabs do (protocol.ts), and returns the answer. */
+async function askDemo<T>(page: Page, request: Request): Promise<T> {
+  const answer: unknown = await page.evaluate(
+    async ({ channel, sent }) => {
+      const request = JSON.parse(sent) as { id: string };
+      const bc = new BroadcastChannel(channel);
+      try {
+        return await new Promise<unknown>((resolve, reject) => {
+          bc.onmessage = (event: MessageEvent<Broadcast>) => {
+            const message = event.data;
+            if (message.t !== 'ret' || message.id !== request.id) return;
+            if (message.ok) resolve(message.value);
+            else reject(new Error(`${message.error.key}: ${JSON.stringify(message.error.details)}`));
+          };
+          bc.postMessage(request);
+        });
+      } finally {
+        bc.close();
+      }
+    },
+    // As text: the page gets it as sent, and its type stays out of evaluate's.
+    { channel: channelName(DEMO_DB.name), sent: JSON.stringify(request) },
+  );
+  return answer as T;
+}
+
+/**
+ * Runs one of the demo's tools (db/pglite/demo.sql: demo_toggle_addon,
+ * demo_set_clock…) on the open demo, as `as`, the way another tab would:
+ * the page sees the change and refetches what it shows. Until the demo's
+ * toolbar (M0.2), the e2e tests' way to put the shop in a state.
+ */
+export async function runDemoTool(page: Page, name: string, params: Record<string, Json>, as: DemoPersona = 'owner') {
+  return await askDemo<{ data: Json }>(page, {
+    t: 'call',
+    id: crypto.randomUUID(),
+    name,
+    params: { idempotency_key: crypto.randomUUID(), ...params },
+    session: sessionOf(as),
+  });
+}
+
+/** How the demo's database opened on this page: from the build's snapshot, or this browser's copy. */
+export async function demoOpening(page: Page): Promise<OpenInfo> {
+  return await askDemo<OpenInfo>(page, { t: 'status', id: crypto.randomUUID() });
+}
 
 /** The gallery's pages: the path under /v2/dev/ui, and the name of its link. */
 export const galleryPages = [

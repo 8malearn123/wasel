@@ -21,15 +21,22 @@ import { useLayoutRole } from './frame-hooks';
 // Asked for rarely: it loads the first time.
 const StartOverDialog = lazy(async () => ({ default: (await import('./start-over-dialog')).StartOverDialog }));
 
-/** The member's name and role as the frame shows them: a built-in role by its name, a custom one by the shop's. */
-function useWho(): { name: string; role: string } {
+/**
+ * The member's name and role as the frame shows them: a built-in role by its
+ * name, a custom one by the shop's. `where`: the role, then the shop it is
+ * in, the one line that says which shop the frame is working in.
+ */
+function useWho(): { name: string; role: string; where: string } {
   const t = useT();
   const session = useFrameSession();
   const layoutRole = useLayoutRole();
-  const role = activeMembership(session)?.role ?? '';
+  const membership = activeMembership(session);
+  const role = membership?.role ?? '';
+  const roleName = layoutRole === 'owner' ? t('roles.owner') : isSystemRole(role) ? t(`roles.${role}`) : role;
   return {
     name: session.user.name,
-    role: layoutRole === 'owner' ? t('roles.owner') : isSystemRole(role) ? t(`roles.${role}`) : role,
+    role: roleName,
+    where: membership === undefined ? roleName : `${roleName} · ${membership.shop_name}`,
   };
 }
 
@@ -79,7 +86,7 @@ export function AccountMenu() {
           <Avatar name={who.name} />
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-15 font-semibold text-ink">{who.name}</span>
-            <span className="truncate text-13 text-ink-2">{who.role}</span>
+            <span className="truncate text-13 text-ink-2">{who.where}</span>
           </span>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start">
@@ -147,7 +154,7 @@ export function AccountBlock({ onLeave }: { onLeave?: () => void }) {
         <Avatar name={who.name} />
         <div className="flex min-w-0 flex-col">
           <p className="truncate text-15 font-semibold text-ink">{who.name}</p>
-          <p className="truncate text-13 text-ink-2">{who.role}</p>
+          <p className="truncate text-13 text-ink-2">{who.where}</p>
         </div>
       </div>
       {demo === null ? null : (
