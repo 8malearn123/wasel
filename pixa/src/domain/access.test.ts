@@ -116,12 +116,18 @@ describe('decideAddonGate', () => {
 
   it('offers the owner the add-on, at its price from list_addons', () => {
     const access = readAccess(session({ repairs: 'none', entitled: false }), addons);
-    expect(decideAddonGate(access, 'repairs')).toEqual({ kind: 'offer', addonKey: 'repairs', price: 4900, hadIt: false });
+    expect(decideAddonGate(access, 'repairs')).toEqual({
+      kind: 'offer',
+      addonKey: 'repairs',
+      price: 4900,
+      priceWithVat: 5635,
+      hadIt: false,
+    });
   });
 
   it('offers it without a price until list_addons has loaded', () => {
     const access = readAccess(session({ repairs: 'none', entitled: false }));
-    expect(decideAddonGate(access, 'repairs')).toMatchObject({ kind: 'offer', price: null });
+    expect(decideAddonGate(access, 'repairs')).toMatchObject({ kind: 'offer', price: null, priceWithVat: null });
   });
 
   it('tells the team the shop does not have it, without prices', () => {

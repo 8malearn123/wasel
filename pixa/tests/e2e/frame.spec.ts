@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { DemoPersona } from '../../src/backend/adapters/pglite/demo-db.generated';
-import { actAs, blockingViolations, OPENING, runDemoTool, watchForErrors } from './support';
+import { actAs, blockingViolations, OPENING, runDemoTool, smallTargets, watchForErrors } from './support';
 
 /*
  * The frame (plan 2.5, docs/design/ia.md) at the four widths it is drawn
@@ -144,26 +144,6 @@ async function scanWithReader(page: Page, value: string) {
     }
     press('Enter', 'Enter');
   }, value);
-}
-
-/**
- * Every control on screen smaller than 44px either way. Hidden ones (the
- * skip link until it has focus) are not targets.
- */
-function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const controls = document.querySelectorAll<HTMLElement>(
-      'a[href], button, input:not([type="hidden"]):not(.sr-only):not([aria-hidden="true"]), [role="option"], [role="menuitem"], [role="menuitemradio"]',
-    );
-    return [...controls]
-      .filter((control) => control.getClientRects().length > 0 && !control.classList.contains('sr-only'))
-      .map((control) => ({ control, box: control.getBoundingClientRect() }))
-      .filter(({ box }) => box.height < 44 || box.width < 44)
-      .map(
-        ({ control, box }) =>
-          `${control.tagName.toLowerCase()} «${control.getAttribute('aria-label') ?? control.textContent?.trim() ?? ''}» ${Math.round(box.width)}×${Math.round(box.height)}`,
-      );
-  });
 }
 
 for (const [persona, expected] of Object.entries(ROLES) as [DemoPersona, RoleCase][]) {

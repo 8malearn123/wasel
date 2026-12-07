@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ar } from '../../src/i18n/catalogs/ar';
+import { en } from '../../src/i18n/catalogs/en';
 
 /*
  * The demo's database in the browser (plan 3.4, docs/spikes/pglite.md): the
@@ -90,16 +91,18 @@ test('an error reads in the app’s language, and follows a switch', async ({ pa
   await page.getByRole('button', { name: ar.roles.cashier, exact: true }).click();
   await expect(page.getByTestId('demo-persona')).toHaveText(ar.roles.cashier);
 
-  // A cashier may not change the shop: the database says permission_denied.
+  // A cashier may not change the shop: the database says permission_denied, and the screen names the
+  // permission in words, never by its key.
   await page.getByLabel(ar.demo.shopName).fill('ممنوع');
   await page.getByRole('button', { name: ar.actions.save.label }).click();
   const heading = page.getByRole('heading', { level: 3 });
-  await expect(heading).toContainText('لا تملك صلاحية');
-  await expect(heading).toContainText('shop.settings');
+  await expect(heading).toHaveText(`لا تملك صلاحية «${ar.permissions.shop.settings}».`);
+  await expect(heading).not.toContainText('shop.settings');
   await expect(page.getByText(ar.errors.permission_denied.hint)).toBeVisible();
 
   await page.getByRole('button', { name: 'English' }).click();
-  await expect(heading).toHaveText('You do not have the "shop.settings" permission.');
+  await expect(heading).toHaveText(`You do not have the "${en.permissions.shop.settings}" permission.`);
+  await expect(heading).not.toContainText('shop.settings');
   await expect(page.getByTestId('demo-shop-name')).toHaveText(SEED_SHOP);
 });
 

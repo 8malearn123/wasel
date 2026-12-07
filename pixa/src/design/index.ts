@@ -75,6 +75,8 @@ export { createWedgeDetector, WEDGE_DEFAULTS, type WedgeDetector, type WedgeKey,
 export { useAccess } from './access/access-context';
 export { AccessProvider, type AccessProviderProps } from './access/access-provider';
 export { AddonGate, type AddonGateProps } from './access/addon-gate';
+export { AddonIcon } from './access/gate-parts';
+export { MonthlyPrice, type MonthlyPriceProps } from './access/monthly-price';
 export { PermissionGate, type ActionGrant, type HeldActionProps, type PermissionGateProps } from './access/permission-gate';
 export { ReadOnlyNotice } from './access/read-only-notice';
 
@@ -121,6 +123,7 @@ export {
 export * from './ui/checkbox';
 export * from './ui/dialog';
 export * from './ui/dropdown-menu';
+export * from './ui/radio-group';
 export * from './ui/sheet';
 export * from './ui/tabs';
 export * from './ui/tooltip';

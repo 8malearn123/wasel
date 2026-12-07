@@ -135,6 +135,8 @@ export interface AccessStrings {
   add: string;
   /** After the price: «شهريًا، قبل الضريبة». */
   perMonth: string;
+  /** After the VAT-inclusive price, beside it (D13): «شاملة الضريبة». */
+  withVat: string;
   /** What the team sees, without prices: «هذه الميزة غير مفعّلة في محلك». */
   notInShop: string;
   /** How the team gets it. */

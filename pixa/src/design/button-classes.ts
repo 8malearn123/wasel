@@ -10,9 +10,12 @@ export type ButtonSize = 'md' | 'lg';
  *
  * Inside a money surface (`money:`) secondary and quiet turn navy: the only
  * place a navy button may appear (direction.md rule 2).
+ *
+ * Primary brightens under the pointer, in both themes. Faded instead (`act/90`)
+ * it took the dark panel's color, and its text fell to 4.2:1.
  */
 export const buttonVariantClasses: Record<ButtonVariant, string> = {
-  primary: 'bg-act text-on-act not-money:hover:bg-act/90',
+  primary: 'bg-act text-on-act not-money:hover:brightness-110',
   secondary:
     'border border-line bg-panel text-ink not-money:hover:bg-surface money:border-transparent money:bg-navy-2 money:text-on-navy money:hover:bg-navy-3',
   quiet: 'bg-transparent text-ink hover:bg-ink/5 money:text-on-navy money:hover:bg-on-navy/10',

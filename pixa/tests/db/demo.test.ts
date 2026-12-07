@@ -292,6 +292,22 @@ describe.runIf(onPglite)('the demo', () => {
     });
   });
 
+  it('an add-on added back in the shop’s trial joins that trial, until it ends', async () => {
+    const shop = await demoShop();
+    const [plan] = await db().sql<{ status: string; ends: string }>(
+      `select s.status, s.trial_ends_at::text as ends from app.shop_subscription s where s.shop_id = $1`,
+      [shop],
+    );
+    expect(plan?.status).toBe('trialing');
+    await demo('demo_toggle_addon', { addon_key: 'online_store', state: 'canceled' });
+    await demo('demo_toggle_addon', { addon_key: 'online_store', state: 'trialing' });
+    const [addon] = await db().sql<{ status: string; ends: string }>(
+      `select sa.status, sa.trial_ends_at::text as ends from app.shop_addons sa where sa.shop_id = $1 and sa.addon_key = 'online_store'`,
+      [shop],
+    );
+    expect(addon).toEqual({ status: 'trialing', ends: plan?.ends });
+  });
+
   it('extra branches cannot go below the branches in use', async () => {
     // The seed's shop has two branches: «فرع الملز» is its paid extra branch.
     const two = await demo<{ features: { key: string; entitled: boolean }[] }>('demo_toggle_addon', {

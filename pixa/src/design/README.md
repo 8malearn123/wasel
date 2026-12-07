@@ -45,6 +45,7 @@ spacing, radii, the shadow, motion, breakpoints and containers.
 | Radii | `rounded-8` tags, `rounded-12` buttons and fields, `rounded-18` panels, `rounded-22` money surfaces and sheets, `rounded-pixel` LifeLine squares |
 | Shadow | `shadow-float` only, for menus, dialogs, sheets and tooltips |
 | Motion | `transition` takes 150ms (state changes); add `duration-sheet` for 250ms (dialogs and sheets). Everything stops under «reduce motion», the spinner included |
+| Containers | A screen lays out by its own width, not the window's (the sidebar takes 240px from 1024px): `@container`, then `@dialog:` 448, `@prose:` 640, `@split:` 864 (a main column and a side panel side by side: 1180px and up with the sidebar), `@page:` 1200. The same steps are max widths: `max-w-dialog`, `max-w-prose`, `max-w-sheet` |
 
 ### Light and dark
 
@@ -143,7 +144,9 @@ silently), conflicting, duplicate and deprecated classes. It reads `className`,
 | `NumPad` | An amount on screen keys or the keyboard, in integer halalas, with quick amounts. See [Amounts and scans](#amounts-and-scans) |
 | `ScanInput`, `useWedgeScanner` | A barcode scanner in a field, or anywhere on a screen: IMEI, EAN-13, UPC-A or text. See [Amounts and scans](#amounts-and-scans) |
 | `AccessProvider`, `useAccess()`, `AddonGate`, `PermissionGate`, `ReadOnlyNotice` | What the member may do and the shop may use: offers, held actions, read-only mode. See [Access](#access) |
+| `MonthlyPrice` | A price of PIXA's own (D13): before VAT, with the VAT-inclusive one beside it, both from the database. `per` for one sold by quantity («لكل فرع شهريًا»). The owner's only: the team gets no prices. See [Access](#access) |
 | `Checkbox` (`ui/`) | Base UI's, a 24px box in a 44px target |
+| `RadioGroup`, `RadioItem` (`ui/`) | One choice of a few, all in sight: a 24px circle in a 44px target that takes its words too; the arrows move between the choices |
 | `Dialog`, `DropdownMenu`, `Tabs`, `Tooltip` (`ui/`) | shadcn/ui's, on Base UI, restyled with the tokens. `DropdownMenuRadioGroup`/`RadioItem` for a choice in a menu |
 
 ### Base UI
@@ -331,8 +334,10 @@ the screens from offering what it would refuse.
 - **`<AddonGate feature="repairs">`**, for content that needs a feature:
   - the shop has it: the content;
   - the owner, without it: the add-on's icon, name, one sentence
-    (`addonPitches`), its price from `list_addons` («49 ر.س شهريًا، قبل
-    الضريبة»), and «أضف» to `/addons/<key>` (read as «أضف الصيانة»);
+    (`addonPitches`), its price from `list_addons` before VAT and with it,
+    in `<MonthlyPrice>` («49 ر.س شهريًا، قبل الضريبة», then «56.35 ر.س
+    شاملة الضريبة», D13), and «أضف» to `/addons/<key>` (read as «أضف
+    الصيانة»);
   - the team: «هذه الميزة غير مفعّلة في محلك», and to ask the owner. No
     prices: the server sends the team none;
   - an add-on that ended: its data stays readable, under a notice with the

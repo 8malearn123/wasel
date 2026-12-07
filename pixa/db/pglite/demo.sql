@@ -1157,7 +1157,14 @@ begin
     else
       v_quantity := 1;
     end if;
-    v_dates := private.demo_row_dates(v_state, v_now, v_row.trial_ends_at, v_sub.cycle = 'annual');
+    -- Added back while the shop is in its trial, an add-on joins the shop's
+    -- trial until it ends, as add_addon does (contracts 3.10), rather than
+    -- starting a trial of its own.
+    v_dates := private.demo_row_dates(
+      v_state, v_now,
+      case when v_state = 'trialing' and v_sub.status = 'trialing' and v_sub.trial_ends_at > v_now
+           then v_sub.trial_ends_at else v_row.trial_ends_at end,
+      v_sub.cycle = 'annual');
     insert into app.shop_addons as sa (
       shop_id, addon_key, status, quantity, trial_ends_at, current_period_start, current_period_end,
       grace_ends_at, trial_used

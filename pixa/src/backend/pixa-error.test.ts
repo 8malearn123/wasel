@@ -19,21 +19,31 @@ afterEach(async () => {
 describe('PixaError', () => {
   it('reads in the app’s language, with each value isolated so it keeps its order', () => {
     const error = denied();
-    expect(error.message).toBe(`لا تملك صلاحية «${FSI}shop.settings${PDI}».`);
+    expect(error.message).toBe('لا تملك صلاحية «ملف المحل والإيصال والإعدادات».');
     expect(error.hint).toBe('اطلب الصلاحية من المالك، أو اطلب من مدير تنفيذ الإجراء.');
     expect(error).toMatchObject({ name: 'PixaError', key: 'permission_denied', code: '42501', retryable: false });
   });
 
   it('is written again in another language', () => {
     expect(denied().describe('en')).toEqual({
-      message: 'You do not have the "shop.settings" permission.',
+      message: 'You do not have the "Shop profile, receipt and settings" permission.',
       hint: 'Ask the owner for it, or ask a manager to do this.',
     });
   });
 
   it('is made in the language of the moment', async () => {
     await setLanguage('en');
-    expect(denied().message).toBe('You do not have the "shop.settings" permission.');
+    expect(denied().message).toBe('You do not have the "Shop profile, receipt and settings" permission.');
+  });
+
+  it('names a permission in words, never by its key; an unknown key stays as sent, isolated', () => {
+    const forbidden = new PixaError(new RpcError('role_permission_forbidden', 'P0001', { perm: 'billing.manage' }, false));
+    expect(forbidden.message).toBe('«الاشتراك والإضافات والدفع» للمالك وحده.');
+    const unknown = new PixaError(new RpcError('permission_denied', '42501', { perm: 'future.thing' }, false));
+    expect(unknown.message).toBe(`لا تملك صلاحية «${FSI}future.thing${PDI}».`);
+    // Mixed scripts keep their order.
+    const imei = new PixaError(new RpcError('permission_denied', '42501', { perm: 'inventory.adjust' }, false));
+    expect(imei.message).toBe(`لا تملك صلاحية «${FSI}تسوية المخزون والإتلاف وتصحيح الـIMEI${PDI}».`);
   });
 
   it('names the entity, and writes numbers with the language’s separators', () => {

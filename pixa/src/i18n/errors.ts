@@ -25,19 +25,30 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A permission's name in the language, by its key (`pos.discount`), or undefined for a key the catalog lacks. */
+function permissionName(key: string, catalog: Catalog): string | undefined {
+  const [module = '', action = '', ...rest] = key.split('.');
+  if (rest.length > 0) return undefined;
+  const modules = catalog.permissions as Readonly<Record<string, Readonly<Record<string, string | undefined>> | undefined>>;
+  return Object.hasOwn(modules, module) ? modules[module]?.[action] : undefined;
+}
+
 /**
  * One `details` value written into a sentence. A number gets the language's
  * digits and separators; a text is isolated, so an IMEI, a phone number or a
  * code keeps its order in Arabic; `entity` is named in the language
- * («الدور», "the role"). Anything else leaves its `{placeholder}` as written,
- * as t() does, so a gap shows up instead of vanishing.
+ * («الدور», "the role"), and so is `perm` («الخصم على البيع», never
+ * `pos.discount`). Anything else leaves its `{placeholder}` as written, as
+ * t() does, so a gap shows up instead of vanishing.
  */
 function render(name: string, value: unknown, language: Language, catalog: Catalog): string | undefined {
   if (typeof value === 'number') return formatNumber(value, language);
   if (typeof value === 'string') {
     const entities = catalog.entities as Readonly<Record<string, string | undefined>>;
     const entity = name === 'entity' ? entities[value] : undefined;
-    return entity ?? isolateText(value, DIRECTIONS[language]);
+    if (entity !== undefined) return entity;
+    const permission = name === 'perm' ? permissionName(value, catalog) : undefined;
+    return isolateText(permission ?? value, DIRECTIONS[language]);
   }
   if (typeof value === 'boolean') return isolateText(String(value), DIRECTIONS[language]);
   if (Array.isArray(value)) {

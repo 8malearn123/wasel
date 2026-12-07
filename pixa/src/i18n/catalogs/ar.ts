@@ -238,6 +238,71 @@ export const ar = {
     accountant: 'محاسب',
   },
 
+  /**
+   * The permissions of contracts 2.3, by their database keys: `pos.discount`
+   * is `permissions.pos.discount`. In plain words, for a role's editor and for
+   * the errors that name one (`permission_denied`, `role_permission_forbidden`).
+   */
+  permissions: {
+    shop: { settings: 'ملف المحل والإيصال والإعدادات' },
+    team: { manage: 'دعوة الأعضاء وأدوارهم وفروعهم' },
+    roles: { manage: 'الأدوار المخصصة' },
+    billing: { manage: 'الاشتراك والإضافات والدفع' },
+    branches: { manage: 'إنشاء الفروع وتعديلها وإيقافها' },
+    audit: { view: 'سجل التدقيق' },
+    data: { export: 'تصدير بيانات المحل' },
+    catalog: { view: 'رؤية الأصناف وأسعارها', manage: 'إضافة الأصناف وتعديل أسعارها وتصنيفاتها' },
+    inventory: {
+      view: 'رؤية المخزون والأجهزة وسيرتها',
+      receive: 'استلام البضاعة',
+      adjust: 'تسوية المخزون والإتلاف وتصحيح الـIMEI',
+    },
+    stocktake: { count: 'بدء الجرد والعدّ', apply: 'اعتماد فروق الجرد' },
+    cost: { view: 'رؤية التكلفة والربح وقيمة المخزون' },
+    import: { run: 'الاستيراد من Excel' },
+    pos: { sell: 'البيع وتعليق السلة', discount: 'الخصم على البيع', price_override: 'تغيير سعر الصنف عند البيع' },
+    shift: {
+      open: 'فتح الوردية',
+      cash_move: 'إدخال النقد إلى الدرج وإخراجه',
+      close: 'عدّ الدرج وإقفال الوردية بلا فرق',
+      review: 'مراجعة فروق الورديات وإقفال ورديات غيره',
+    },
+    sales: { view_all: 'كل المبيعات، لا مبيعات ورديته وحدها' },
+    invoices: { adjust: 'تعديل فاتورة صدرت بإشعار دائن أو مدين' },
+    returns: { create: 'المرتجع ورد المال' },
+    customers: {
+      view: 'رؤية العملاء وسجلهم',
+      manage: 'إضافة العملاء وتعديلهم',
+      privacy: 'تصدير بيانات العميل وإخفاء هويته',
+    },
+    trade_in: {
+      create: 'بدء شراء المستعمل وتقييمه',
+      accept: 'قبول شراء المستعمل ودفع ثمنه',
+      prices: 'أسعار شراء المستعمل',
+    },
+    repairs: {
+      view: 'رؤية تذاكر الصيانة ولوحتها',
+      intake: 'استلام جهاز للصيانة',
+      diagnose: 'التشخيص والتقدير',
+      work: 'الإصلاح والقطع ورمز القفل',
+      qc: 'فحص الجودة',
+      deliver: 'العربون والتسليم والإغلاق بلا إصلاح',
+      manage: 'توزيع التذاكر وأولويتها وإعدادات الصيانة',
+    },
+    suppliers: { view: 'رؤية الموردين وكشوفهم', manage: 'إضافة الموردين وتعديلهم' },
+    purchasing: { order: 'أوامر الشراء', bill: 'فواتير الموردين', pay: 'دفعات الموردين', return: 'المرتجع للمورد' },
+    transfers: { create: 'إنشاء تحويل بين الفروع', ship: 'شحن التحويل', receive: 'استلام التحويل' },
+    reports: { view: 'تقارير المبيعات والورديات', vat: 'تقرير الضريبة' },
+    accounting: { view: 'القيود والتقارير المالية', manage: 'القيود اليدوية وربط الحسابات والإقفال والتصدير' },
+    expenses: { manage: 'المصروفات' },
+    store: { manage: 'إعداد المتجر وعرض الأصناف والشحن' },
+    orders: { view: 'رؤية طلبات المتجر', manage: 'تجهيز الطلبات وشحنها وتسليمها وإلغاؤها' },
+    loyalty: { manage: 'برنامج الولاء وتعديل النقاط' },
+    promotions: { manage: 'الكوبونات والعروض' },
+    campaigns: { manage: 'الحملات وإرسالها' },
+    messages: { send: 'إرسال الإيصال والتحديثات بواتساب' },
+  },
+
   /** The plan and the add-ons, by their database keys (contracts 2.2). Prices live in the database. */
   addons: {
     base: 'باقة PIXA',
@@ -257,6 +322,358 @@ export const ar = {
     loyalty_marketing: 'النقاط بثلاثة مستويات، والكوبونات، والعروض، والحملات.',
     accounting: 'مساحة المحاسب، وقيود الورديات، والمصروفات، والتقارير المالية، والتصدير لبرامج المحاسبة.',
     message_credits: 'إيصال واتساب، وتحديثات الصيانة، والحملات.',
+  },
+
+  /**
+   * «الإضافات» (ia.md), the owner's: each add-on with how it stands and its
+   * price, its own page, and «فاتورتك الشهرية» (`screens.addons.monthlyBill`).
+   * Prices and amounts come from the database: none is written here.
+   */
+  addonPages: {
+    /** Under the section's title. */
+    intro: 'الباقة تكفي يوم المحل كاملًا. أضف ما يحتاجه محلك، وأزله متى شئت.',
+    /** The list of add-ons, as read. */
+    list: 'إضافات PIXA',
+    /** How an add-on stands (`list_addons`' `effective_status`), on its badge. */
+    state: {
+      off: 'غير مفعّلة',
+      trial: 'في التجربة',
+      active: 'مفعّلة',
+      ending: 'تنتهي بنهاية الدورة',
+      pastDue: 'الدفع متأخر',
+      lapsed: 'متوقفة',
+      removed: 'أُزيلت',
+    },
+    /** One line under the badge. */
+    detail: {
+      /** Calendar days in the shop's time zone, by the database's clock. */
+      trialDays: pluralAr({
+        zero: 'تنتهي تجربتها اليوم',
+        one: 'تنتهي تجربتها غدًا',
+        two: 'تنتهي تجربتها بعد يومين',
+        few: 'تنتهي تجربتها بعد {count} أيام',
+        many: 'تنتهي تجربتها بعد {count} يومًا',
+        other: 'تنتهي تجربتها بعد {count} يوم',
+      }),
+      renews: 'تتجدد في {date}',
+      endsOn: 'تعمل حتى {date}، ولا تتجدد',
+      /** `{screen}` is «الاشتراك». */
+      pastDue: 'تعمل في مهلة الدفع. ادفع من «{screen}» قبل أن تتوقف.',
+      /** An add-on that ended: its data stays (contracts 1.9). */
+      kept: 'بياناتها باقية للقراءة',
+      /** «فرع إضافي»: how many the shop pays for. */
+      branches: pluralAr({
+        zero: 'بلا فروع مدفوعة',
+        one: 'فرع واحد مدفوع',
+        two: 'فرعان مدفوعان',
+        few: '{count} فروع مدفوعة',
+        many: '{count} فرعًا مدفوعًا',
+        other: '{count} فرع مدفوع',
+      }),
+    },
+    /** After the price of «فرع إضافي». */
+    perBranch: 'لكل فرع شهريًا، قبل الضريبة',
+    /** «رصيد الرسائل» has no monthly price. */
+    byUse: 'بالاستهلاك',
+    /** What the database counts for an add-on (`usage_hint`). */
+    usage: {
+      activeBranches: 'الفروع العاملة: {count}، والباقة تشمل فرعًا منها.',
+      creditBalance: 'الرصيد المتبقي: {count}',
+    },
+    creditsNote: 'رسالة الخدمة برصيد واحد، والتسويقية بخمسة. وأسعار باقات الرصيد تُحدد عند ربط واتساب.',
+
+    /** «فاتورتك الشهرية»: beside the list, and its own screen. */
+    bill: {
+      /** A line of «فرع إضافي»: «فرع إضافي × 2». */
+      quantity: '{name} × {count}',
+      subtotal: 'قبل الضريبة',
+      vat: 'ضريبة القيمة المضافة',
+      total: 'الإجمالي',
+      /** When the shop pays next (`next_charge_at`): in the trial, at its end. */
+      firstCharge: 'أول دفعة في {date}، عند نهاية التجربة، بما تبقيه منها.',
+      nextCharge: 'الدفعة القادمة في {date}.',
+      noCharge: 'لا دفعة قادمة.',
+      /** Under the total: how often it is paid, as `cycle` says. */
+      perMonth: 'كل شهر، شاملًا الضريبة',
+      perYear: 'كل سنة، شاملًا الضريبة',
+      /** The way from the summary to the bill's screen; read with the screen's name. */
+      details: 'التفاصيل',
+      detailsLabel: 'تفاصيل «{screen}»',
+      /** The bill's screen. */
+      lines: 'البنود',
+      about: 'عن الاشتراك',
+      cycle: 'الدورة',
+      monthly: 'شهرية',
+      annual: 'سنوية، بسعر عشرة أشهر',
+      nextChargeLabel: 'الدفعة القادمة',
+      atTrialEnd: '{date}، عند نهاية التجربة',
+      none: 'لا دفعة قادمة',
+      lockedLabel: 'الأسعار ثابتة',
+      lockedUntil: 'حتى {date}',
+      lockedFromFirst: '12 شهرًا من أول دفعة',
+      credits: 'رصيد الرسائل',
+      taxInvoice: 'تصلك فاتورة ضريبية مع كل دفعة.',
+      failed: 'تعذّر تحميل الفاتورة',
+      failedFix: 'تأكد من الاتصال، ثم أعد المحاولة.',
+    },
+
+    /** An add-on's page. */
+    page: {
+      does: 'ما تفعله',
+      sample: 'من شاشاتها',
+      /** Under the illustration: which screen it is drawn from. */
+      sampleOf: 'مثال من «{screen}»',
+      sampleOfMessages: 'مثال من محادثة العميل على واتساب',
+      failed: 'تعذّر تحميل الإضافات',
+      failedFix: 'تأكد من الاتصال، ثم أعد المحاولة.',
+    },
+
+    /** What each add-on does, concretely: four points, by its key. */
+    points: {
+      extra_branch: {
+        first: 'فرع بورديته ودرجه، يبيع من مخزونه.',
+        second: 'لكل فرع تسلسل فواتيره ووحدة إصداره لدى الهيئة.',
+        third: 'تحويل الأجهزة والقطع بين الفروع: يُشحن من فرع ويُستلم في الآخر.',
+        fourth: 'تقارير لكل فرع، وللمحل كله.',
+      },
+      repairs: {
+        first: 'تذكرة لكل جهاز: العطل، ورمز القفل، وحاله عند الاستلام.',
+        second: 'تقدير يوافق عليه العميل قبل الإصلاح، وعربون مسجّل.',
+        third: 'لوحة الفني من الاستلام إلى الجاهز، والقطع من المخزون.',
+        fourth: 'ضمان الإصلاح محفوظ في سيرة الجهاز.',
+      },
+      online_store: {
+        first: 'واجهة بهوية محلك، تعرض أصنافك من مخزونك نفسه.',
+        second: 'الدفع الإلكتروني مع الطلب.',
+        third: 'الشحن إلى العميل، أو الاستلام من الفرع.',
+        fourth: 'الطلبات تصل إلى «المبيعات» بفواتيرها.',
+      },
+      loyalty_marketing: {
+        first: 'نقاط على كل شراء، بثلاثة مستويات.',
+        second: 'كوبونات وعروض تُطبّق عند البيع.',
+        third: 'حملات للعملاء الذين وافقوا على التواصل.',
+        fourth: 'نقاط كل عميل في ملفه.',
+      },
+      accounting: {
+        first: 'مساحة للمحاسب، بلا صلاحيات البيع.',
+        second: 'قيد لكل وردية عند إقفالها.',
+        third: 'المصروفات والتقارير المالية.',
+        fourth: 'التصدير لبرامج المحاسبة.',
+      },
+      message_credits: {
+        first: 'إيصال البيع إلى جوال العميل بواتساب.',
+        second: 'تحديثات الصيانة: استُلم جهازك، وصار جاهزًا.',
+        third: 'رسائل الحملات لمن وافق عليها.',
+        fourth: 'رسالة الخدمة برصيد واحد، والتسويقية بخمسة.',
+      },
+    },
+
+    /** The owner's actions, and the success message in the same verb. */
+    add: { label: 'أضف {addon}', done: 'أُضيفت إضافة «{addon}»' },
+    remove: { label: 'أزل {addon}', done: 'أُزيلت إضافة «{addon}»' },
+    addBranch: { label: 'أضف فرعًا', done: 'أُضيف فرع' },
+    removeBranch: { label: 'أزل فرعًا', done: 'أُزيل فرع' },
+    /** The question before each, and what follows. */
+    confirm: {
+      addTitle: 'أضف «{addon}»؟',
+      addInTrial: 'تدخل تجربتك المجانية حتى {date}، وتُفتح شاشاتها الآن.',
+      addPaid: 'تُفتح شاشاتها الآن. وفي محل حقيقي تدفع عنها مبلغًا نسبيًا حتى نهاية الدورة، ثم سعرها كل شهر.',
+      removeTitle: 'أزل «{addon}»؟',
+      removeInTrial: 'تُقفل شاشاتها الآن، وتبقى بياناتها للقراءة. وتستطيع إضافتها من جديد ما دامت التجربة.',
+      removePaid: 'تُقفل شاشاتها، وتبقى بياناتها للقراءة. وفي محل حقيقي تبقى حتى نهاية الدورة المدفوعة، وهنا تُزال الآن.',
+      addBranchTitle: 'أضف فرعًا؟',
+      /** `{screen}` is «الفروع». */
+      addBranch: 'تصير الفروع المدفوعة: {count}. ثم أنشئ الفرع من «{screen}».',
+      removeBranchTitle: 'أزل فرعًا؟',
+      removeBranch: 'تصير الفروع المدفوعة: {count}، مع فرع الباقة. وإن كانت فروعك العاملة أكثر، فأوقف فرعًا أولًا.',
+      /** Under each of them, in the demo: real billing comes later (contracts M8). */
+      demo: 'هذا ديمو: لا يُخصم شيء، ولا تصدر فاتورة.',
+    },
+
+    /**
+     * The illustrations on each add-on's page, drawn with the design system's
+     * pieces: sample words, never the shop's data.
+     */
+    samples: {
+      devices: {
+        iphone13: 'iPhone 13',
+        galaxy: 'Galaxy S23',
+        iphone11: 'iPhone 11',
+        iphone15: 'iPhone 15',
+        airpods: 'AirPods Pro',
+      },
+      repairs: {
+        received: 'استُلم',
+        working: 'عند الفني',
+        ready: 'جاهز',
+        ticket: 'تذكرة {number}',
+        screen: 'تغيير الشاشة',
+        battery: 'تغيير البطارية',
+        port: 'منفذ الشحن',
+        awaitingApproval: 'ينتظر موافقة العميل',
+        inRepair: 'قيد الإصلاح',
+        readyForPickup: 'جاهز للتسليم',
+      },
+      branches: {
+        olaya: 'فرع العليا',
+        malaz: 'فرع الملز',
+        salesToday: 'مبيعات اليوم',
+        transfer: 'تحويل {number}',
+        devices: '7 أجهزة',
+        onTheWay: 'في الطريق',
+      },
+      store: {
+        addToCart: 'أضف إلى السلة',
+        newOrder: 'طلب جديد {number}',
+        preparing: 'يُجهَّز',
+        paid: 'مدفوع',
+      },
+      loyalty: {
+        tier: 'المستوى',
+        bronze: 'برونزي',
+        silver: 'فضي',
+        gold: 'ذهبي',
+        points: '{count} نقطة',
+        coupon: 'خصم 10% على الإكسسوارات',
+        campaign: 'حملة نهاية الأسبوع',
+        reached: 'وصلت إلى {count} عميلًا',
+      },
+      accounting: {
+        entry: 'قيد وردية {date}',
+        account: 'الحساب',
+        debit: 'مدين',
+        credit: 'دائن',
+        cash: 'الصندوق',
+        mada: 'مدى',
+        sales: 'المبيعات',
+        vatOut: 'ضريبة المخرجات',
+      },
+      messages: {
+        receipt: 'شكرًا لتسوقك. فاتورتك جاهزة، وضمانك سنة كاملة من اليوم.',
+        repair: 'جهازك جاهز للتسليم، وتستطيع استلامه اليوم.',
+        cost: 'رصيد واحد',
+      },
+    },
+  },
+
+  /** «الفريق والأدوار» (`screens.settings.team`): the members, and the roles they work in (contracts 2.3). */
+  team: {
+    members: {
+      title: 'الأعضاء',
+      soonTitle: 'دعوة الأعضاء وقائمتهم قادمة',
+      soon: 'ستدعو فريقك برقم الجوال، وتختار لكل عضو دوره وفروعه. وتستطيع تجهيز الأدوار من الآن.',
+      /** In the demo, where the personas stand in for the team. */
+      demo: 'وفي الديمو، جرّب كل دور من قائمة الحساب.',
+    },
+    roles: {
+      title: 'الأدوار',
+      intro: 'الدور يحدد ما يراه العضو وما يفعله. الأدوار الجاهزة لا تتغير: انسخ أحدها إلى دور جديد وعدّله.',
+      builtIn: 'الأدوار الجاهزة',
+      custom: 'أدوار محلك',
+      customEmpty: 'لا أدوار خاصة بمحلك بعد',
+      customEmptyFix: 'أنشئ دورًا، أو انسخ دورًا جاهزًا وعدّله.',
+      /** Who works in it. */
+      members: pluralAr({
+        zero: 'لا أعضاء فيه',
+        one: 'عضو واحد',
+        two: 'عضوان',
+        few: '{count} أعضاء',
+        many: '{count} عضوًا',
+        other: '{count} عضو',
+      }),
+      permissions: pluralAr({
+        zero: 'بلا صلاحيات',
+        one: 'صلاحية واحدة',
+        two: 'صلاحيتان',
+        few: '{count} صلاحيات',
+        many: '{count} صلاحية',
+        other: '{count} صلاحية',
+      }),
+      /** What each built-in role is for, in a line, by its key. */
+      about: {
+        manager: 'يدير عمل المحل كله، ويوافق على ما يحتاج موافقة. لا الاشتراك ولا الفريق ولا المحاسبة.',
+        cashier: 'يبيع ويدير ورديته، ويستلم أجهزة الصيانة ويسلّمها. الخصم والنقد بحد، والمرتجع بموافقة مدير.',
+        technician: 'يستلم أجهزة الصيانة ويشخّصها ويصلحها ويفحصها. لا يبيع، ولا يرى التكلفة.',
+        accountant: 'التقارير والمحاسبة والمصروفات وفواتير الموردين، ويرى التكلفة. لا يبيع.',
+      },
+      /** On a built-in role: its permissions, read only, and a copy to start from. */
+      view: 'اعرض الصلاحيات',
+      viewLabel: 'اعرض صلاحيات «{role}»',
+      viewTitle: 'صلاحيات «{role}»',
+      viewDescription: 'دور جاهز لا يتغير. انسخه إلى دور جديد لتعدّله.',
+      copy: 'انسخ إلى دور جديد',
+      copyLabel: 'انسخ «{role}» إلى دور جديد',
+      create: { label: 'أنشئ دورًا', done: 'أُنشئ الدور «{role}»' },
+      edit: 'عدّل',
+      editLabel: 'عدّل «{role}»',
+      save: { label: 'احفظ الدور', done: 'حُفظ الدور «{role}»' },
+      delete: { label: 'احذف', done: 'حُذف الدور «{role}»' },
+      deleteLabel: 'احذف «{role}»',
+      deleteTitle: 'احذف الدور «{role}»؟',
+      deleteText: 'يُحذف الدور وصلاحياته، ولا يرجع.',
+      deleteConfirm: 'احذف الدور',
+      failed: 'تعذّر تحميل الأدوار',
+      failedFix: 'تأكد من الاتصال، ثم أعد المحاولة.',
+    },
+    /** The sheet that creates or edits a role. */
+    editor: {
+      createTitle: 'دور جديد',
+      copyTitle: 'دور جديد من «{role}»',
+      editTitle: 'عدّل «{role}»',
+      description: 'اختر ما يراه العضو وما يفعله. ما لا تختاره لا يظهر له.',
+      name: 'اسم الدور',
+      nameHint: 'مثل «مشرف مبيعات» أو «أمين المخزن».',
+      nameRequired: 'اكتب اسم الدور.',
+      permissions: 'الصلاحيات',
+      chosen: pluralAr({
+        zero: 'لم تختر صلاحية بعد',
+        one: 'صلاحية واحدة مختارة',
+        two: 'صلاحيتان مختارتان',
+        few: '{count} صلاحيات مختارة',
+        many: '{count} صلاحية مختارة',
+        other: '{count} صلاحية مختارة',
+      }),
+      /** How a permission that can ask for approval runs (contracts 1.6), as read with its name. */
+      modeLabel: 'كيف تعمل «{permission}»',
+      allow: 'بلا موافقة',
+      upTo: 'حتى حد، وما فوقه بموافقة مدير',
+      approval: 'بموافقة مدير دائمًا',
+      limitPercent: 'الحد بلا موافقة، نسبة مئوية',
+      limitMoney: 'الحد بلا موافقة، بالريال',
+      limitRequired: 'اكتب الحد.',
+      limitInvalid: 'اكتب رقمًا، مثل 15 أو 15.5.',
+      limitTooHigh: 'النسبة لا تزيد على 100.',
+      /** A grant, as a built-in role's permissions show it. */
+      withApproval: 'بموافقة مدير',
+      /** Before the limit, a percentage or an amount: «بلا موافقة حتى 5%». */
+      limitUpTo: 'بلا موافقة حتى',
+      ownerOnly: 'للمالك وحده',
+      ownerOnlyNote: 'الاشتراك، والفريق والأدوار، والفروع للمالك وحده، ولا تدخل في أي دور.',
+      /** A permission that exposes money or data (contracts 2.3), and what it exposes. */
+      sensitive: 'حساسة: {what}',
+      exposes: {
+        cost: 'تكشف التكلفة والربح',
+        discount: 'تُنقص سعر البيع',
+        price: 'تغيّر سعر البيع',
+        refund: 'ترد المال للعميل',
+        cash: 'تحرّك نقد الدرج',
+        tradeIn: 'تدفع من الدرج',
+        invoices: 'تعدّل فواتير صدرت',
+        data: 'تُخرج بيانات المحل كلها',
+        customers: 'تُخرج بيانات العملاء',
+        billing: 'الاشتراك والدفع',
+        team: 'الفريق وصلاحياته',
+        branches: 'فروع المحل',
+      },
+      profitNeedsCost: 'الربح يحتاج معها «رؤية التكلفة والربح وقيمة المخزون».',
+      /** A permission of an add-on the shop does not have now. */
+      needsAddon: 'تعمل مع إضافة «{addon}»',
+    },
+    /** The areas the permissions are grouped in, beside the sections' own names (`nav`). */
+    areas: {
+      tradeIn: 'شراء المستعمل',
+      other: 'أخرى',
+    },
   },
 
   /** Common actions: the button, then the success message in the same verb. */
@@ -502,6 +919,8 @@ export const ar = {
       addAddon: 'أضف {addon}',
       /** After the price, which is before VAT (contracts 2.2). */
       perMonth: 'شهريًا، قبل الضريبة',
+      /** After the same price with VAT, shown beside it (D13). */
+      withVat: 'شاملة الضريبة',
       /** What the team sees, without prices (contracts 2.4, `feature_not_entitled`). */
       notInShop: 'هذه الميزة غير مفعّلة في محلك',
       notInShopFix: 'اطلب من المالك تفعيلها.',

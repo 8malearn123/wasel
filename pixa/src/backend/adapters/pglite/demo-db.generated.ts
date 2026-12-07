@@ -8,7 +8,7 @@
  * build with other SQL never opens a database written by another.
  */
 export const DEMO_DB = {
-  name: 'pixa2-demo-c85754c15dae',
+  name: 'pixa2-demo-281bb258c73d',
   pglite: '0.6.1',
 } as const;
 

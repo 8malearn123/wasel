@@ -170,8 +170,8 @@ export function readAccess(active?: ActiveSession | null, addons: readonly Addon
  *
  * - `open`: the screen. Also in read-only mode when the shop had the feature,
  *   as its data stays readable; its commands are held by decideCommand.
- * - `offer`: to the owner, the add-on, at its price from `api.list_addons`
- *   (null until they load).
+ * - `offer`: to the owner, the add-on, at its price from `api.list_addons`,
+ *   before VAT and with it (D13; null until they load).
  * - `unavailable`: to the team, that the shop does not have it, with no price.
  * - `read_only`: the shop is read-only and never had the feature.
  *
@@ -181,7 +181,7 @@ export function readAccess(active?: ActiveSession | null, addons: readonly Addon
  */
 export type AddonGateDecision =
   | { kind: 'open' }
-  | { kind: 'offer'; addonKey: string; price: number | null; hadIt: boolean }
+  | { kind: 'offer'; addonKey: string; price: number | null; priceWithVat: number | null; hadIt: boolean }
   | { kind: 'unavailable'; hadIt: boolean }
   | { kind: 'read_only'; owner: boolean };
 
@@ -192,7 +192,14 @@ export function decideAddonGate(access: Access, feature: string): AddonGateDecis
   const addonKey = access.feature(feature)?.addon_key ?? null;
   // A feature of the plan is never sold on its own (contracts 2.1): nothing to offer.
   if (addonKey === null || !access.isOwner) return { kind: 'unavailable', hadIt };
-  return { kind: 'offer', addonKey, price: access.addon(addonKey)?.price_monthly ?? null, hadIt };
+  const listing = access.addon(addonKey);
+  return {
+    kind: 'offer',
+    addonKey,
+    price: listing?.price_monthly ?? null,
+    priceWithVat: listing?.price_monthly_with_vat ?? null,
+    hadIt,
+  };
 }
 
 export interface CommandNeeds {

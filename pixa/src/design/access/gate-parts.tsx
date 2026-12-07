@@ -15,6 +15,7 @@ const addonIcons: Readonly<Record<string, LucideIcon>> = {
   message_credits: MessageCircle,
 };
 
+/** An add-on's icon, by its key (contracts 2.2), decorative: the add-on's name says what it is. A puzzle piece for any other. */
 export function AddonIcon({ addonKey, className }: { addonKey: string | null; className?: string }) {
   const Icon = (addonKey === null ? undefined : addonIcons[addonKey]) ?? Puzzle;
   return <Icon aria-hidden className={className} />;
