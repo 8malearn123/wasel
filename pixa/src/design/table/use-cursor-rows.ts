@@ -38,15 +38,33 @@ export interface CursorRows<T> {
  *
  *   const rows = useCursorRows(['sales'], salesSchema, (request) => api.list_sales(request));
  *   <DataTable data={rows.data} status={rows.status} server={rows.server} onRetry={rows.retry} … />
+ *
+ * The key is the caller's, whole: the cache keeps the pages under it and
+ * nothing more. A list of the backend's keys it as useRpcQuery does, with
+ * the scope and the actor, so another shop, branch or persona never reads
+ * these pages (src/backend/README.md, «The actor»), and fetches through
+ * `usePort()`, already bound to the actor, with its `networkMode`:
+ *
+ *   const port = usePort();
+ *   const key = rpcKey('list_sales', withShopScope('list_sales', {}, useShopScope()), useActor());
+ *   useCursorRows(key, salesSchema, source, { networkMode: port.networkMode });
  */
 export function useCursorRows<T>(
   key: readonly unknown[],
   schema: TableViewSchema,
   source: CursorSource<T>,
-  { limit = 50 }: { limit?: number } = {},
+  {
+    limit = 50,
+    networkMode,
+  }: {
+    limit?: number;
+    /** TanStack Query's: 'always' for a source that needs no network (the demo's port). */
+    networkMode?: 'online' | 'always';
+  } = {},
 ): CursorRows<T> {
   const [view] = useTableView(schema);
   const query = useInfiniteQuery({
+    networkMode,
     queryKey: [...key, view, limit],
     queryFn: ({ pageParam, signal }) => source({ view, cursor: pageParam, limit, signal }),
     initialPageParam: null as string | null,

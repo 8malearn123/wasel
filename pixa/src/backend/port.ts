@@ -46,6 +46,26 @@ export interface Change {
   local: boolean;
 }
 
+/**
+ * When the hooks may send calls (TanStack Query's `networkMode`): 'online'
+ * waits while the device says it is offline, and sends once it is back;
+ * 'always' sends regardless, for an adapter that needs no network.
+ */
+export type NetworkMode = 'online' | 'always';
+
+/**
+ * Where the files a command names by their storage path are kept: a shop's
+ * logo, photos (contracts `create_attachment`). The demo's are in this
+ * browser (IndexedDB, adapters/pglite/files.ts); the server's will be in
+ * Storage (phase 5). The path is the record's: `<shop_id>/…`.
+ */
+export interface FileStore {
+  /** Keeps `file` at `path`, before the command that records it is sent. */
+  put(path: string, file: Blob): Promise<void>;
+  /** The file at `path`, or null when it is not kept here. */
+  get(path: string): Promise<Blob | null>;
+}
+
 /** Where calls run. Rejects with an RpcError (rpc-error.ts), whatever went wrong. */
 export interface Adapter {
   call(name: string, params: Json): Promise<Envelope>;
@@ -53,6 +73,14 @@ export interface Adapter {
   subscribe?(listener: (change: Change) => void): () => void;
   /** Serves the demo's tools (API entries with `demo`): only the demo's adapter. */
   readonly demo?: boolean;
+  /**
+   * Whether its calls need the network: 'online' by default, as the server's
+   * do. The demo's run in this browser, so an iPad on a weak Wi-Fi keeps
+   * selling: 'always'.
+   */
+  readonly networkMode?: NetworkMode;
+  /** Where the files its commands name are kept; none for an adapter that keeps none (the fixtures). */
+  readonly files?: FileStore;
   /**
    * Who every call runs as from now on: a new value whenever the answers so
    * far may not be this one's. The demo's is its persona and its run, which
@@ -82,6 +110,10 @@ export interface Port {
   onChange(listener: (change: Change) => void): () => void;
   /** Who every call runs as now (`Adapter.actor`); null for an adapter without one. */
   actor(): string | null;
+  /** The adapter's `networkMode`, which the hooks give every query and command. */
+  readonly networkMode: NetworkMode;
+  /** The adapter's files, or null where it keeps none. */
+  readonly files: FileStore | null;
 }
 
 export interface PortOptions {
@@ -182,5 +214,7 @@ export function createPort(adapter: Adapter, options: PortOptions = {}): Port {
       return () => listeners.delete(listener);
     },
     actor,
+    networkMode: adapter.networkMode ?? 'online',
+    files: adapter.files ?? null,
   };
 }

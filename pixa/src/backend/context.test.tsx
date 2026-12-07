@@ -1,4 +1,4 @@
-import { keepPreviousData, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { keepPreviousData, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -6,8 +6,9 @@ import { I18nProvider, setLanguage } from '@/i18n';
 import { loadCatalog } from '@/i18n/catalogs';
 import { rpcKey, useErrorText, useNow, useRpcMutation, useRpcQuery } from './context';
 import { PixaError } from './pixa-error';
-import { createPort, type Adapter, type Change, type RpcParams } from './port';
+import { createPort, type Adapter, type Change, type NetworkMode, type RpcParams } from './port';
 import { ActorProvider, BackendProvider, ClockProvider, ShopScopeProvider } from './provider';
+import { createQueryClient, retryQuery } from './query-client';
 import { RpcError, type Json } from './rpc-error';
 
 interface Call {
@@ -24,7 +25,10 @@ interface Call {
  * `actors.screen` (<ActorProvider>, read at every render): a test switches
  * the demo's persona by setting the first, and the screen's by the second.
  */
-function backend(answer: (call: Call, n: number) => unknown = () => ({}), options: { actor?: string } = {}) {
+function backend(
+  answer: (call: Call, n: number) => unknown = () => ({}),
+  options: { actor?: string; networkMode?: NetworkMode; client?: QueryClient } = {},
+) {
   const calls: Call[] = [];
   let otherTabs: ((change: Change) => void) | undefined;
   const actors = { adapter: options.actor ?? '', screen: options.actor ?? null };
@@ -41,9 +45,10 @@ function backend(answer: (call: Call, n: number) => unknown = () => ({}), option
       return () => undefined;
     },
     ...(options.actor === undefined ? {} : { actor: () => actors.adapter }),
+    ...(options.networkMode === undefined ? {} : { networkMode: options.networkMode }),
   };
   const port = createPort(adapter, { sleep: () => Promise.resolve() });
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const queryClient = options.client ?? new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const scope: { shopId: string | null; branchId: string | null } = { shopId: 'shop-1', branchId: 'branch-1' };
   function Wrapper({ children }: { children: ReactNode }) {
     return (
@@ -68,6 +73,42 @@ const CLOCK = { offset_ms: 0, frozen_at: null };
 afterEach(async () => {
   await setLanguage('ar');
   localStorage.clear();
+});
+
+describe('the app’s query client (createQueryClient)', () => {
+  const refused = (key: string, retryable = false) => new PixaError(new RpcError(key, 'P0001', {}, retryable));
+
+  it('never asks again what the database refused, unless it may be sent again', () => {
+    for (const key of ['permission_denied', 'validation_failed', 'not_found', 'feature_not_entitled', 'demo_unavailable']) {
+      expect(retryQuery(0, refused(key))).toBe(false);
+    }
+    // Asked as an actor the demo no longer acts as: the port refuses it.
+    expect(retryQuery(0, new PixaError(new RpcError('internal_error', 'PORT', { reason: 'acting_as_another' }, false)))).toBe(false);
+    expect(retryQuery(0, refused('retry_conflict', true))).toBe(true);
+  });
+
+  it('asks again after a transport failure, twice at most', () => {
+    const lost = new PixaError(offline());
+    expect([0, 1, 2].map((failures) => retryQuery(failures, lost))).toEqual([true, true, false]);
+    expect([0, 1, 2].map((failures) => retryQuery(failures, new TypeError('Failed to fetch')))).toEqual([true, true, false]);
+  });
+
+  it('shows a refusal at once, asked once', async () => {
+    const { Wrapper, count } = backend(() => new RpcError('permission_denied', '42501', {}, false), { client: createQueryClient() });
+    const { result } = renderHook(() => useRpcQuery('get_shop'), { wrapper: Wrapper });
+    // TanStack Query's default asked 3 more times, 1, 2 and 4 s apart: the error showed after 7 s.
+    await waitFor(() => expect(result.current.error?.key).toBe('permission_denied'), { timeout: 500 });
+    expect(count('get_shop')).toBe(1);
+  });
+
+  it('asks a lost query again, then shows why', async () => {
+    const client = createQueryClient();
+    client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 0 } });
+    const { Wrapper, count } = backend(offline, { client });
+    const { result } = renderHook(() => useRpcQuery('get_shop'), { wrapper: Wrapper });
+    await waitFor(() => expect(result.current.error?.key).toBe('network_unavailable'));
+    expect(count('get_shop')).toBe(3);
+  });
 });
 
 describe('useRpcQuery', () => {
@@ -292,5 +333,31 @@ describe('useErrorText', () => {
       hint: 'Refresh the page and make your change again.',
     });
     expect(renderHook(() => useErrorText(null), { wrapper: I18nProvider }).result.current).toBeNull();
+  });
+});
+
+describe('the network (Adapter.networkMode)', () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('waits for the network to send, for an adapter that needs it (the server’s, by default)', async () => {
+    const b = backend((call) => (call.name === 'get_clock' ? CLOCK : { trade_name: 'النخبة' }));
+    onlineManager.setOnline(false);
+    const { result } = renderHook(() => useRpcQuery('get_shop'), { wrapper: b.Wrapper });
+    await waitFor(() => expect(result.current.fetchStatus).toBe('paused'));
+    expect(b.count('get_shop')).toBe(0);
+
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(result.current.data).toEqual({ trade_name: 'النخبة' }));
+  });
+
+  it('sends regardless, queries and commands, for the demo’s, which runs in this browser', async () => {
+    const b = backend((call) => (call.name === 'get_clock' ? CLOCK : { trade_name: 'النخبة' }), { networkMode: 'always' });
+    onlineManager.setOnline(false);
+    const { result } = renderHook(() => ({ shop: useRpcQuery('get_shop'), save: useRpcMutation('update_shop_profile') }), {
+      wrapper: b.Wrapper,
+    });
+    await waitFor(() => expect(result.current.shop.data).toEqual({ trade_name: 'النخبة' }));
+    await act(() => result.current.save.mutateAsync({ version: 1, trade_name: 'النخبة' }));
+    expect(b.count('update_shop_profile')).toBe(1);
   });
 });

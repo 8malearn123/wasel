@@ -26,6 +26,7 @@
 import type { Adapter, Change, Envelope } from '../../port';
 import { RpcError, type Json } from '../../rpc-error';
 import { DEMO_DB, DEMO_PERSONAS, type DemoPersona } from './demo-db.generated';
+import { createDemoFiles, filesDatabaseName } from './files';
 import { channelName, type Broadcast, type FromWorker, type OpenInfo, type Request, type ToWorker } from './protocol';
 import type { Session } from './rpc';
 
@@ -124,6 +125,8 @@ export function createDemoAdapter(options: DemoAdapterOptions = {}): DemoAdapter
   const changeListeners = new Set<(change: Change) => void>();
   const statusListeners = new Set<() => void>();
   const personaKey = personaStorageKey(name);
+  // The files its commands name (a shop's logo), beside the database.
+  const files = createDemoFiles(filesDatabaseName(name));
   const firstPersona = storedPersona(personaKey);
   let status: DemoStatus = {
     state: 'opening',
@@ -176,6 +179,8 @@ export function createDemoAdapter(options: DemoAdapterOptions = {}): DemoAdapter
   function startOver() {
     storePersona(FIRST_PERSONA);
     become(FIRST_PERSONA, status.run + 1, true);
+    // No record names the last demo's files any more. Kept if the browser refuses: they are only unreachable.
+    files.clear().catch(() => undefined);
   }
 
   function send<T>(request: Request): Promise<T> {
@@ -240,6 +245,9 @@ export function createDemoAdapter(options: DemoAdapterOptions = {}): DemoAdapter
   return {
     name,
     demo: true,
+    // The database is in this browser: no call waits for the network once it is open.
+    networkMode: 'always',
+    files,
     async call(fn: string, params: Json): Promise<Envelope> {
       const session = personaSession(status.persona);
       const answer = send<Envelope>({ t: 'call', id: crypto.randomUUID(), name: fn, params, session });

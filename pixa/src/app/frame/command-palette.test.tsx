@@ -52,6 +52,23 @@ describe('CommandPalette', () => {
     search.answer = null;
   });
 
+  it('cuts a record’s English name at its own end, the row still starting on the right', async () => {
+    search.answer = {
+      status: 'success',
+      results: [{ type: 'product', id: 'product-1', title: 'iPhone 15 Pro Max 256GB Natural Titanium', subtitle: 'Apple · آيفون', branch_id: null }],
+    };
+    const list = await openSearch('iPhone');
+    const option = within(list).getByRole('option', { name: /iPhone 15 Pro Max/ });
+    const title = within(option).getByText('iPhone 15 Pro Max 256GB Natural Titanium');
+    // Its own direction (dir="auto": left to right here), so «…» comes after «Pro Max», not before «one».
+    expect(title.getAttribute('dir')).toBe('auto');
+    expect(title.className).toContain('truncate');
+    // No wider than the row, and at its start rather than stretched across it, so a short name stays on the right.
+    expect(title.className).toContain('max-w-full');
+    expect(title.parentElement?.className).toContain('items-start');
+    expect(within(option).getByText('Apple · آيفون').getAttribute('dir')).toBe('auto');
+  });
+
   it('keeps its list to options and their groups while the records load', async () => {
     const list = await openSearch('مخزون');
     expect(list.getAttribute('aria-busy')).toBe('true');

@@ -40,6 +40,12 @@ downloads the engine and the snapshot when it starts.
   function committed (D26).
 - **Changes.** After each committed command the leader tells every tab, and
   their queries refetch (`../../invalidation.ts`).
+- **Files** (`files.ts`, the port's `files`): a file a command names by its
+  `storage_path` (a shop's logo, `create_attachment`) is kept in the
+  IndexedDB database `<name>:files`, beside the database, by the tab that
+  stores it: its bytes and type, since WebKit's private storage refuses a
+  Blob there. Starting over empties it; other builds' go with their
+  databases.
 - **It cannot open** (no IndexedDB, a private window that refuses storage,
   no wasm): every call fails with `demo_unavailable`, and the status says
   why.

@@ -6,6 +6,7 @@ import {
   Button,
   EmptyState,
   NowProvider,
+  Spinner,
   useAccess,
   useBreakpoint,
   useWedgeScanner,
@@ -14,7 +15,15 @@ import {
 import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { LanguageSwitch } from '../language-switch';
-import { useFrameAddons, useFrameNow, useFrameSession, useFrameSignOut } from '../session';
+import {
+  useDemoControls,
+  useFrameAddons,
+  useFrameNow,
+  useFrameSession,
+  useFrameSignOut,
+  useTransitionText,
+  type DemoTransition,
+} from '../session';
 import { BootScreen } from './boot-screen';
 import { BrandLink } from './brand';
 import { FrameControlsContext, type FrameControls } from './frame-controls';
@@ -30,6 +39,8 @@ const ScanSheet = lazy(async () => ({ default: (await import('./scan-sheet')).Sc
 const MoreSheet = lazy(async () => ({ default: (await import('./more-sheet')).MoreSheet }));
 // The session's providers start the demo's database: never in the entry chunk.
 const SessionRoot = lazy(async () => ({ default: (await import('../session-root')).SessionRoot }));
+// The demo's toolbar, only where the session is the demo's: never in the entry chunk either (check:bundle).
+const DemoBar = lazy(async () => ({ default: (await import('../demo/demo-bar')).DemoBar }));
 
 /**
  * The frame (plan 2.5, docs/design/ia.md) around every screen of the app,
@@ -135,21 +146,34 @@ function FrameShell() {
   const exitTo = lastOutside ?? fullscreenExitPath(role, access);
 
   const announcement = useRouteFocus(location.pathname, navigationType);
+  // Between two members of the demo, the screens on view are the last one's: they wait, and take no command.
+  const transition = useDemoControls()?.transition ?? null;
+  const waiting = transition !== null;
 
   return (
     <FrameControlsContext value={controls}>
       {fullscreen ? (
-        <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
-          <PageShell variant="fullscreen" exitTo={exitTo} />
-        </main>
+        <div className="flex min-h-dvh flex-col">
+          <DemoBarSlot />
+          <main id="main" tabIndex={-1} inert={waiting} aria-busy={waiting || undefined} className={cn('flex-1 outline-none', waitingClasses(waiting))}>
+            <PageShell variant="fullscreen" exitTo={exitTo} />
+          </main>
+        </div>
       ) : (
         <>
           <SkipLink label={t('frame.skipToContent')} />
           <div className="flex min-h-dvh">
             {wide ? <Sidebar /> : null}
             <div className="flex min-w-0 flex-1 flex-col">
+              <DemoBarSlot />
               {wide ? null : <TopBar />}
-              <main id="main" tabIndex={-1} className={cn('flex-1 outline-none', wide ? 'pb-12' : 'tab-bar-clearance')}>
+              <main
+                id="main"
+                tabIndex={-1}
+                inert={waiting}
+                aria-busy={waiting || undefined}
+                className={cn('flex-1 outline-none', wide ? 'pb-12' : 'tab-bar-clearance', waitingClasses(waiting))}
+              >
                 <div className="mx-auto w-full max-w-page px-4 md:px-6 lg:px-8">
                   <PageShell variant="standard" exitTo={exitTo} />
                 </div>
@@ -176,7 +200,54 @@ function FrameShell() {
       <p role="status" className="sr-only">
         {announcement}
       </p>
+      {transition === null ? null : <TransitionNotice transition={transition} />}
     </FrameControlsContext>
+  );
+}
+
+/** The screens dimmed while they wait for the next member. */
+function waitingClasses(waiting: boolean): string {
+  return cn('transition-opacity', waiting && 'opacity-40');
+}
+
+/**
+ * The demo's toolbar (../demo/demo-bar.tsx), first in the page's column at
+ * every size: over the top bar on a phone and a tablet, over the screen from
+ * 1024px beside the sidebar, over selling's bar in full-screen selling. In
+ * the flow, so it covers nothing: it scrolls away with the page, and the
+ * bars below it stay where they stick. Nothing where the session is not the
+ * demo's.
+ */
+function DemoBarSlot() {
+  const demo = useDemoControls();
+  if (demo === null) return null;
+  return (
+    // Its height until its chunk is in, so nothing below it moves.
+    <Suspense
+      fallback={
+        <div aria-hidden className="shrink-0 border-b border-line bg-panel safe-area-top">
+          <div className="h-12" />
+        </div>
+      }
+    >
+      <DemoBar demo={demo} />
+    </Suspense>
+  );
+}
+
+/**
+ * What the demo is doing between two members, over the waiting screens: the
+ * frame's half of it (the toolbar says it too), read out once.
+ */
+function TransitionNotice({ transition }: { transition: DemoTransition }) {
+  const text = useTransitionText(transition);
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-1/3 z-50 flex justify-center px-4" data-slot="demo-transition">
+      <p role="status" className="flex items-center gap-2 rounded-full bg-ink px-5 py-3 text-15 font-semibold text-panel shadow-float">
+        <Spinner decorative />
+        {text}
+      </p>
+    </div>
   );
 }
 
@@ -237,22 +308,26 @@ function NoShop() {
   const signOut = useFrameSignOut();
   useDocumentTitle(t('frame.noShop.title'));
   return (
-    <main id="main" className="grid min-h-dvh place-items-center p-6">
-      <div className="flex flex-col items-center gap-6">
-        <BrandLink lockup />
-        <EmptyState
-          headingLevel={1}
-          icon={<Store />}
-          title={t('frame.noShop.title')}
-          description={t('frame.noShop.description')}
-          action={
-            <>
-              <LanguageSwitch />
-              {signOut === null ? null : <Button onClick={signOut}>{t('nav.signOut')}</Button>}
-            </>
-          }
-        />
-      </div>
-    </main>
+    // In the demo, its toolbar too: the way to start over, or to open a shop of one's own.
+    <div className="flex min-h-dvh flex-col">
+      <DemoBarSlot />
+      <main id="main" className="grid flex-1 place-items-center p-6">
+        <div className="flex flex-col items-center gap-6">
+          <BrandLink lockup />
+          <EmptyState
+            headingLevel={1}
+            icon={<Store />}
+            title={t('frame.noShop.title')}
+            description={t('frame.noShop.description')}
+            action={
+              <>
+                <LanguageSwitch />
+                {signOut === null ? null : <Button onClick={signOut}>{t('nav.signOut')}</Button>}
+              </>
+            }
+          />
+        </div>
+      </main>
+    </div>
   );
 }

@@ -20,6 +20,8 @@ function fakeDist(files: Record<string, string | Buffer> = {}): string {
     'assets/vendor-BBBB2222.js': 'import"./shared-DDDD4444.js";export const a=1;',
     'assets/shared-DDDD4444.js': 'export const b=2;',
     'assets/demo-page-CCCC3333.js': 'export const page=1;',
+    // The minifier's quotes: template literals for strings.
+    'assets/demo-bar-JJJJ0000.js': 'export const bar=()=>u(`div`,{role:`region`,"data-slot":`demo-toolbar`});',
     'assets/leader.worker-EEEE5555.js': 'function execProtocol(){}',
     'demo/snapshot-FFFF6666.tar': 'tar',
     'demo/pglite-GGGG7777.wasm': 'wasm',
@@ -65,6 +67,18 @@ describe('check-bundle', () => {
     const fixtures = 'throw new R("internal_error","PORT",{endpoint:e,reason:"not_in_fixtures"},!1)';
     expect(checkBundle(fakeDist({ 'assets/demo-page-CCCC3333.js': fixtures })).problems).toEqual([
       expect.stringContaining("the frame's fixtures are in the build"),
+    ]);
+  });
+
+  it('wants the demo’s toolbar in a lazy chunk, loaded with its session, and in no initial one', () => {
+    expect(checkBundle(fakeDist()).report).toContain("the demo's toolbar is in demo-bar-JJJJ0000.js");
+    const toolbar = 'u("div",{"data-slot":"demo-toolbar",className:"shrink-0"})';
+    expect(checkBundle(fakeDist({ 'assets/shared-DDDD4444.js': toolbar })).problems).toEqual([
+      expect.stringContaining("the demo's toolbar is in the app's initial chunks, though only the demo's session has it: shared-DDDD4444.js"),
+    ]);
+    // Its marker must still find it.
+    expect(checkBundle(fakeDist({ 'assets/demo-bar-JJJJ0000.js': 'export const bar=1;' })).problems).toEqual([
+      expect.stringContaining("expected the demo's toolbar in a lazy chunk"),
     ]);
   });
 

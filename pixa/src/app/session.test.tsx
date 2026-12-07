@@ -16,7 +16,7 @@ import {
   useFrameSession,
   useGlobalSearch,
 } from './session';
-import { SessionRoot } from './session-root';
+import { SessionRoot, WELCOMED_KEY } from './session-root';
 
 // jsdom has no Worker for the demo's database: the session runs on the fixtures.
 vi.mock('./session-adapter', () => import('@/test/session'));
@@ -266,7 +266,7 @@ describe('the demo’s controls', () => {
   it('start the demo over as the owner, then open where the owner starts', async () => {
     const { result, pathname } = await inSession(useDemo, startOn({ as: 'technician', branches: 2 }));
     await act(async () => {
-      await result.current.demo?.startOver();
+      await result.current.demo?.startOver('standard');
     });
     await waitFor(() => expect(result.current.session.user.name).toBe('عبدالله'));
     expect(result.current.session.active?.branches).toHaveLength(1);
@@ -276,10 +276,91 @@ describe('the demo’s controls', () => {
   it('start over as the owner too, though the persona stays the same', async () => {
     const { result, pathname } = await inSession(useDemo, startOn({ branches: 2 }));
     await act(async () => {
-      await result.current.demo?.startOver();
+      await result.current.demo?.startOver('standard');
     });
     await waitFor(() => expect(pathname()).toBe('/'));
     expect(result.current.session.active?.branches).toHaveLength(1);
+  });
+
+  /** The fixtures as the demo's adapter: its tools pass the port, the welcome already answered. */
+  function asTheDemo(adapter: TestAdapter): TestAdapter {
+    local.set(WELCOMED_KEY, '1');
+    return Object.assign(adapter, { demo: true });
+  }
+
+  it('hold the frame while the demo starts over, saying so, until the new one is in', async () => {
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const adapter = asTheDemo(
+      startOn({ as: 'cashier' }, {
+        demo_reset: () => {
+          adapter.setFixture(DEFAULT_FIXTURE, true);
+          return { scenario: 'busy' };
+        },
+      }),
+    );
+    const answer = adapter.call.bind(adapter);
+    adapter.call = async (name, params) => {
+      if (name === 'demo_reset') await gate;
+      return answer(name, params);
+    };
+    const { result, pathname } = await inSession(useDemo, adapter);
+
+    let done: Promise<boolean | undefined> = Promise.resolve(undefined);
+    act(() => {
+      done = result.current.demo?.startOver('busy') ?? done;
+    });
+    await waitFor(() => expect(result.current.demo?.transition).toEqual({ kind: 'start-over', scenario: 'busy' }));
+    expect(result.current.session.user.name).toBe('فهد');
+
+    open();
+    await act(async () => {
+      expect(await done).toBe(true);
+    });
+    expect(paramsOf(adapter, 'demo_reset')).toEqual([expect.objectContaining({ scenario: 'busy' })]);
+    await waitFor(() => expect(result.current.session.user.name).toBe('عبدالله'));
+    expect(result.current.demo?.transition).toBeNull();
+    await waitFor(() => expect(pathname()).toBe('/'));
+  });
+
+  it('start from scratch: the empty demo, then the visitor’s shop, and only then the frame', async () => {
+    const adapter = asTheDemo(
+      startOn({}, {
+        demo_reset: () => {
+          adapter.setFixture({ ...DEFAULT_FIXTURE, shop: 'none' }, true);
+          return { scenario: 'empty' };
+        },
+        create_shop: () => {
+          adapter.setFixture(DEFAULT_FIXTURE);
+          return { shop_id: 'shop-demo', branch_id: 'branch-olaya', member_id: 'member-owner', trial_ends_at: '2026-12-21T09:00:00Z' };
+        },
+      }),
+    );
+    // Every session the frame shows, at each commit: never the empty demo's, which has no shop.
+    const shops: string[] = [];
+    const { result } = await inSession(() => {
+      const shown = useDemo();
+      const shop = shown.session.active?.shop_id ?? 'none';
+      useLayoutEffect(() => {
+        if (shops.at(-1) !== shop) shops.push(shop);
+      });
+      return shown;
+    }, adapter);
+    const before = adapter.calls.length;
+
+    await act(async () => {
+      expect(await result.current.demo?.startOver('empty', { name: 'محل التجربة' })).toBe(true);
+    });
+    const calls = adapter.calls.slice(before).map((call) => call.name);
+    expect(calls.indexOf('demo_reset')).toBeLessThan(calls.indexOf('create_shop'));
+    expect(paramsOf(adapter, 'demo_reset')).toEqual([expect.objectContaining({ scenario: 'empty' })]);
+    expect(paramsOf(adapter, 'create_shop')).toEqual([
+      expect.objectContaining({ trade_name: 'محل التجربة', vat_registered: false, branch: { name: 'الفرع الرئيسي' } }),
+    ]);
+    await waitFor(() => expect(result.current.session.active?.shop_id).toBe('shop-demo'));
+    expect(shops).not.toContain('none');
   });
 
   it('leave the member where they are when only the data changes', async () => {

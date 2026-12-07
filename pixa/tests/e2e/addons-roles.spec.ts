@@ -211,7 +211,7 @@ test.describe('the owner', () => {
     // The members come with the invites (M8): an honest empty state, nobody made up.
     const members = page.locator('[data-slot="members-soon"]');
     await expect(members.getByRole('heading', { level: 3, name: 'دعوة الأعضاء وقائمتهم قادمة' })).toBeVisible();
-    await expect(members).toContainText('جرّب كل دور من قائمة الحساب');
+    await expect(members).toContainText('جرّب كل دور من شريط الديمو أعلى الشاشة');
 
     // The built-in roles: what each is for, read only.
     const builtIn = page.locator('li[data-role]:not([data-role="custom"])');

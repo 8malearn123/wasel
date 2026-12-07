@@ -33,7 +33,7 @@ describe('where the frame’s session runs', () => {
     const adapter = await adapterAt('?as=cashier&branches=2');
     expect(adapter).not.toBe(demo);
     expect(adapter.demo).toBe(false);
-    expect(adapter.status()).toEqual({ state: 'ready', persona: 'cashier', actor: 'cashier:0', error: null });
+    expect(adapter.status()).toEqual({ state: 'ready', persona: 'cashier', run: 0, actor: 'cashier:0', error: null });
   });
 
   it('has no fixtures in a production build: `?as=` changes nothing', async () => {

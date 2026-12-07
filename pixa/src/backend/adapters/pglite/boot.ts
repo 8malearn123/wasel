@@ -25,6 +25,7 @@ import { PGlite } from '@electric-sql/pglite';
 import wasmUrl from '@electric-sql/pglite/pglite.wasm?url';
 import fsBundleUrl from './generated/pglite.data.gz?url';
 import snapshotUrl from './generated/snapshot.tar?url';
+import { demoDatabaseOf } from './files.ts';
 import { loadCatalog, type Catalog } from './rpc.ts';
 
 /** The smallest valid wasm module: stands in for initdb.wasm, which a snapshot never needs. */
@@ -138,16 +139,17 @@ export async function openDemoDb(name: string, startedAt: number): Promise<Opene
 }
 
 /**
- * Deletes other builds' demo databases (`/pglite/pixa2-demo-*`), unless a tab
- * of that build is still open: its leader holds that database's lock.
+ * Deletes other builds' demo databases (`/pglite/pixa2-demo-*`) and their
+ * files, unless a tab of that build is still open: its leader holds that
+ * database's lock.
  */
 export async function removeOldDatabases(current: string): Promise<void> {
   if (!('databases' in indexedDB)) return;
   const { held = [] } = await navigator.locks.query();
   const inUse = new Set(held.map((lock) => lock.name));
   for (const { name } of await indexedDB.databases()) {
-    const other = name?.startsWith('/pglite/pixa2-demo-') ? name.slice('/pglite/'.length) : null;
-    if (!other || other === current || inUse.has(`pixa-db:${other}:leader`)) continue;
-    indexedDB.deleteDatabase(indexedDbName(other));
+    const other = name === undefined ? null : demoDatabaseOf(name);
+    if (name === undefined || !other || other === current || inUse.has(`pixa-db:${other}:leader`)) continue;
+    indexedDB.deleteDatabase(name);
   }
 }

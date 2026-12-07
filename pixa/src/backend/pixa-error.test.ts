@@ -69,4 +69,17 @@ describe('PixaError', () => {
     expect(isPixaError(wrapped, 'timeout')).toBe(false);
     expect(isPixaError(new Error('x'))).toBe(false);
   });
+
+  it('says in plain words that a call made as a persona the demo left was not sent, in either language', () => {
+    const refused = new PixaError(new RpcError('internal_error', 'PORT', { endpoint: 'update_shop_profile', reason: 'acting_as_another' }, false));
+    expect(refused.key).toBe('internal_error');
+    expect(refused.describe('ar')).toEqual({
+      message: 'لم يُرسل: تبدّل الدور أو بدأ الديمو من جديد قبل إرساله.',
+      hint: 'لم يتغير شيء. أعده إن كنت ما زلت تحتاجه.',
+    });
+    expect(refused.describe('en').message).toBe('Not sent: the role changed, or the demo started over, before it went.');
+    // Another refusal of the port's has no words of its own: the catalog's internal_error.
+    const unknown = new PixaError(new RpcError('internal_error', 'PORT', { endpoint: 'x', reason: 'not_in_api' }, false));
+    expect(unknown.message).toBe('حدث خطأ غير متوقع.');
+  });
 });

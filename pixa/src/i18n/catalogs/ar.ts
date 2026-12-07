@@ -229,6 +229,143 @@ export const ar = {
     },
   },
 
+  /** «اليوم» (src/features/today): what the day needs, each part by permission. */
+  today: {
+    /** For the owner, while the shop's trial runs (get_session's trial_ends_at, on the database's clock). */
+    trial: {
+      title: 'تجربتك المجانية',
+      daysLeft: pluralAr({
+        zero: 'تنتهي اليوم',
+        one: 'باقي يوم واحد',
+        two: 'باقي يومان',
+        few: 'باقي {count} أيام',
+        many: 'باقي {count} يومًا',
+        other: 'باقي {count} يوم',
+      }),
+      ends: 'تنتهي {date}.',
+      after: 'بعدها يصير المحل للقراءة حتى تشترك: تبقى بياناتك كلها، ولا بيع جديد ولا تعديل.',
+      addons: 'الإضافات وأسعارها',
+    },
+    /** What is left to set the shop up, from its own data: shown until it is all done. */
+    setup: {
+      title: 'جهّز محلك',
+      progress: '{done} من {total}',
+      done: 'تم',
+      profile: {
+        title: 'أكمل بيانات المحل للفاتورة الضريبية',
+        missing: 'ينقص: {fields}.',
+        action: 'أكملها',
+      },
+      products: {
+        title: 'أضف أصنافك',
+        detail: 'ما تبيعه: الأجهزة والإكسسوارات وقطع الغيار.',
+        action: 'افتح الأصناف',
+      },
+      receiving: {
+        title: 'سجّل أول استلام',
+        detail: 'البضاعة التي وصلتك، أو رصيدك الافتتاحي.',
+        action: 'افتح الاستلام',
+      },
+      /** get_shop's `missing`, by the database's names. */
+      fields: {
+        legal_name: 'الاسم النظامي',
+        vat_number: 'الرقم الضريبي',
+        cr_number: 'السجل التجاري',
+        address: 'العنوان الوطني',
+      },
+    },
+    /** The day's sales: their places, until api.get_today (M2) fills them. */
+    sales: {
+      title: 'مبيعات اليوم',
+      amount: 'المبيعات',
+      count: 'الفواتير',
+      average: 'متوسط الفاتورة',
+      returns: 'المرتجعات',
+      /** Read out in place of a number that is not there yet. */
+      notYet: 'لم تصل بعد',
+      soon: 'تظهر أرقامها هنا في تحديث قادم، مع شاشة البيع.',
+    },
+    /** get_stock_levels with low_stock_only, in the branch the member works in. */
+    lowStock: {
+      title: 'المخزون المنخفض',
+      label: 'عند حد الطلب أو تحته',
+      count: pluralAr({
+        zero: 'لا أصناف',
+        one: 'صنف واحد',
+        two: 'صنفان',
+        few: '{count} أصناف',
+        many: '{count} صنفًا',
+        other: '{count} صنف',
+      }),
+      more: 'أكثر من {count} صنف',
+      where: 'في {branch}',
+      action: 'افتح الأصناف',
+    },
+    /** A member whose permissions show none of its parts. */
+    nothing: {
+      title: 'لا شيء لك في «اليوم» بعد',
+      description: 'يظهر هنا ما تسمح به صلاحياتك: المبيعات، والمخزون، وتجهيز المحل.',
+    },
+  },
+
+  /** «الإعدادات ← المحل» (src/features/settings): the shop's profile, as its invoices show it. */
+  shopSettings: {
+    lead: 'ما يظهر على إيصالاتك وفواتيرك الضريبية. والمستندات التي صدرت تبقى كما صدرت.',
+    sections: {
+      shop: 'المحل',
+      tax: 'الضريبة والسجل',
+      address: 'العنوان الوطني',
+    },
+    fields: {
+      trade_name: 'اسم المحل',
+      legal_name: 'الاسم النظامي',
+      vat_registered: 'المحل مسجّل في ضريبة القيمة المضافة',
+      vat_number: 'الرقم الضريبي',
+      cr_number: 'السجل التجاري',
+      building_no: 'رقم المبنى',
+      street: 'الشارع',
+      district: 'الحي',
+      city: 'المدينة',
+      postal_code: 'الرمز البريدي',
+      additional_no: 'الرقم الإضافي',
+      short_address: 'العنوان المختصر',
+      logo: 'الشعار',
+    },
+    hints: {
+      trade_name: 'كما يراه عملاؤك على الإيصال.',
+      legal_name: 'كما في السجل التجاري. تحتاجه الفاتورة الضريبية.',
+      vat_number: '15 رقمًا، يبدأ بـ3 وينتهي بـ3.',
+      cr_number: '10 أرقام.',
+      address: 'كما في عنوانك الوطني من «سبل». تحتاجه الفاتورة الضريبية: املأ حقوله المطلوبة كلها، أو اتركه فارغًا.',
+      building_no: '4 أرقام.',
+      postal_code: '5 أرقام.',
+      additional_no: '4 أرقام. اختياري.',
+      short_address: '4 أحرف إنجليزية ثم 4 أرقام، مثل RAAB7284. اختياري.',
+      logo: 'PNG أو JPG أو WebP، حتى 1 ميغابايت. يظهر على الإيصال.',
+      logoDemo: 'في الديمو تبقى الصورة في هذا المتصفح.',
+    },
+    /** Under a field, what is wrong and how to fix it: the screen's own check, and the database's (validation_failed and its kin). */
+    errors: {
+      required: 'اكتب {field}.',
+      tooLong: '{field} أطول من 120 حرفًا.',
+      vatRequired: 'اكتب الرقم الضريبي، أو ألغِ تسجيل المحل في الضريبة.',
+      vat_number: 'الرقم الضريبي 15 رقمًا، يبدأ بـ3 وينتهي بـ3.',
+      cr_number: 'السجل التجاري 10 أرقام.',
+      building_no: 'رقم المبنى 4 أرقام.',
+      postal_code: 'الرمز البريدي 5 أرقام.',
+      additional_no: 'الرقم الإضافي 4 أرقام.',
+      short_address: 'العنوان المختصر 4 أحرف إنجليزية ثم 4 أرقام، مثل RAAB7284.',
+      logoType: 'اختر صورة PNG أو JPG أو WebP.',
+      logoSize: 'الصورة أكبر من 1 ميغابايت. اختر أصغر منها.',
+    },
+    logo: {
+      choose: 'اختر صورة',
+      remove: 'أزل الشعار',
+      none: 'لا شعار بعد',
+      alt: 'شعار {shop}',
+    },
+  },
+
   /** The built-in roles, by their database keys (contracts 2.3). */
   roles: {
     owner: 'مالك',
@@ -563,7 +700,7 @@ export const ar = {
       soonTitle: 'دعوة الأعضاء وقائمتهم قادمة',
       soon: 'ستدعو فريقك برقم الجوال، وتختار لكل عضو دوره وفروعه. وتستطيع تجهيز الأدوار من الآن.',
       /** In the demo, where the personas stand in for the team. */
-      demo: 'وفي الديمو، جرّب كل دور من قائمة الحساب.',
+      demo: 'وفي الديمو، جرّب كل دور من شريط الديمو أعلى الشاشة.',
     },
     roles: {
       title: 'الأدوار',
@@ -948,6 +1085,18 @@ export const ar = {
    */
   errors: errorsAr,
 
+  /**
+   * The port's own refusals (src/backend/port.ts), by their `details.reason`:
+   * an internal_error the database never sends, with words of its own.
+   */
+  portErrors: {
+    /** A call made as a persona the demo no longer acts as: a switch or a start over came first. */
+    acting_as_another: {
+      message: 'لم يُرسل: تبدّل الدور أو بدأ الديمو من جديد قبل إرساله.',
+      hint: 'لم يتغير شيء. أعده إن كنت ما زلت تحتاجه.',
+    },
+  },
+
   /** What an error names in `{entity}`, as the sentence needs it: «لم نجد الدور». By the database's keys. */
   entities: {
     shop: 'المحل',
@@ -1028,7 +1177,80 @@ export const ar = {
     boot: 'نجهّز المحل التجريبي…',
     /** The way out when the database could not open here (demo_unavailable). */
     reload: 'أعد التحميل',
-    /** The account menu's switch between the five personas, each by its role. */
+    /** The toolbar and the frame while the demo starts over, from this tab or another; its screens wait. */
+    startingOver: 'نبدأ الديمو من جديد…',
+    /** While it switches to a role that is none of the five (the fixtures' custom role). */
+    switchingRole: 'نبدّل الدور…',
+    /** While it switches to a persona, until their session is in. */
+    switching: {
+      owner: 'نفتح الديمو كمالك…',
+      manager: 'نفتح الديمو كمدير…',
+      cashier: 'نفتح الديمو ككاشير…',
+      technician: 'نفتح الديمو كفني…',
+      accountant: 'نفتح الديمو كمحاسب…',
+    },
+    /** The demo's toolbar (src/app/demo/demo-bar.tsx). */
+    bar: {
+      label: 'أدوات الديمو',
+      badge: 'ديمو',
+      /** Opens the welcome again. */
+      about: 'عن الديمو',
+      customRole: 'دور مخصص',
+      /** The role menu's button, by the role on it. */
+      role: '{role}، بدّل الدور',
+      roleMenu: 'جرّب بدور آخر',
+      /** The clock menu's button, by the day on it. */
+      clock: '{day}، ساعة الديمو',
+    },
+    /** The clock menu (api.demo_set_clock): each move, and what it did. */
+    clockMoves: {
+      day: { label: 'قدّمها يومًا', done: 'تقدّمت الساعة يومًا' },
+      week: { label: 'قدّمها أسبوعًا', done: 'تقدّمت الساعة أسبوعًا' },
+      trialEnd: { label: 'إلى ما بعد نهاية التجربة', done: 'انتهت التجربة على ساعة الديمو' },
+      graceEnd: { label: 'إلى ما بعد نهاية المهلة', done: 'انتهت المهلة على ساعة الديمو' },
+      now: { label: 'أعدها إلى الآن', done: 'عادت الساعة إلى الآن' },
+    },
+    /** The welcome, the first time this browser opens the demo, and again from the toolbar. */
+    welcome: {
+      title: 'أهلًا بك في PIXA',
+      lead: 'نظام البيع والمخزون والصيانة لمحلات الجوالات. هذا الديمو يعمل كله في متصفحك: جرّب ما تشاء، فلا يصل شيء منه إلى أحد.',
+      ready: 'جرّب محلًا جاهزًا',
+      scratch: 'ابدأ محلك من الصفر',
+      /** Under the two ways, when it is opened again. */
+      again: 'كلاهما يبدأ الديمو من جديد، وما غيّرته فيه يُمحى.',
+    },
+    /** Where the demo starts over from (api.demo_reset's scenarios). */
+    start: {
+      /** The start-over dialog's choice, read out as its group's name. */
+      choose: 'من أين يبدأ الديمو',
+      standard: 'المحل الجاهز',
+      empty: 'محلك من الصفر',
+      busy: 'المحل بعد شهرين',
+      scenarios: {
+        standard: 'النخبة للجوالات في يومه الرابع من التجربة: فرعان، وبضاعة في المخزون.',
+        empty: 'محل فارغ باسمك، في أول يوم من تجربة 14 يومًا.',
+        busy: 'النخبة للجوالات بعد 60 يومًا: مشترك، وفيه ثلاث إضافات.',
+      },
+      done: {
+        standard: 'بدأ الديمو من جديد بالمحل الجاهز',
+        empty: 'بدأ الديمو من جديد بلا محل',
+        busy: 'بدأ الديمو من جديد بالمحل بعد شهرين',
+      },
+      /** From scratch: the shop's name, all api.create_shop needs from the visitor. */
+      name: {
+        label: 'اسم المحل',
+        hint: 'كما يراه عملاؤك. تغيّره متى شئت من الإعدادات.',
+        lead: 'محل فارغ باسمك، في أول يوم من تجربة 14 يومًا. تضيف بضاعتك وتبيع كما في محلك.',
+        required: 'اكتب اسم المحل.',
+        tooLong: 'الاسم أطول من 120 حرفًا.',
+        busy: 'نجهّز محلك…',
+      },
+      scratch: { label: 'افتح محلي', done: 'محلك جاهز، وتجربته 14 يومًا' },
+      back: 'رجوع',
+      /** The first branch of a shop made from scratch. */
+      branchName: 'الفرع الرئيسي',
+    },
+    /** The toolbar's switch between the five personas, each by its role. */
     tryAs: {
       owner: 'جرّب كمالك',
       manager: 'جرّب كمدير',
@@ -1046,7 +1268,7 @@ export const ar = {
     },
     resetConfirm: {
       title: 'ابدأ الديمو من جديد؟',
-      description: 'يعود المحل التجريبي كما كان أول مرة، في كل تبويب، وتعود مالكًا. وما غيّرته فيه يُمحى ولا يرجع.',
+      description: 'اختر من أين يبدأ. يبدأ في كل تبويب وتعود مالكًا، وما غيّرته في الديمو يُمحى ولا يرجع.',
     },
   },
 } as const;

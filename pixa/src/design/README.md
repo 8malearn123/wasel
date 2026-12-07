@@ -238,7 +238,9 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
 - **Server mode** (`server`, or `useCursorRows(key, schema, source)` on a
   `{ items, next_cursor }` source): the server searches, filters and sorts,
   the table shows the pages in its order and asks for the next one near the
-  end, with a retry when a page fails.
+  end, with a retry when a page fails. The pages are cached under the
+  caller's key alone, so a backend list keys them with its scope and actor
+  and passes the port's `networkMode` (src/backend/README.md, «The actor»).
 - **States**: `status="loading"` shows the one Spinner; `status="error"` an
   ErrorState with `onRetry`; no rows at all shows `empty` (the way to the
   first one); filters that leave nothing say so, with «مسح الكل».

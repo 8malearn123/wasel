@@ -1,12 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { actAs, demoOpening, OPENING, runDemoTool, watchForErrors } from './support';
+import { actAs, demoOpening, demoToolbar, OPENING, runDemoTool, watchForErrors } from './support';
 
 /*
  * The frame's session (M0.1, src/app/session-root.tsx): /v2/ opens the demo
  * and works in its shop as one of its five personas, the one this browser
  * keeps. The boot screen while its database opens, and why when it cannot;
- * the account menu's personas and starting over. frame.spec.ts has what each
- * persona sees.
+ * the personas and starting over, from the demo's toolbar. frame.spec.ts has
+ * what each persona sees; demo-toolbar.spec.ts the rest of the toolbar.
  */
 
 const SHOP = 'النخبة للجوالات';
@@ -92,18 +92,23 @@ test('acting as the cashier changes the sections and where the frame starts, in 
   await second.goto('/v2/reports/vat');
   await expect(title(second, 'الضريبة')).toBeVisible(OPENING);
 
-  // The account menu: the five personas, the one acting now checked.
+  // The demo has no sign-in, so the account menu has no way out of one.
   await account(first).getByRole('button').click();
+  await expect(first.getByRole('menuitem', { name: 'سجّل الخروج' })).toHaveCount(0);
+  await first.keyboard.press('Escape');
+
+  // The demo's toolbar: the five personas, the one acting now checked.
+  await demoToolbar(first).getByRole('button', { name: 'مالك، بدّل الدور' }).click();
   const menu = first.getByRole('menu');
   await expect(menu.getByRole('menuitemradio')).toHaveText(['جرّب كمالك', 'جرّب كمدير', 'جرّب ككاشير', 'جرّب كفني', 'جرّب كمحاسب']);
   await expect(menu.getByRole('menuitemradio', { name: 'جرّب كمالك' })).toBeChecked();
-  // The demo has no sign-in, so no way out of one.
-  await expect(menu.getByRole('menuitem', { name: 'سجّل الخروج' })).toHaveCount(0);
   await menu.getByRole('menuitemradio', { name: 'جرّب ككاشير' }).click();
 
   await expect(title(first, 'البيع')).toBeVisible();
   await expectPath(first, '/v2/sell');
   await expect(first.getByText('تجرّب الآن ككاشير')).toBeVisible();
+  // Full-screen selling keeps the toolbar, so the cashier can switch without leaving the sale.
+  await expect(demoToolbar(first).getByRole('button', { name: 'كاشير، بدّل الدور' })).toBeVisible();
   // The persona is the browser's (D31): the other tab acts as the cashier too, from where the cashier starts.
   await expect(title(second, 'البيع')).toBeVisible();
   await expectPath(second, '/v2/sell');
@@ -121,7 +126,7 @@ test('acting as the cashier changes the sections and where the frame starts, in 
 
   // Back as the owner: where the owner starts, in every tab, the one that opened as the owner too (its first
   // session is the owner's again, never the cashier's, who starts in selling).
-  await account(first).getByRole('button').click();
+  await demoToolbar(first).getByRole('button', { name: 'كاشير، بدّل الدور' }).click();
   await first.getByRole('menuitemradio', { name: 'جرّب كمالك' }).click();
   await expect(title(first, 'اليوم')).toBeVisible();
   await expectPath(first, '/v2/today');
@@ -162,8 +167,7 @@ test('starting over asks first, the way back focused, then brings back the demo 
   await runDemoTool(page, 'demo_toggle_addon', { addon_key: 'base', state: 'lapsed' });
   await expect(page.getByText(READ_ONLY)).toBeVisible();
 
-  await account(page).getByRole('button').click();
-  await page.getByRole('menuitem', { name: 'ابدأ الديمو من جديد' }).click();
+  await demoToolbar(page).getByRole('button', { name: 'ابدأ الديمو من جديد' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'ابدأ الديمو من جديد؟' });
   await expect(confirm).toBeVisible();
   // It cannot be undone: the way back has the focus, and keeps everything as it is.
@@ -172,10 +176,11 @@ test('starting over asks first, the way back focused, then brings back the demo 
   await expect(confirm).toBeHidden();
   await expect(page.getByText(READ_ONLY)).toBeVisible();
 
-  await account(page).getByRole('button').click();
-  await page.getByRole('menuitem', { name: 'ابدأ الديمو من جديد' }).click();
+  await demoToolbar(page).getByRole('button', { name: 'ابدأ الديمو من جديد' }).click();
+  // The ready shop, unless another is chosen.
+  await expect(confirm.getByRole('radio', { name: /المحل الجاهز/ })).toBeChecked();
   await confirm.getByRole('button', { name: 'ابدأ الديمو من جديد' }).click();
-  await expect(page.getByText('بدأ الديمو من جديد', { exact: true })).toBeVisible(OPENING);
+  await expect(page.getByText('بدأ الديمو من جديد بالمحل الجاهز', { exact: true })).toBeVisible(OPENING);
   await expect(confirm).toBeHidden();
   await expect(account(page)).toContainText(`مالك · ${SHOP}`);
   await expect(title(page, 'اليوم')).toBeVisible();

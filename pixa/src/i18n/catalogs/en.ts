@@ -186,6 +186,119 @@ export const en: Catalog = {
     },
   },
 
+  today: {
+    trial: {
+      title: 'Your free trial',
+      daysLeft: pluralEn({ zero: 'It ends today', one: '1 day left', other: '{count} days left' }),
+      ends: 'It ends {date}.',
+      after: 'After it, the shop is read-only until you subscribe: all your data stays, with no new sales or changes.',
+      addons: 'Add-ons and prices',
+    },
+    setup: {
+      title: 'Set up your shop',
+      progress: '{done} of {total}',
+      done: 'Done',
+      profile: {
+        title: 'Complete the shop’s details for tax invoices',
+        missing: 'Missing: {fields}.',
+        action: 'Complete them',
+      },
+      products: {
+        title: 'Add your products',
+        detail: 'What you sell: devices, accessories and spare parts.',
+        action: 'Open products',
+      },
+      receiving: {
+        title: 'Record your first receiving',
+        detail: 'The stock that reached you, or your opening balance.',
+        action: 'Open receiving',
+      },
+      fields: {
+        legal_name: 'legal name',
+        vat_number: 'VAT number',
+        cr_number: 'CR number',
+        address: 'national address',
+      },
+    },
+    sales: {
+      title: 'Today’s sales',
+      amount: 'Sales',
+      count: 'Invoices',
+      average: 'Average invoice',
+      returns: 'Returns',
+      notYet: 'Not here yet',
+      soon: 'Their numbers show here in an update to come, with the selling screen.',
+    },
+    lowStock: {
+      title: 'Low stock',
+      label: 'At or under their reorder point',
+      count: pluralEn({ zero: 'No products', one: '1 product', other: '{count} products' }),
+      more: 'More than {count} products',
+      where: 'In {branch}',
+      action: 'Open products',
+    },
+    nothing: {
+      title: 'Nothing for you in “Today” yet',
+      description: 'What your permissions allow shows here: sales, stock and setting up the shop.',
+    },
+  },
+
+  shopSettings: {
+    lead: 'What shows on your receipts and tax invoices. Documents already issued stay as they were issued.',
+    sections: {
+      shop: 'Shop',
+      tax: 'Tax and registration',
+      address: 'National address',
+    },
+    fields: {
+      trade_name: 'Shop name',
+      legal_name: 'Legal name',
+      vat_registered: 'The shop is registered for VAT',
+      vat_number: 'VAT number',
+      cr_number: 'CR number',
+      building_no: 'Building number',
+      street: 'Street',
+      district: 'District',
+      city: 'City',
+      postal_code: 'Postal code',
+      additional_no: 'Additional number',
+      short_address: 'Short address',
+      logo: 'Logo',
+    },
+    hints: {
+      trade_name: 'As your customers see it on the receipt.',
+      legal_name: 'As on the commercial registration. Tax invoices need it.',
+      vat_number: '15 digits, starting and ending with 3.',
+      cr_number: '10 digits.',
+      address: 'As in your national address from SPL. Tax invoices need it: fill in all its required fields, or leave it empty.',
+      building_no: '4 digits.',
+      postal_code: '5 digits.',
+      additional_no: '4 digits. Optional.',
+      short_address: '4 English letters then 4 digits, like RAAB7284. Optional.',
+      logo: 'PNG, JPG or WebP, up to 1 MB. It shows on the receipt.',
+      logoDemo: 'In the demo, the picture stays in this browser.',
+    },
+    errors: {
+      required: '{field} is required.',
+      tooLong: '{field} is longer than 120 characters.',
+      vatRequired: 'Enter the VAT number, or untick the VAT registration.',
+      vat_number: 'The VAT number is 15 digits, starting and ending with 3.',
+      cr_number: 'The CR number is 10 digits.',
+      building_no: 'The building number is 4 digits.',
+      postal_code: 'The postal code is 5 digits.',
+      additional_no: 'The additional number is 4 digits.',
+      short_address: 'The short address is 4 English letters then 4 digits, like RAAB7284.',
+      logoType: 'Choose a PNG, JPG or WebP picture.',
+      logoSize: 'The picture is larger than 1 MB. Choose a smaller one.',
+    },
+    logo: {
+      choose: 'Choose a picture',
+      remove: 'Remove the logo',
+      none: 'No logo yet',
+      alt: '{shop}’s logo',
+    },
+  },
+
   roles: {
     owner: 'Owner',
     manager: 'Manager',
@@ -467,7 +580,7 @@ export const en: Catalog = {
       title: 'Members',
       soonTitle: 'Inviting and listing members is coming',
       soon: 'You will invite your team by phone number, and give each member their role and branches. You can set up the roles now.',
-      demo: 'In the demo, try each role from the account menu.',
+      demo: 'In the demo, try each role from the demo bar at the top of the screen.',
     },
     roles: {
       title: 'Roles',
@@ -682,6 +795,13 @@ export const en: Catalog = {
 
   errors: errorsEn,
 
+  portErrors: {
+    acting_as_another: {
+      message: 'Not sent: the role changed, or the demo started over, before it went.',
+      hint: 'Nothing changed. Do it again if you still need it.',
+    },
+  },
+
   entities: {
     shop: 'the shop',
     settings: 'the settings',
@@ -745,6 +865,65 @@ export const en: Catalog = {
     reset: { label: 'Start the demo over', done: 'The demo started over' },
     boot: 'Getting the sample shop ready…',
     reload: 'Reload',
+    startingOver: 'Starting the demo over…',
+    switchingRole: 'Switching role…',
+    switching: {
+      owner: 'Opening the demo as the owner…',
+      manager: 'Opening the demo as a manager…',
+      cashier: 'Opening the demo as a cashier…',
+      technician: 'Opening the demo as a technician…',
+      accountant: 'Opening the demo as an accountant…',
+    },
+    bar: {
+      label: 'Demo tools',
+      badge: 'Demo',
+      about: 'About the demo',
+      customRole: 'Custom role',
+      role: '{role}, switch role',
+      roleMenu: 'Try another role',
+      clock: '{day}, demo clock',
+    },
+    clockMoves: {
+      day: { label: 'A day ahead', done: 'The clock moved a day ahead' },
+      week: { label: 'A week ahead', done: 'The clock moved a week ahead' },
+      trialEnd: { label: 'Past the trial’s end', done: 'The trial has ended on the demo’s clock' },
+      graceEnd: { label: 'Past the grace period’s end', done: 'The grace period has ended on the demo’s clock' },
+      now: { label: 'Back to now', done: 'The clock is back to now' },
+    },
+    welcome: {
+      title: 'Welcome to PIXA',
+      lead: 'Point of sale, inventory and repairs for mobile phone shops. This demo runs entirely in your browser: try anything, nothing here reaches anyone.',
+      ready: 'Try a ready-made shop',
+      scratch: 'Start your shop from scratch',
+      again: 'Either one starts the demo over, and erases what you changed in it.',
+    },
+    start: {
+      choose: 'Where the demo starts',
+      standard: 'The ready-made shop',
+      empty: 'Your shop, from scratch',
+      busy: 'The shop two months on',
+      scenarios: {
+        standard: 'A sample shop on day 4 of its trial: two branches, with stock.',
+        empty: 'An empty shop in your name, on day one of a 14-day trial.',
+        busy: 'The same shop 60 days on: subscribed, with three add-ons.',
+      },
+      done: {
+        standard: 'The demo started over with the ready-made shop',
+        empty: 'The demo started over with no shop',
+        busy: 'The demo started over with the shop two months on',
+      },
+      name: {
+        label: 'Shop name',
+        hint: 'As your customers see it. Change it any time in Settings.',
+        lead: 'An empty shop in your name, on day one of a 14-day trial. Add your stock and sell as you would in your shop.',
+        required: 'Enter the shop’s name.',
+        tooLong: 'The name is longer than 120 characters.',
+        busy: 'Getting your shop ready…',
+      },
+      scratch: { label: 'Open my shop', done: 'Your shop is ready, with a 14-day trial' },
+      back: 'Back',
+      branchName: 'Main branch',
+    },
     tryAs: {
       owner: 'Try as the owner',
       manager: 'Try as a manager',
@@ -761,7 +940,7 @@ export const en: Catalog = {
     },
     resetConfirm: {
       title: 'Start the demo over?',
-      description: 'The sample shop goes back to how it was at first, in every tab, and you’re the owner again. What you changed in it is erased for good.',
+      description: 'Choose where it starts. It starts over in every tab and you’re the owner again; what you changed in the demo is erased for good.',
     },
   },
 };

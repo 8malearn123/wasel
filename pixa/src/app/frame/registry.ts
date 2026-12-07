@@ -119,7 +119,16 @@ const TRANSFERS = ['transfers.create', 'transfers.ship', 'transfers.receive'];
 
 export const screens: readonly ScreenDef[] = [
   // اليوم: any member (`get_today`); each part shows by permission.
-  { id: 'today', path: '/today', title: 'nav.today', section: 'today', kind: 'section', icon: Sun, startFor: ['owner', 'manager'] },
+  {
+    id: 'today',
+    path: '/today',
+    title: 'nav.today',
+    section: 'today',
+    kind: 'section',
+    icon: Sun,
+    startFor: ['owner', 'manager'],
+    load: async () => (await import('@/features/today/today-screen')).TodayScreen,
+  },
 
   // البيع: full screen at every size.
   {
@@ -255,7 +264,16 @@ export const screens: readonly ScreenDef[] = [
 
   // الإعدادات. «الطباعة والأجهزة» is this device's, so every member has it.
   { id: 'settings', path: '/settings', title: 'nav.settings', section: 'settings', kind: 'section', icon: Settings, index: 'first-tab' },
-  { id: 'settings.shop', path: '/settings/shop', title: 'screens.settings.shop', section: 'settings', kind: 'tab', icon: Store, anyOf: ['shop.settings'] },
+  {
+    id: 'settings.shop',
+    path: '/settings/shop',
+    title: 'screens.settings.shop',
+    section: 'settings',
+    kind: 'tab',
+    icon: Store,
+    anyOf: ['shop.settings'],
+    load: async () => (await import('@/features/settings/shop-settings-screen')).ShopSettingsScreen,
+  },
   { id: 'settings.branches', path: '/settings/branches', title: 'screens.settings.branches', section: 'settings', kind: 'tab', icon: Building2, anyOf: ['branches.manage', 'shop.settings'] },
   {
     id: 'settings.team',
