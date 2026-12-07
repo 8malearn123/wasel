@@ -620,7 +620,8 @@ $$;
 -- Page = { limit?: 1..200 (default 50), cursor?: string } (contracts 1.2).
 -- The cursor is opaque to the app: base64 of the last row's sort key, a JSON
 -- array whose elements have the types p_types ('text', 'uuid', 'ts', 'int').
--- Returns { limit, after } with after the decoded key or null.
+-- Returns { limit, after? }: after is the decoded key, absent on the first
+-- page (so `p -> 'after'` is SQL null).
 create function private.read_page(p jsonb, p_types text[]) returns jsonb
 language plpgsql stable set search_path = ''
 as $$
@@ -633,7 +634,7 @@ declare
   i int;
 begin
   if v_page is null or jsonb_typeof(v_page) = 'null' then
-    return jsonb_build_object('limit', v_limit, 'after', null);
+    return jsonb_build_object('limit', v_limit);
   end if;
   perform private.check_fields(v_page, array['limit', 'cursor'], 'page.');
   v_limit := coalesce(private.get_int(v_page, 'limit', false, 1, 200, 'page.'), 50);
@@ -661,7 +662,8 @@ begin
       end if;
     end loop;
   end if;
-  return jsonb_build_object('limit', v_limit, 'after', v_after);
+  return jsonb_build_object('limit', v_limit)
+      || case when v_after is not null then jsonb_build_object('after', v_after) else '{}'::jsonb end;
 end
 $$;
 
@@ -1069,7 +1071,7 @@ begin
 
   -- The averages: new devices and quantity items, once per variant.
   for r in
-    select x.variant_id, sum(x.qty) as qty, sum(x.qty::numeric * x.unit_cost) as total
+    select x.variant_id, sum(x.qty)::bigint as qty, sum(x.qty::numeric * x.unit_cost) as total
       from (
         select (l.value ->> 'variant_id')::uuid as variant_id, (l.value ->> 'qty')::bigint as qty,
                (l.value ->> 'unit_cost')::bigint as unit_cost
