@@ -206,14 +206,20 @@ function DemoShop({
         />
       </StatGroup>
 
-      <form className="flex flex-wrap items-end gap-3" onSubmit={submit}>
-        <Field label={t('demo.shopName')} className="min-w-64 flex-1">
-          <Input name="trade_name" defaultValue={shop.data?.profile.trade_name} key={shop.data?.profile.version} />
-        </Field>
-        <Button type="submit" variant="primary" loading={rename.isPending}>
-          {t('actions.save.label')}
-        </Button>
-      </form>
+      {/*
+        Only once the shop has loaded: before, a save would have nothing to
+        send, and the field would start over (its key) under what was typed.
+      */}
+      {shop.data ? (
+        <form className="flex flex-wrap items-end gap-3" onSubmit={submit}>
+          <Field label={t('demo.shopName')} className="min-w-64 flex-1">
+            <Input name="trade_name" defaultValue={shop.data.profile.trade_name} key={shop.data.profile.version} />
+          </Field>
+          <Button type="submit" variant="primary" loading={rename.isPending}>
+            {t('actions.save.label')}
+          </Button>
+        </form>
+      ) : null}
 
       <section className="flex flex-col gap-3" aria-labelledby="demo-personas">
         <h2 id="demo-personas" className="text-17 font-semibold">
