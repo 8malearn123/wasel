@@ -4,6 +4,7 @@ import { renderWithDesign } from '@/test/render';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Stepper } from './stepper';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from './ui/sheet';
 import { useToast } from './use-toast';
 
 describe('ConfirmDialog', () => {
@@ -75,6 +76,22 @@ describe('ConfirmDialog', () => {
     const dialog = await screen.findByRole('alertdialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'أقفل الوردية' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('dims what is under it when asked from a sheet, the sheet included', async () => {
+    renderWithDesign(
+      <Sheet defaultOpen>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>الوردية</SheetTitle>
+          </SheetHeader>
+          <Shift destructive onConfirm={() => undefined} />
+        </SheetContent>
+      </Sheet>,
+    );
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'الوردية' })).getByRole('button', { name: 'أقفل الوردية' }));
+    await screen.findByRole('alertdialog', { name: 'أقفل وردية فهد؟' });
+    expect(document.querySelector('[data-slot="confirm-dialog-backdrop"]')).not.toBeNull();
   });
 });
 

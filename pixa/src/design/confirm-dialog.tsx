@@ -104,7 +104,8 @@ export function ConfirmDialog({
     <AlertDialogPrimitive.Root open={isOpen} onOpenChange={(next) => setOpen(next)}>
       {trigger ? <AlertDialogPrimitive.Trigger data-slot="confirm-dialog-trigger" render={trigger} /> : null}
       <AlertDialogPrimitive.Portal>
-        <AlertDialogPrimitive.Backdrop data-slot="confirm-dialog-backdrop" className={dialogBackdropClasses} />
+        {/* Asked from a sheet too, it dims what is under it, the sheet included: Base UI leaves a nested one's out. */}
+        <AlertDialogPrimitive.Backdrop forceRender data-slot="confirm-dialog-backdrop" className={dialogBackdropClasses} />
         <AlertDialogPrimitive.Viewport className={dialogViewportClasses}>
           <AlertDialogPrimitive.Popup
             data-slot="confirm-dialog"
