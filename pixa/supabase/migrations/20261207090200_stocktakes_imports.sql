@@ -823,17 +823,7 @@ begin
              else '{}'::jsonb end,
         v_tracking, null);
 
-      -- SKUs and barcodes: free in the shop and in the file.
-      foreach v_field in array array['sku', 'barcode'] loop
-        if v_codes ? upper(v_v ->> v_field) then
-          perform private.raise('sku_taken', jsonb_build_object('field', v_field));
-        end if;
-      end loop;
-      perform private.check_variant_codes(p_shop, jsonb_build_array(
-        jsonb_build_object('code', v_v ->> 'sku', 'field', 'sku', 'owner', 'row'),
-        jsonb_build_object('code', v_v ->> 'barcode', 'field', 'barcode', 'owner', 'row')));
-
-      v_key := v_kind || '|' || lower(v_name) || '|' || lower(coalesce(v_brand, '')) || '|' || lower(coalesce(v_model, ''));
+      v_key :=v_kind || '|' || lower(v_name) || '|' || lower(coalesce(v_brand, '')) || '|' || lower(coalesce(v_model, ''));
       v_group := v_groups -> v_key;
       if v_group is null then
         if exists (
@@ -865,8 +855,17 @@ begin
           end if;
         end loop;
       end if;
+      -- SKUs and barcodes: free in the shop and in the file.
+      foreach v_field in array array['sku', 'barcode'] loop
+        if v_codes ? upper(v_v ->> v_field) then
+          perform private.raise('sku_taken', jsonb_build_object('field', v_field));
+        end if;
+      end loop;
+      perform private.check_variant_codes(p_shop, jsonb_build_array(
+        jsonb_build_object('code', v_v ->> 'sku', 'field', 'sku', 'owner', 'row'),
+        jsonb_build_object('code', v_v ->> 'barcode', 'field', 'barcode', 'owner', 'row')));
 
-      v_groups := v_groups || jsonb_build_object(v_key, jsonb_set(v_group, '{variants}',
+      v_groups :=v_groups || jsonb_build_object(v_key, jsonb_set(v_group, '{variants}',
         (v_group -> 'variants') || jsonb_build_array(v_v || jsonb_build_object('id', gen_random_uuid()))));
       if v_v ->> 'sku' is not null then
         v_codes := v_codes || jsonb_build_object(upper(v_v ->> 'sku'), i);
