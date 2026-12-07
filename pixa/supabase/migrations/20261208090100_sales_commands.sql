@@ -922,11 +922,12 @@ $$;
 -- without shift.review learns only whether the count is within tolerance,
 -- never the expected amounts nor the variance, so a recount cannot aim at
 -- them. The snapshot of what was expected is kept with the count, and
--- nothing lands on the shift after it (invariant 7). The variance is the
--- sum over the tenders counted; within tolerance when the sum of their
--- differences, each taken whole, is within shift_variance_tolerance (a
--- shortage in cash is not hidden by an excess on card). Allowed in
--- read-only mode.
+-- nothing lands on the shift after it (invariant 7). Every tender with
+-- money in or out is counted, cash always (required_tender): a card batch
+-- left out would drop out of the variance. The variance is the sum over the
+-- tenders counted; within tolerance when the sum of their differences, each
+-- taken whole, is within shift_variance_tolerance (a shortage in cash is
+-- not hidden by an excess on card). Allowed in read-only mode.
 -- ---------------------------------------------------------------------------
 create function api.submit_shift_count(p jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = ''
@@ -994,6 +995,11 @@ begin
   end if;
 
   v_expected := private.shift_totals(s.id);
+  v_tender := (select e ->> 'tender' from jsonb_array_elements(v_expected) with ordinality as o(e, n)
+                where not v_counted ? (e ->> 'tender') order by o.n limit 1);
+  if v_tender is not null then
+    perform private.invalid('counts', 'required_tender', to_jsonb(v_tender));
+  end if;
   for v_tender in select x.key from jsonb_each(v_counted) x order by x.key loop
     v_diff := (v_counted ->> v_tender)::bigint - coalesce((
       select (e ->> 'expected')::bigint from jsonb_array_elements(v_expected) e where e ->> 'tender' = v_tender), 0);

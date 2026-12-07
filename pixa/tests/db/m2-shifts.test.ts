@@ -430,6 +430,31 @@ describe('count and close (3.4)', () => {
     await close(shop, manager.caller, drawer.shiftId);
   });
 
+  it('every tender with money in it is counted: cash rung up as card shows as a shortage', async () => {
+    const t = await team();
+    const { shop, cashier, manager } = t;
+    const drawer = await till(db(), shop, { as: cashier.caller });
+    // The customer pays 100.00 in cash; the cashier rings it up as mada and keeps the cash.
+    await sell(db(), shop, drawer, [{ variant_id: t.charger, qty: 1 }], {
+      as: cashier.caller,
+      payments: [{ tender: 'card', amount: 10000, card_network: 'mada' }],
+    });
+    await expectError(count(shop, cashier.caller, drawer.shiftId, [{ tender: 'cash', counted: 0 }]), 'validation_failed', {
+      field: 'counts',
+      rule: 'required_tender',
+      expected: 'card',
+    });
+    // The terminal's batch has no such payment: the card is 100.00 short, outside tolerance.
+    const counted = await count(shop, cashier.caller, drawer.shiftId, [
+      { tender: 'cash', counted: 0 },
+      { tender: 'card', counted: 0 },
+    ]);
+    expect(counted.data).toMatchObject({ within_tolerance: false });
+    await expectError(close(shop, cashier.caller, drawer.shiftId), 'variance_requires_review', { shift_id: drawer.shiftId });
+    const view = await getShift(shop, manager.caller, drawer.shiftId);
+    expect(view.counts.map((c) => [c.count_no, c.variance, c.within_tolerance])).toEqual([[1, -10000, false]]);
+  });
+
   it("the cashier counts and closes their own shift; another's needs shift.review", async () => {
     const t = await team();
     const { shop, cashier, manager } = t;

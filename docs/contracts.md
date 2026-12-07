@@ -1237,13 +1237,13 @@ stateDiagram-v2
 |---|---|---|---|---|---|
 | — | `open` | `open_shift` | `shift.open` | لا وردية مفتوحة على الدرج | `shifts`، `cash_movements` (`opening_float`)، فرق الافتتاح عن الرصيد المتروك في آخر وردية |
 | `open` | `open` | كل بيع في المتجر، وكل أمر فيه نقد | صلاحية الأمر | الوردية للدرج والفرع نفسيهما | `payments.shift_id`، `cash_movements` |
-| `open` | `counted` | `submit_shift_count` | `shift.close`. يعدّ عن غيره `shift.review` | عدّ لكل وسيلة: النقد، ومجموع دفعة البطاقات | `shift_counts` (رقم العدّ، والمعدود، ولقطة المتوقع، والفرق). لا بيع بعدها |
+| `open` | `counted` | `submit_shift_count` | `shift.close`. يعدّ عن غيره `shift.review` | عدّ لكل وسيلة فيها حركة، والنقد دائمًا: النقد، ومجموع دفعة البطاقات، ومجموع التحويلات | `shift_counts` (رقم العدّ، والمعدود، ولقطة المتوقع، والفرق). لا بيع بعدها |
 | `counted` | `recount_requested` | `request_shift_recount` | `shift.review` | سبب (`reason_required`) | `shifts.recount_no + 1`، وسطر التدقيق بالسبب. لا صف في `approvals`، لأن المدير يعمل بصلاحيته ولا يوافق عن غيره |
 | `recount_requested` | `counted` | `submit_shift_count` | كالسابق | — | عدّ جديد. القديم يبقى محفوظًا |
 | `counted` | `closed` | `close_shift` | `shift.close` لورديته إن كان عدّها الوحيد ضمن `shift_variance_tolerance`، وإلا `shift.review` | لا مستندات معلّقة على الوردية | `closed_at`، والرصيد المتروك للوردية التالية، والإيداع، وقيد الوردية في `journal_entries` (القسم 2.1)، `daily_stats` |
 
 **في M2:**
-- **الفرق** مجموع فروق الوسائل المعدودة. و«ضمن السماح» حين يكون مجموع الفروق بلا إشارتها ≤ `shift_variance_tolerance`، فلا يخفي نقص النقد زيادةٌ في البطاقة.
+- **الفرق** مجموع فروق الوسائل المعدودة، وهي كل وسيلة فيها حركة والنقد دائمًا (`required_tender`)، فلا تسقط دفعة البطاقات من الفرق إن لم تُعدّ: نقد سُجّل بطاقةً يظهر نقصًا فيها. و«ضمن السماح» حين يكون مجموع الفروق بلا إشارتها ≤ `shift_variance_tolerance`، فلا يخفي نقص النقد زيادةٌ في البطاقة.
 - **العمى:** حتى الإقفال لا يرى من لا يملك `shift.review` في `get_shift` ما دخل الدرج وما خرج منه ولا متوقعه، ولا مبالغ حركات النقد، ولا مجاميع مستندات الوردية، ولا فرق عدّاته. وجواب `submit_shift_count` يقول له هل عدّه ضمن السماح، بلا متوقع ولا فرق، فإن طُلبت إعادة العدّ لم يعرف ما يعدّ إليه.
 - **المراجعة:** وردية أُعيد عدّها، أو في أحد عدّاتها فرق خارج السماح ولو طابق ما بعده، يقفلها من يملك `shift.review`، وتبقى في `pending_approvals` حتى يقفلها. والعدّات كلها محفوظة، يراها المراجع بفروقها في `get_shift`، فالعدّ الثاني لا يمحو الأول.
 - **حركات الإقفال:** `close_shift` يكتب في `cash_movements` بـ`at_close`: فرق النقد المعدود عن المتوقع، ثم الإيداع، ثم الباقي فوق الرصيد المتروك نقلًا للخزنة. فيبقى في دفتر الدرج الرصيد المتروك وحده، وهو متوقع الوردية التالية.
@@ -2327,17 +2327,17 @@ out: { message_id: uuid, credits_left: int }
 العدّ الأعمى: يسلّم الكاشير المعدود لكل وسيلة ولا يرى المتوقع. ويعرف بعده هل عدّه ضمن السماح، ولا حركة على الوردية.
 - **من:** `shift.close` لورديته، و`shift.review` لوردية غيره · **الميزة:** `pos` · **الثوابت:** 6، 7 · مسموح في وضع القراءة
 ```ts
-in:  { shift_id: uuid, counts: { tender: 'cash'|'card'|'bank_transfer', counted: money }[] /* cash required */,
+in:  { shift_id: uuid, counts: { tender: 'cash'|'card'|'bank_transfer', counted: money }[] /* cash, and every tender with money in or out */,
        note?: string }
 out: { count_no: int, expected: { tender: string, amount: money }[] | null, variance: money | null,
        within_tolerance: boolean }
 ```
-- **الأخطاء:** `shift_closed`، و`state_conflict` (وردية `counted`)، و`not_found` (وردية في فرع غير فرع الطلب)، و`validation_failed` (وسيلة مكررة، أو بلا `cash`: القاعدة `required_tender`).
+- **الأخطاء:** `shift_closed`، و`state_conflict` (وردية `counted`)، و`not_found` (وردية في فرع غير فرع الطلب)، و`validation_failed` (وسيلة مكررة، أو بلا `cash` أو بلا وسيلة فيها حركة: القاعدة `required_tender`، و`expected` الوسيلة الناقصة).
 - **الشروط:**
   - الوردية `open` أو `recount_requested`.
   - `shift.close` لورديته، و`shift.review` لوردية فتحها غيره.
   - العدّ تحت قفل الوردية، فينتظر بيعًا جاريًا عليها، ولا بيع بعده (1.11).
-- **المخرجات:** `expected` لكل وسيلة فيها حركة، والنقد دائمًا. و`variance` مجموع فروق الوسائل المعدودة، و`within_tolerance` كما في 3.4. ولمن لا يملك `shift.review` `expected` و`variance` كلاهما `null`، و`within_tolerance` وحده (3.4).
+- **المخرجات:** `expected` لكل وسيلة فيها حركة، والنقد دائمًا، وهي الوسائل المعدودة. و`variance` مجموع فروقها، و`within_tolerance` كما في 3.4. ولمن لا يملك `shift.review` `expected` و`variance` كلاهما `null`، و`within_tolerance` وحده (3.4).
 - **الآثار:** `shift_counts` (لقطة المتوقع والفرق)، `shifts` (`counted`).
 
 #### `api.request_shift_recount` · أمر · idempotent
