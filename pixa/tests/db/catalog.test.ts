@@ -47,7 +47,7 @@ function indexRows(): IndexRow[] {
  * function. The demo's tools are not in the migrations (db/pglite/demo.sql;
  * demo.test.ts checks them).
  */
-const BUILT_MODULES = ['M0'];
+const BUILT_MODULES = ['M0', 'M1'];
 /** Endpoints of later modules that M0 already needs. */
 const BUILT_EARLY = ['billing_apply'];
 
@@ -320,6 +320,11 @@ const PRIVATE_FOR_MEMBERS = [
   'my_member_ids', 'my_shop_ids', 'ok', 'percent_of', 'price_lines', 'quota', 'raise', 'read_only_allowed',
   'require_any_perm', 'require_feature_ever', 'require_object', 'role_json', 'round_half_up', 'row_entitled',
   'setting_uuid', 'shop_mode', 'shop_profile', 'shops_with_perm', 'uid',
+  // Row level security of the documents (2.3).
+  'my_branch_ids',
+  // M1's queries.
+  'category_tree', 'day_start', 'document_no', 'get_date', 'get_enums', 'get_uuids', 'imei_valid', 'like_contains',
+  'paged', 'read_page', 'shelf_price', 'stocktake_revealed', 'stocktake_scan_states', 'unit_json', 'variant_label',
 ];
 
 describe('functions', () => {

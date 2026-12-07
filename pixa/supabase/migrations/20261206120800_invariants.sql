@@ -1,8 +1,27 @@
 -- private.invariant_violations() (docs/contracts.md 1.15): one row per broken
 -- invariant. The test suite runs it after every test; it must return nothing.
--- Each module adds the checks for its own tables (1.15, the last column).
+-- Each module adds the checks for its own tables (1.15, the last column) as
+-- private.invariants_<module>(), and this runs them all.
 
 create function private.invariant_violations()
+returns table (invariant text, detail jsonb)
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_fn text;
+begin
+  for v_fn in
+    select p.proname from pg_proc p
+     where p.pronamespace = 'private'::regnamespace and p.proname ~ '^invariants_[a-z0-9]+$'
+     order by p.proname
+  loop
+    return query execute format('select x.invariant, x.detail from private.%I() x', v_fn);
+  end loop;
+end
+$$;
+
+-- M0's own.
+create function private.invariants_m0()
 returns table (invariant text, detail jsonb)
 language sql stable security definer set search_path = ''
 as $$
@@ -71,7 +90,9 @@ as $$
       select array_remove(array[
         case when not exists (select 1 from app.shop_subscription x where x.shop_id = s.id) then 'subscription' end,
         case when (select count(*) from app.shop_settings x where x.shop_id = s.id) <> 7 then 'settings' end,
-        case when (select count(*) from app.doc_counters x where x.shop_id = s.id) <> 4 then 'doc_counters' end,
+        case when (select count(*) from app.doc_counters x where x.shop_id = s.id
+                     and x.kind in ('purchase_order', 'transfer', 'repair_ticket', 'stocktake')) <> 4
+             then 'doc_counters' end,
         case when not exists (select 1 from app.issuing_units u where u.shop_id = s.id and u.branch_id is null)
              then 'web_issuing_unit' end,
         case when exists (select 1 from app.branches b where b.shop_id = s.id

@@ -275,6 +275,25 @@ as $$
    where m.user_id = private.uid() and m.active
 $$;
 
+-- The branches whose documents the caller reads (contracts 2.3), across
+-- their shops: every branch of a shop for an all-branches membership, else
+-- the ones listed for it. Row level security of each module's documents
+-- (receipts, stocktakes, sales, shifts...) checks
+--   branch_id = any ((select private.my_branch_ids())::uuid[])
+-- so a query sent without branch_id returns the member's branches only.
+-- Lookups (the catalog, stock levels, devices) stay the shop's.
+create function private.my_branch_ids() returns uuid[]
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(array_agg(b.id), '{}'::uuid[])
+    from app.memberships m
+    join app.branches b on b.shop_id = m.shop_id
+   where m.user_id = private.uid()
+     and m.active
+     and (m.all_branches or exists (
+       select 1 from app.membership_branches mb where mb.membership_id = m.id and mb.branch_id = b.id))
+$$;
+
 -- The caller holds the permission in the shop, in any mode (queries; commands
 -- use private.require_perm). 'approval' is only on keys of commands that
 -- take an approval (app.permissions.approvable), so seeing their rows in that
@@ -367,9 +386,13 @@ create policy member_read on app.attachments for select to authenticated
   using (shop_id = any ((select private.my_shop_ids())::uuid[]));
 create policy member_read on app.shop_settings for select to authenticated
   using (shop_id = any ((select private.my_shop_ids())::uuid[]));
--- The audit log needs audit.view.
+-- The audit log needs audit.view, and a branch's events are its members'
+-- (2.3). Events of no branch (the shop's settings, its roles) are the shop's.
 create policy auditor_read on app.audit_events for select to authenticated
-  using (shop_id = any ((select private.shops_with_perm('audit.view'))::uuid[]));
+  using (
+    shop_id = any ((select private.shops_with_perm('audit.view'))::uuid[])
+    and (branch_id is null or branch_id = any ((select private.my_branch_ids())::uuid[]))
+  );
 
 grant select on
   app.shops, app.branches, app.issuing_units, app.registers, app.doc_counters, app.roles,
@@ -384,6 +407,6 @@ grant select (
 ) on app.memberships to authenticated;
 
 grant execute on function
-  private.uid(), private.my_shop_ids(), private.my_member_ids(), private.has_perm_in(uuid, text),
-  private.shops_with_perm(text), private.member_phone(uuid)
+  private.uid(), private.my_shop_ids(), private.my_member_ids(), private.my_branch_ids(),
+  private.has_perm_in(uuid, text), private.shops_with_perm(text), private.member_phone(uuid)
 to authenticated;

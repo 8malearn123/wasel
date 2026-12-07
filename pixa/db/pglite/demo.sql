@@ -140,11 +140,13 @@ create trigger demo_simulated_unit before insert on app.issuing_units
 
 -- ---------------------------------------------------------------------------
 -- The seed, through the commands. Scenarios:
---   standard  a shop in day 4 of its trial, with its five personas
---   busy      the same shop, opened 60 days ago and paying: two paid
---             subscription invoices, two add-ons kept after the trial
+--   standard  a shop in day 4 of its trial, with its five personas, a paid
+--             extra branch, and M1's catalog and stock in its two branches
+--   busy      the same shop, opened 60 days ago and paying: an extra branch
+--             paid in the trial, two paid subscription invoices, three
+--             add-ons kept after the trial
 --   empty     no shop: the visitor signs up and creates one
--- Later modules add their data (devices, sales, repairs) to these scenarios.
+-- Later modules add their data (sales, repairs) to these scenarios.
 -- ---------------------------------------------------------------------------
 
 -- The seed's commands run as p_user: the claims PostgREST would set.
@@ -159,6 +161,274 @@ begin
     'user_metadata', case when p_name is null then '{}'::jsonb else jsonb_build_object('name', p_name) end
   )::text, true);
   perform set_config('request.jwt.claim.sub', p_user::text, true);
+end
+$$;
+
+-- One command of the seed, as a persona of the shop: its data.
+create function private.demo_cmd(p_persona text, p_shop uuid, p_command text, p jsonb) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_r jsonb;
+begin
+  perform private.demo_act_as(private.demo_persona_user(p_persona));
+  execute format('select api.%I($1)', p_command) into v_r
+    using jsonb_build_object('idempotency_key', gen_random_uuid(), 'shop_id', p_shop) || p;
+  return v_r -> 'data';
+end
+$$;
+
+-- A valid IMEI for the demo: the TAC, a 6-digit serial, the Luhn digit
+-- (D30).
+create function private.demo_imei(p_tac text, p_serial int) returns text
+language plpgsql immutable set search_path = ''
+as $$
+declare
+  v_body text := p_tac || lpad(p_serial::text, 6, '0');
+  v_sum int := 0;
+  v_d int;
+begin
+  for i in 1 .. 14 loop
+    v_d := substr(v_body, 15 - i, 1)::int;
+    if i % 2 = 1 then
+      v_d := v_d * 2;
+      if v_d > 9 then
+        v_d := v_d - 9;
+      end if;
+    end if;
+    v_sum := v_sum + v_d;
+  end loop;
+  return v_body || ((10 - v_sum % 10) % 10)::text;
+end
+$$;
+
+-- n new devices of a TAC, scanned: [{ imei1, imei2 (dual SIM), condition }].
+create function private.demo_devices(p_tac text, p_from int, p_n int, p_dual boolean default false) returns jsonb
+language sql immutable set search_path = ''
+as $$
+  select jsonb_agg(
+           jsonb_build_object('imei1', private.demo_imei(p_tac, p_from + 2 * i), 'condition', 'new')
+           || case when p_dual then jsonb_build_object('imei2', private.demo_imei(p_tac, p_from + 2 * i + 1))
+                   else '{}'::jsonb end
+           order by i)
+    from generate_series(0, p_n - 1) as i
+$$;
+
+-- M1's seed (contracts, M1), in the shop's first three days, as the
+-- personas whose roles allow each step:
+--   day 1  the owner pays for an extra branch and opens «فرع الملز» (B02;
+--          directly, until create_branch arrives with M6); the manager
+--          files the catalog: iPhone and Galaxy phones, accessories, parts;
+--          the owner imports the opening stock of accessories and parts
+--          (GR-000001)
+--   day 2  the manager receives scanned phones into B01 (GR-000002); the
+--          cashier buys two used iPhones with the manager's PIN (GR-000003)
+--   day 3  the manager receives phones and accessories into B02
+--          (GR-000004), writes off two broken screen protectors (ADJ-000001)
+--          and marks a Galaxy faulty in B02 (ADJ-000002); the cashier
+--          counts the accessories blind (ST-000001), and the manager applies
+--          the missing case (ADJ-000003)
+create function private.demo_seed_inventory(p_shop uuid) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_open timestamptz := private.clock_now();
+  v_b01 uuid := (select b.id from app.branches b where b.shop_id = p_shop and b.code = 'B01');
+  v_b02 uuid;
+  v_manager uuid := (select m.id from app.memberships m
+                      where m.shop_id = p_shop and m.user_id = private.demo_persona_user('manager'));
+  v_invoice uuid;
+  v_phones uuid;
+  v_apple uuid;
+  v_samsung uuid;
+  v_accessories uuid;
+  v_parts uuid;
+  v_ip15 jsonb;
+  v_pro jsonb;
+  v_ip13 jsonb;
+  v_s24 jsonb;
+  v_a55 jsonb;
+  v_stocktake uuid;
+  v_unit uuid;
+  r record;
+begin
+  -- Day 1: the second branch. An extra branch is not in the trial: paid.
+  update private.clock c set frozen_at = v_open + interval '30 minutes' where c.id;
+  v_invoice := private.create_subscription_invoice(
+    p_shop, 'addon', 'monthly', private.clock_now(), private.clock_now() + interval '1 month',
+    (select jsonb_build_array(jsonb_build_object('key', a.key, 'quantity', 1, 'unit_price', a.price_monthly))
+       from app.addons a where a.key = 'extra_branch'));
+  perform private.apply_billing_event(jsonb_build_object(
+    'event_id', 'demo_seed_extra_branch', 'provider', 'demo', 'type', 'payment_succeeded', 'shop_id', p_shop,
+    'invoice_id', v_invoice, 'occurred_at', private.clock_now()));
+  insert into app.branches (shop_id, name, code, ordinal, address)
+  values (p_shop, 'فرع الملز', 'B02', 2, jsonb_build_object(
+    'building_no', '3519', 'street', 'شارع صلاح الدين الأيوبي', 'district', 'الملز', 'city', 'الرياض',
+    'postal_code', '12836', 'additional_no', '7742', 'short_address', 'RMAA3519'))
+  returning id into v_b02;
+  insert into app.issuing_units (shop_id, branch_id, code) values (p_shop, v_b02, 'B02');
+  insert into app.registers (shop_id, branch_id, name) values (p_shop, v_b02, 'الدرج 1');
+
+  -- Day 1: the catalog, by the manager.
+  update private.clock c set frozen_at = v_open + interval '1 hour' where c.id;
+  v_phones := private.demo_cmd('manager', p_shop, 'save_category', jsonb_build_object('name', 'جوالات')) ->> 'category_id';
+  v_apple := private.demo_cmd('manager', p_shop, 'save_category',
+    jsonb_build_object('name', 'آيفون', 'parent_id', v_phones)) ->> 'category_id';
+  v_samsung := private.demo_cmd('manager', p_shop, 'save_category',
+    jsonb_build_object('name', 'سامسونج', 'parent_id', v_phones)) ->> 'category_id';
+  v_accessories := private.demo_cmd('manager', p_shop, 'save_category', jsonb_build_object('name', 'إكسسوارات')) ->> 'category_id';
+  v_parts := private.demo_cmd('manager', p_shop, 'save_category', jsonb_build_object('name', 'قطع غيار')) ->> 'category_id';
+
+  v_ip15 := private.demo_cmd('manager', p_shop, 'create_product', jsonb_build_object(
+    'kind', 'device', 'name', 'iPhone 15', 'brand', 'Apple', 'category_id', v_apple, 'tracking', 'serialized',
+    'warranty_months', 12, 'tac_codes', jsonb_build_array('35693803'),
+    'variants', jsonb_build_array(
+      jsonb_build_object('storage', '128GB', 'color', 'أسود', 'identity', 'imei', 'price', 349900,
+                         'sku', 'IP15-128-BK', 'reorder_point', 2),
+      jsonb_build_object('storage', '256GB', 'color', 'أزرق', 'identity', 'imei', 'price', 399900,
+                         'sku', 'IP15-256-BL')))) -> 'variant_ids';
+  v_pro := private.demo_cmd('manager', p_shop, 'create_product', jsonb_build_object(
+    'kind', 'device', 'name', 'iPhone 15 Pro Max', 'brand', 'Apple', 'category_id', v_apple, 'tracking', 'serialized',
+    'warranty_months', 12, 'tac_codes', jsonb_build_array('35491124'),
+    'variants', jsonb_build_array(
+      jsonb_build_object('storage', '256GB', 'color', 'تيتانيوم طبيعي', 'identity', 'imei', 'price', 529900,
+                         'sku', 'IP15PM-256-NT'),
+      jsonb_build_object('storage', '512GB', 'color', 'تيتانيوم أسود', 'identity', 'imei', 'price', 619900,
+                         'sku', 'IP15PM-512-BK')))) -> 'variant_ids';
+  v_ip13 := private.demo_cmd('manager', p_shop, 'create_product', jsonb_build_object(
+    'kind', 'device', 'name', 'iPhone 13', 'brand', 'Apple', 'category_id', v_apple, 'tracking', 'serialized',
+    'warranty_months', 3, 'tac_codes', jsonb_build_array('35332811'),
+    'variants', jsonb_build_array(
+      jsonb_build_object('storage', '128GB', 'color', 'أبيض', 'identity', 'imei', 'price', 219900,
+                         'sku', 'IP13-128-WH')))) -> 'variant_ids';
+  v_s24 := private.demo_cmd('manager', p_shop, 'create_product', jsonb_build_object(
+    'kind', 'device', 'name', 'Galaxy S24', 'brand', 'Samsung', 'category_id', v_samsung, 'tracking', 'serialized',
+    'warranty_months', 24, 'tac_codes', jsonb_build_array('35260528'),
+    'variants', jsonb_build_array(
+      jsonb_build_object('storage', '256GB', 'color', 'أسود', 'identity', 'imei_dual', 'price', 329900,
+                         'sku', 'S24-256-BK', 'reorder_point', 1),
+      jsonb_build_object('storage', '512GB', 'color', 'بنفسجي', 'identity', 'imei_dual', 'price', 379900,
+                         'sku', 'S24-512-VT')))) -> 'variant_ids';
+  v_a55 := private.demo_cmd('manager', p_shop, 'create_product', jsonb_build_object(
+    'kind', 'device', 'name', 'Galaxy A55', 'brand', 'Samsung', 'category_id', v_samsung, 'tracking', 'serialized',
+    'warranty_months', 24, 'tac_codes', jsonb_build_array('35880741'),
+    'variants', jsonb_build_array(
+      jsonb_build_object('storage', '128GB', 'color', 'كحلي', 'identity', 'imei_dual', 'price', 149900,
+                         'sku', 'A55-128-NV')))) -> 'variant_ids';
+  for r in
+    select * from (values
+      (1, 'accessory', 'شاحن أبل 20 واط', 'Apple', 'ACC-CHG20', '6281101000016', 7900, 10, 'quantity'),
+      (2, 'accessory', 'كفر شفاف iPhone 15', null, 'ACC-CASE15', '6281101000023', 4900, 10, 'quantity'),
+      (3, 'accessory', 'لاصقة شاشة زجاج', null, 'ACC-GLASS', '6281101000030', 2900, 20, 'quantity'),
+      (4, 'accessory', 'كيبل USB-C بطول متر', null, 'ACC-USBC1', '6281101000047', 2500, null, 'quantity'),
+      (5, 'accessory', 'سماعات سلكية USB-C', null, 'ACC-EAR', '6281101000054', 3900, null, 'quantity'),
+      (6, 'part', 'شاشة iPhone 13 أصلية', 'Apple', 'PRT-SCR13', null, 65000, null, 'serialized'),
+      (7, 'part', 'بطارية Galaxy A54', 'Samsung', 'PRT-BATA54', null, 12000, 2, 'quantity'),
+      (8, 'part', 'منفذ شحن Type-C', null, 'PRT-PORTC', null, 3500, null, 'quantity')
+    ) as x (sort, kind, name, brand, sku, barcode, price, reorder_point, tracking)
+    order by x.sort
+  loop
+    perform private.demo_cmd('manager', p_shop, 'create_product', jsonb_build_object(
+      'kind', r.kind, 'name', r.name, 'brand', r.brand, 'tracking', r.tracking,
+      'category_id', case r.kind when 'part' then v_parts else v_accessories end,
+      'variants', jsonb_build_array(jsonb_build_object(
+        'identity', case r.tracking when 'serialized' then 'serial' else 'none' end, 'price', r.price,
+        'sku', r.sku, 'barcode', r.barcode, 'reorder_point', r.reorder_point))));
+  end loop;
+
+  -- Day 1: the opening stock of accessories and parts, imported by SKU.
+  update private.clock c set frozen_at = v_open + interval '2 hours' where c.id;
+  perform private.demo_cmd('owner', p_shop, 'import_batch', jsonb_build_object(
+    'branch_id', v_b01, 'kind', 'opening_stock', 'mode', 'commit', 'rows', jsonb_build_array(
+      jsonb_build_object('sku', 'ACC-CHG20', 'qty', 25, 'unit_cost', 4500),
+      jsonb_build_object('sku', 'ACC-CASE15', 'qty', 40, 'unit_cost', 1800),
+      jsonb_build_object('sku', 'ACC-GLASS', 'qty', 60, 'unit_cost', 800),
+      jsonb_build_object('sku', 'ACC-USBC1', 'qty', 30, 'unit_cost', 900),
+      jsonb_build_object('sku', 'ACC-EAR', 'qty', 15, 'unit_cost', 1700),
+      jsonb_build_object('sku', 'PRT-BATA54', 'qty', 6, 'unit_cost', 7000),
+      jsonb_build_object('sku', 'PRT-PORTC', 'qty', 10, 'unit_cost', 1200),
+      jsonb_build_object('sku', 'PRT-SCR13', 'unit_cost', 42000, 'serial_no', 'SCR13-0001'),
+      jsonb_build_object('sku', 'PRT-SCR13', 'unit_cost', 42000, 'serial_no', 'SCR13-0002'))));
+
+  -- Day 2: phones scanned into B01; then two used iPhones, bought by the
+  -- cashier with the manager's PIN (inventory.receive needs her approval).
+  update private.clock c set frozen_at = v_open + interval '1 day 3 hours' where c.id;
+  perform private.demo_cmd('manager', p_shop, 'receive_goods', jsonb_build_object(
+    'branch_id', v_b01, 'supplier_ref', 'INV-24117', 'note', 'شحنة الموزع الأسبوعية',
+    'lines', jsonb_build_array(
+      jsonb_build_object('variant_id', v_ip15 ->> 0, 'unit_cost', 305000, 'units', private.demo_devices('35693803', 104000, 4)),
+      jsonb_build_object('variant_id', v_ip15 ->> 1, 'unit_cost', 348000, 'units', private.demo_devices('35693803', 105000, 2)),
+      jsonb_build_object('variant_id', v_pro ->> 0, 'unit_cost', 469000, 'units', private.demo_devices('35491124', 301000, 2)),
+      jsonb_build_object('variant_id', v_pro ->> 1, 'unit_cost', 548000, 'units', private.demo_devices('35491124', 302000, 1)),
+      jsonb_build_object('variant_id', v_s24 ->> 0, 'unit_cost', 279000,
+                         'units', private.demo_devices('35260528', 210000, 3, true)),
+      jsonb_build_object('variant_id', v_s24 ->> 1, 'unit_cost', 324000,
+                         'units', private.demo_devices('35260528', 211000, 1, true)),
+      jsonb_build_object('variant_id', v_a55 ->> 0, 'unit_cost', 118000,
+                         'units', private.demo_devices('35880741', 420000, 3, true)))));
+  update private.clock c set frozen_at = v_open + interval '1 day 5 hours' where c.id;
+  perform private.demo_cmd('cashier', p_shop, 'receive_goods', jsonb_build_object(
+    'branch_id', v_b01, 'note', 'مستعمل من تاجر جملة، مفحوص',
+    'approval', jsonb_build_object('approver_member_id', v_manager, 'pin', '2580'),
+    'lines', jsonb_build_array(
+      jsonb_build_object('variant_id', v_ip13 ->> 0, 'unit_cost', 135000, 'units', jsonb_build_array(jsonb_build_object(
+        'imei1', private.demo_imei('35332811', 731000), 'condition', 'used', 'grade', 'A', 'price', 189900))),
+      jsonb_build_object('variant_id', v_ip13 ->> 0, 'unit_cost', 125000, 'units', jsonb_build_array(jsonb_build_object(
+        'imei1', private.demo_imei('35332811', 731002), 'condition', 'used', 'grade', 'B', 'price', 174900))))));
+
+  -- Day 3: B02's stock.
+  update private.clock c set frozen_at = v_open + interval '2 days 2 hours' where c.id;
+  perform private.demo_cmd('manager', p_shop, 'receive_goods', jsonb_build_object(
+    'branch_id', v_b02, 'supplier_ref', 'INV-24163',
+    'lines', jsonb_build_array(
+      jsonb_build_object('variant_id', v_ip15 ->> 0, 'unit_cost', 306000, 'units', private.demo_devices('35693803', 106000, 2)),
+      jsonb_build_object('variant_id', v_s24 ->> 0, 'unit_cost', 280000,
+                         'units', private.demo_devices('35260528', 212000, 2, true)),
+      jsonb_build_object('variant_id', v_a55 ->> 0, 'unit_cost', 117000,
+                         'units', private.demo_devices('35880741', 421000, 2, true)),
+      jsonb_build_object('variant_id', (select v.id from app.variants v where v.shop_id = p_shop and v.sku = 'ACC-CHG20'),
+                         'qty', 10, 'unit_cost', 4600),
+      jsonb_build_object('variant_id', (select v.id from app.variants v where v.shop_id = p_shop and v.sku = 'ACC-CASE15'),
+                         'qty', 15, 'unit_cost', 1850),
+      jsonb_build_object('variant_id', (select v.id from app.variants v where v.shop_id = p_shop and v.sku = 'ACC-GLASS'),
+                         'qty', 20, 'unit_cost', 800))));
+
+  -- Day 3: two broken screen protectors in B01, a Galaxy that does not
+  -- charge in B02.
+  update private.clock c set frozen_at = v_open + interval '2 days 4 hours' where c.id;
+  perform private.demo_cmd('manager', p_shop, 'adjust_stock', jsonb_build_object(
+    'branch_id', v_b01, 'reason', 'damaged', 'note', 'انكسرت أثناء التركيب',
+    'lines', jsonb_build_array(jsonb_build_object(
+      'variant_id', (select v.id from app.variants v where v.shop_id = p_shop and v.sku = 'ACC-GLASS'), 'qty_delta', -2))));
+  select u.id into v_unit from app.device_units u
+   where u.variant_id = (v_a55 ->> 0)::uuid and u.branch_id = v_b02
+   order by u.imei1
+   limit 1;
+  perform private.demo_cmd('manager', p_shop, 'adjust_stock', jsonb_build_object(
+    'branch_id', v_b02, 'reason', 'mark_faulty', 'note', 'لا يشحن، يُعاد للمورد',
+    'lines', jsonb_build_array(jsonb_build_object('unit_id', v_unit))));
+
+  -- Day 3, closing: the accessories of B01 counted blind by the cashier; one
+  -- case is missing, and the manager applies it.
+  update private.clock c set frozen_at = v_open + interval '2 days 20 hours' where c.id;
+  v_stocktake := private.demo_cmd('cashier', p_shop, 'start_stocktake', jsonb_build_object(
+    'branch_id', v_b01, 'scope', jsonb_build_object('kind', 'category', 'ids', jsonb_build_array(v_accessories)),
+    'note', 'جرد الإكسسوارات الأسبوعي')) ->> 'stocktake_id';
+  perform private.demo_cmd('cashier', p_shop, 'record_stocktake_counts', jsonb_build_object(
+    'branch_id', v_b01, 'stocktake_id', v_stocktake,
+    'counts', (select jsonb_agg(jsonb_build_object('variant_id', v.id, 'qty', x.qty) order by x.sku)
+                 from (values ('ACC-CHG20', 25), ('ACC-CASE15', 39), ('ACC-GLASS', 58), ('ACC-USBC1', 30),
+                              ('ACC-EAR', 15)) as x (sku, qty)
+                 join app.variants v on v.shop_id = p_shop and v.sku = x.sku)));
+  perform private.demo_cmd('cashier', p_shop, 'submit_stocktake', jsonb_build_object(
+    'branch_id', v_b01, 'stocktake_id', v_stocktake));
+  update private.clock c set frozen_at = v_open + interval '2 days 21 hours' where c.id;
+  perform private.demo_cmd('manager', p_shop, 'apply_stocktake', jsonb_build_object(
+    'branch_id', v_b01, 'stocktake_id', v_stocktake,
+    'resolutions', (select jsonb_agg(jsonb_build_object('line_id', l.id, 'reason', 'lost'))
+                      from app.stocktake_lines l where l.stocktake_id = v_stocktake and l.variance <> 0)));
+
+  perform private.demo_act_as(private.demo_persona_user('owner'), 'عبدالله');
 end
 $$;
 
@@ -217,13 +487,16 @@ begin
       jsonb_build_object('key', 'sales.view_all', 'mode', 'allow'),
       jsonb_build_object('key', 'returns.create', 'mode', 'allow'))));
 
+  -- M1: the second branch, the catalog and the stock, in the first days.
+  perform private.demo_seed_inventory(v_shop);
+
   if p_scenario = 'busy' then
-    -- The trial ends; the owner keeps repairs and accounting, pays monthly,
-    -- and renews once.
+    -- The trial ends; the owner keeps repairs, accounting and the extra
+    -- branch, pays monthly, and renews once.
     v_lines := (
       select jsonb_agg(jsonb_build_object('key', a.key, 'quantity', 1, 'unit_price', a.price_monthly) order by a.sort)
         from app.addons a
-       where a.key in ('base', 'repairs', 'accounting')
+       where a.key in ('base', 'repairs', 'accounting', 'extra_branch')
     );
     v_from := (select s.trial_ends_at from app.shop_subscription s where s.shop_id = v_shop);
     for i in 1 .. 2 loop

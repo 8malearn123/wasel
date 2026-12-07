@@ -92,6 +92,71 @@ describe.runIf(onPglite)('the demo', () => {
     ]);
   });
 
+  it('M1: the catalog and the stock of two branches, made through the commands by the personas', async () => {
+    const shopId = (await demoShop()) ?? '';
+    const [docs] = await db().sql<{ branches: string[]; products: number; receipts: string[]; adjustments: string[]; stocktakes: string[] }>(
+      `select (select array_agg(b.code order by b.ordinal) from app.branches b where b.shop_id = $1) as branches,
+              (select count(*)::int from app.products p where p.shop_id = $1) as products,
+              (select array_agg(g.receipt_no || ' ' || g.kind || ' ' || m.display_name order by g.receipt_no)
+                 from app.goods_receipts g join app.memberships m on m.id = g.member_id where g.shop_id = $1) as receipts,
+              (select array_agg(a.adjustment_no || ' ' || a.reason order by a.adjustment_no)
+                 from app.stock_adjustments a where a.shop_id = $1) as adjustments,
+              (select array_agg(s.stocktake_no || ' ' || s.status) from app.stocktakes s where s.shop_id = $1) as stocktakes`,
+      [shopId],
+    );
+    expect(docs).toEqual({
+      branches: ['B01', 'B02'],
+      products: 13,
+      receipts: ['GR-000001 opening_balance عبدالله', 'GR-000002 purchase نورة', 'GR-000003 purchase فهد', 'GR-000004 purchase نورة'],
+      adjustments: ['ADJ-000001 damaged', 'ADJ-000002 mark_faulty', 'ADJ-000003 stocktake'],
+      stocktakes: ['ST-000001 applied'],
+    });
+    const devices = await db().sql<{ code: string; status: string; n: number }>(
+      `select b.code, u.status, count(*)::int as n from app.device_units u join app.branches b on b.id = u.branch_id
+        group by 1, 2 order by 1, 2`,
+    );
+    expect(devices).toEqual([
+      { code: 'B01', status: 'in_stock', n: 20 },
+      { code: 'B02', status: 'faulty', n: 1 },
+      { code: 'B02', status: 'in_stock', n: 5 },
+    ]);
+    // D9: one average per variant across both branches, rounded half up.
+    const averages = await db().sql<{ sku: string; avg_cost: number; qty_basis: number }>(
+      `select v.sku, c.avg_cost::int as avg_cost, c.qty_basis::int as qty_basis
+         from app.variant_costs c join app.variants v on v.id = c.variant_id
+        where v.sku in ('IP15-128-BK', 'ACC-CHG20', 'ACC-CASE15', 'A55-128-NV', 'IP13-128-WH') order by v.sku`,
+    );
+    expect(averages).toEqual([
+      { sku: 'A55-128-NV', avg_cost: 117600, qty_basis: 5 },
+      { sku: 'ACC-CASE15', avg_cost: 1814, qty_basis: 54 },
+      { sku: 'ACC-CHG20', avg_cost: 4529, qty_basis: 35 },
+      { sku: 'IP13-128-WH', avg_cost: 0, qty_basis: 0 },
+      { sku: 'IP15-128-BK', avg_cost: 305333, qty_basis: 6 },
+    ]);
+    // The used iPhones came with the manager's approval.
+    const [approval] = await db().sql<{ perm_key: string; requester: string; approver: string }>(
+      `select a.perm_key, r.display_name as requester, x.display_name as approver
+         from app.approvals a join app.memberships r on r.id = a.requested_by join app.memberships x on x.id = a.approver_member_id`,
+    );
+    expect(approval).toEqual({ perm_key: 'inventory.receive', requester: 'فهد', approver: 'نورة' });
+    // Each persona sees what its role and branches allow.
+    const [b02] = await db().sql<{ id: string }>(`select id from app.branches where code = 'B02'`);
+    const levels = (persona: Persona, branch?: string) =>
+      db().rpc<{ items: { on_hand: number; faulty: number }[] }>(
+        'get_stock_levels',
+        { shop_id: shopId, ...(branch ? { branch_id: branch } : { all_branches: true }) },
+        as(persona),
+      );
+    expect((await levels('manager', b02?.id)).data.items.reduce((n, l) => n + l.on_hand, 0)).toBe(50);
+    await expectError(levels('cashier', b02?.id), 'branch_not_allowed');
+    const costs = async (persona: Persona) =>
+      (
+        await db().rpc<{ items: { variants: { avg_cost: number | null }[] }[] }>('list_products', { shop_id: shopId }, as(persona))
+      ).data.items.flatMap((p) => p.variants.map((v) => v.avg_cost));
+    expect((await costs('cashier')).every((c) => c === null)).toBe(true);
+    expect((await costs('accountant')).some((c) => c !== null)).toBe(true);
+  });
+
   it.each(['manager', 'cashier', 'technician', 'accountant'] as const)('the %s persona acts as its own member', async (persona) => {
     const s = await session(as(persona));
     const [member] = await db().sql<{ id: string; display_name: string }>(
@@ -143,20 +208,13 @@ describe.runIf(onPglite)('the demo', () => {
   });
 
   it('extra branches cannot go below the branches in use', async () => {
+    // The seed's shop has two branches: «فرع الملز» is its paid extra branch.
     const two = await demo<{ features: { key: string; entitled: boolean }[] }>('demo_toggle_addon', {
       addon_key: 'extra_branch',
       state: 'active',
       quantity: 2,
     });
     expect(two.data.features.find((f) => f.key === 'transfers')?.entitled).toBe(true);
-    await db().sql(
-      `insert into app.branches (shop_id, name, code, ordinal)
-       select shop_id, 'فرع الملز', 'B02', 2 from private.demo_state`,
-    );
-    await db().sql(
-      `insert into app.issuing_units (shop_id, branch_id, code)
-       select shop_id, (select id from app.branches where code = 'B02'), 'B02' from private.demo_state`,
-    );
     await expectError(demo('demo_toggle_addon', { addon_key: 'extra_branch', state: 'active', quantity: 0 }), 'addon_quantity_below_usage', {
       used: 2,
     });
@@ -243,10 +301,16 @@ describe.runIf(onPglite)('the demo', () => {
       const technician = await session(as('technician'));
       expect(technician).toMatchObject({ user: { name: 'ماجد' }, active: { shop_id: created.data.shop_id } });
     } else if (scenario === 'busy') {
-      expect(counts).toEqual({ shops: 1, members: 5, invoices: 2, paid_addons: 2, next_no: 3 });
+      // The extra branch paid in the trial, then two months of the plan, repairs, accounting and the branch.
+      expect(counts).toEqual({ shops: 1, members: 5, invoices: 3, paid_addons: 3, next_no: 4 });
       expect((await session()).active?.shop_mode).toBe('full');
+      const [stock] = await db().sql<{ receipts: number; units: number }>(
+        `select (select count(*)::int from app.goods_receipts) as receipts, (select count(*)::int from app.device_units) as units`,
+      );
+      expect(stock).toEqual({ receipts: 4, units: 26 });
     } else {
-      expect(counts).toEqual({ shops: 1, members: 5, invoices: 0, paid_addons: 0, next_no: 1 });
+      // The extra branch is paid, the plan still in its trial.
+      expect(counts).toEqual({ shops: 1, members: 5, invoices: 1, paid_addons: 1, next_no: 2 });
       expect((await session()).user.name).toBe('عبدالله');
       expect(Date.parse(res.data.reset_at)).toBeLessThanOrEqual(Date.parse(plus(new Date().toISOString(), 5_000)));
     }

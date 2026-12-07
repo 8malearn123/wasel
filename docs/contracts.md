@@ -77,6 +77,7 @@ type Envelope = {
 - حقول الغلاف الثلاثة مفهومة ضمنًا في كل نقطة، ولا تتكرر في مواصفاتها.
 - الحقل غير المعروف يُرفض بـ`validation_failed` (القاعدة `unknown_field`)، حتى لا يمر خطأ إملائي في الواجهة بصمت.
 - المعرّف الذي يأتي من المتصفح لا يُصدَّق: كل `shop_id` و`branch_id` وكل معرّف كيان يُتحقق من انتمائه للمحل داخل الأمر (الثابت 13).
+- `branch_id` في الاستعلام يحصر النتيجة في فرع من فروع العضو. وبلا `branch_id` تعود مستندات فروعه وحدها، والبحث (الكتالوج، والمخزون، والأجهزة) من كل الفروع (2.3).
 - **المنفذ يملأ الغلاف** (`pixa/src/backend/README.md`)، فلا تكتبه الشاشات:
   - `idempotency_key` لكل أمر، مفتاح واحد لكل فعل من المستخدم (1.4).
   - `shop_id` و`branch_id` النشطان لكل نقطة عضو، من `ShopScopeProvider` الذي يضعه الإطار.
@@ -407,7 +408,7 @@ private.entitled(shop, feature) =
 - `document_no` = `code` ثم شرطة ثم الرقم بست خانات على الأقل، مثل `B01-000042`.
 - تسلسل واحد لكل الأنواع (388 و381 و383 و386) والمبسطة والقياسية، لأن ZATCA تمنع أكثر من تسلسل لوحدة الإصدار.
 - `icv` عدّاد ZATCA للوحدة نفسها، لا يُصفَّر. يتقدم مع `document_no`، إلا أن إعادة إرسال مستند رفضته ZATCA تأخذ `icv` جديدًا دون رقم مستند جديد (المرحلة 6).
-- المستندات غير الضريبية (أمر الشراء، والتحويل، والتذكرة، والجرد) ترقيمها لكل محل من `doc_counters`، ولا تحتاج وحدة إصدار.
+- المستندات غير الضريبية (أمر الشراء، والتحويل، والتذكرة، والجرد، والاستلام، والتسوية) ترقيمها لكل محل من `doc_counters`، ولا تحتاج وحدة إصدار: `ST-000001` للجرد، و`GR-000001` للاستلام، و`ADJ-000001` للتسوية. عدّادا الاستلام والتسوية يُنشآن أول مرة يُرقَّم فيها مستند منهما، والرقم يؤخذ آخر الأمر (1.11).
 
 **المستند المُصدَر لا يُمس (الثابت 4):**
 - محفّزات تمنع `update` و`delete` على `tax_documents` و`tax_document_lines` و`payments` وكل الدفاتر، وترفع `document_immutable`.
@@ -453,45 +454,56 @@ private.entitled(shop, feature) =
 ### 1.11 المخزون والتكلفة والأقفال
 
 **الكتالوج ثلاثة مستويات:**
-1. **`products`:** النوع (`device`، أو `accessory`، أو `part`، أو `service`)، والتتبع (`serialized` أو `quantity`).
-2. **`variants`:** الموديل واللون والسعة. سعره شامل الضريبة، وفئة ضريبته، وهويته (`imei`، أو `imei_dual`، أو `serial`).
+1. **`products`:** النوع (`device`، أو `accessory`، أو `part`، أو `service`)، والتتبع (`serialized` أو `quantity`، و`none` للخدمة وحدها). الجهاز متسلسل دائمًا، والخدمة لا تُخزَّن.
+2. **`variants`:** الموديل واللون والسعة. سعره شامل الضريبة، وفئة ضريبته، وهويته (`imei`، أو `imei_dual`، أو `serial` للمتسلسل، و`none` لغيره). الـSKU والباركود مساحة واحدة في المحل بلا اعتبار لحالة الأحرف (`sku_taken`)، ويبقيان محجوزين للنوع المؤرشف.
 3. **`device_units`:** صف لكل جهاز.
 
 **الوحدة:**
 - المفتاح معرّف بديل، والـIMEI صفة.
 - `imei1` و`imei2` فريدان في المحل، ولا يساوي أحدهما الآخر.
+- **سجل الـIMEI** `unit_imeis`: صف لكل IMEI في أي الخانتين، فريد في المحل، يحفظه محفّز على `device_units`. فلا يساوي `imei2` جهازٍ `imei1` جهازٍ آخر، وهذا ما لا يراه قيدان فريدان على العمودين.
+- الـIMEI خمسة عشر رقمًا تجتاز Luhn (D30، `imei_invalid`). والرقم التسلسلي فريد في المحل بلا اعتبار لحالة الأحرف (`serial_duplicate`).
+- **قفل الـIMEI:** كل أمر يضيف IMEI أو رقمًا تسلسليًا أو يغيّره يأخذ أولًا قفلًا استشاريًا للمحل (`pixa.imei:<shop_id>`)، ثم يفحص. فإن استُلم الجهاز نفسه في طلبين معًا نجح أحدهما، ورُفض الآخر بـ`imei_duplicate`.
 - الجهاز الذي يعود بالاستبدال بعد بيعه يرجع للصف نفسه، فتستمر سيرته (الثابت 1).
 
 **الحركات (الثابت 2):**
 - كل تغيّر حركة في `stock_movements`، مرتبطة بمستند ونوعه وسبب.
 - `stock_levels` إسقاط يُحدَّث في الأمر نفسه، لكل فرع ونوع: `on_hand`، و`reserved`، و`in_transit`، و`faulty`. كلها `check (>= 0)`، و`available = on_hand - reserved`.
-- للمتسلسل: `on_hand` يساوي عدد الوحدات `in_stock` و`reserved` في الفرع.
-- لا مخزون سالب لأي صنف.
+- للمتسلسل: `on_hand` يساوي عدد الوحدات `in_stock` و`reserved` في الفرع، و`reserved` عدد `reserved` منها، و`in_transit` عدد `in_transfer`، و`faulty` عدد `faulty`. وبقية الحالات خارج المخزون.
+- لا مخزون سالب لأي صنف: الأمر يُرفض بـ`insufficient_stock` قبل أن يكتب.
+- تكلفة كل حركة في `stock_movement_costs`، وقاعدة وصوله `cost.view`. والحركات وتكلفتها مستندات، يقرؤها العضو في فروعه وحدها، والمستويات للمحل كله (2.3).
 
 **التكلفة (القرار 9):**
-- **الجديد المختوم والإكسسوارات والقطع:** متوسط مرجّح لكل نوع على مستوى المحل، في `variant_costs(variant_id, avg_cost, qty_basis)`.
+- **الجديد المختوم والإكسسوارات والقطع:** متوسط مرجّح لكل نوع على مستوى المحل، في `variant_costs(variant_id, avg_cost, qty_basis)`. و`qty_basis` ما يملكه المحل من هذا المجمع: كمية الصنف في `on_hand` و`in_transit` و`faulty` في كل الفروع، أو أجهزته الجديدة التي يملكها (`in_stock`، و`reserved`، و`in_transfer`، و`faulty`، و`in_repair`).
   ```text
-  new_avg = round_half_up((avg * qty_basis + receipt_cost * receipt_qty) / (qty_basis + receipt_qty))
+  new_avg = round_half_up((avg * qty_basis + Σ unit_cost * qty) / (qty_basis + Σ qty))
   ```
-  **افتراض:** المتوسط للمحل كله لا لكل فرع، فالتحويل لا يغيّر التكلفة.
-- **المستعمل والمجدّد:** تكلفته بعينه: سعر الشراء، مضافًا إليه القطع المستهلكة في تجديده بمتوسطها. **افتراض:** أجرة الفني الداخلية لا تُرسمل.
+  - الاستلام وحده يحرّك المتوسط، بتقريب واحد لكل نوع في المستند على كل أسطره معًا، لا سطرًا سطرًا.
+  - كل تغيّر آخر (الإتلاف، والعثور، والجرد، والبيع) يحرّك `qty_basis` وحده، وحركته بالمتوسط القائم. والحجر والتحويل لا يحرّكان شيئًا، فالمحل ما زال يملك.
+  - **افتراض:** المتوسط للمحل كله لا لكل فرع، فالتحويل لا يغيّر التكلفة.
+- **المستعمل والمجدّد والمفتوح (`open_box`، فليس جديدًا مختومًا):** تكلفته بعينه: سعر الشراء، مضافًا إليه القطع المستهلكة في تجديده بمتوسطها. **افتراض:** أجرة الفني الداخلية لا تُرسمل.
 - **كل وحدة متسلسلة** تحفظ تكلفة اقتنائها الفعلية حتى لو كانت في مجمع المتوسط، لأن الضمان وإرجاع المورد يحتاجانها.
 - **تكلفة البيع** تُختم على السطر (`cost_at_sale`) لحظة البيع، والمرتجع يعكس القيمة نفسها.
 - **أعمدة التكلفة** في جداول مستقلة: `variant_costs`، و`unit_costs`، و`line_costs`. قواعد وصولها تشترط `cost.view`، فتعود `null` لغيره حتى في الاستعلامات `security invoker` (الثابت 12).
 
 **ترتيب الأقفال** يمدّ ترتيب الخطة ولا يغيّره:
 1. صف الاشتراك، حين يُفحص حد.
-2. الوحدات، بترتيب `id`.
-3. `stock_levels`، بترتيب `(variant_id, branch_id)`.
-4. الوردية.
-5. أرصدة العميل: رصيد المحل، والنقاط.
-6. الكوبون.
-7. سلسلة وحدة الإصدار، آخرًا.
+2. قفل الـIMEI للمحل، حين يضيف الأمر IMEI أو رقمًا تسلسليًا أو يغيّره.
+3. صف الجرد: `FOR SHARE` لتسجيل العدّ، فيعدّ أكثر من جهاز معًا، و`FOR NO KEY UPDATE` لتغيير حالته.
+4. الوحدات، بترتيب `id`.
+5. `stock_levels`، بترتيب `(variant_id, branch_id)`.
+6. `variant_costs`، بترتيب `variant_id`.
+7. الوردية.
+8. أرصدة العميل: رصيد المحل، والنقاط.
+9. الكوبون.
+10. عدّاد المستند (سلسلة وحدة الإصدار، أو `doc_counters`)، آخرًا.
 
 **قبل هذه كلها:**
 - **الموافِق:** `lock_approver` يقفل صف عضويته أول شيء في الأمر (1.6)، ولا يقفل الأمر بعده عضوية أخرى.
 - **إنشاء المحل:** `create_shop` يأخذ قفلًا استشاريًا باسم المستخدم (`pg_advisory_xact_lock`) قبل أن يعدّ محلاته (D28)، فلا يتجاوز طلبان متزامنان منه الحد.
 - **أحداث الفوترة:** `billing_apply` يقفل صف الاشتراك أولًا، ثم الفاتورة، ثم سلسلة فواتير المنصة آخرًا (3.10).
+- **الكتالوج:** أوامر الكتالوج واستيراد الأصناف تأخذ قفلًا استشاريًا للمحل (`pixa.catalog:<shop_id>`) قبل فحص الـSKU والباركود، فيُرفض الثاني من طلبين متزامنين بـ`sku_taken` لا بخطأ قيد.
+- **بدء الجرد:** `start_stocktake` يأخذ قفلًا استشاريًا للفرع (`pixa.stocktake:<branch_id>`) قبل فحص التقاطع، فلا يبدأ جردان متقاطعان معًا.
 
 **الجهاز يُباع مرة (الثابت 1):**
 - تحديث مشروط:
@@ -634,7 +646,7 @@ type Variant = {
 |---|---|
 | المحل والوصول | `shops`، `branches`، `registers`، `issuing_units`، `doc_counters`، `memberships`، `membership_branches`، `roles`، `role_permissions`، `invites`، `approvals`، `audit_events`، `attachments`، `shop_settings` |
 | الاشتراك | `addons`، `addon_features`، `shop_subscription`، `shop_addons`، `billing_events`، `subscription_invoices`، `message_credit_ledger` |
-| الكتالوج والمخزون | `categories`، `products`، `variants`، `variant_costs`، `price_history`، `device_units`، `unit_costs`، `unit_events`، `stock_movements`، `stock_levels`، `goods_receipts`، `goods_receipt_lines`، `stock_adjustments`، `stocktakes`، `stocktake_lines` |
+| الكتالوج والمخزون | `categories`، `products`، `product_tac_codes`، `variants`، `variant_costs`، `price_history`، `device_units`، `unit_imeis`، `unit_costs`، `unit_events`، `stock_movements`، `stock_movement_costs`، `stock_levels`، `goods_receipts`، `goods_receipt_lines`، `stock_adjustments`، `stocktakes`، `stocktake_lines`، `stocktake_counts`، `stocktake_scans`، `import_batches` |
 | البيع والمستندات | `shifts`، `shift_counts`، `cash_movements`، `sales`، `parked_carts`، `tax_documents`، `tax_document_lines`، `line_costs`، `payments`، `zatca_documents`، `outbox`، `daily_stats` |
 | العملاء | `customers`، `customer_consents`، `store_credit_ledger`، `warranties`، `trade_ins`، `trade_in_prices` |
 | الصيانة | `repair_tickets`، `repair_events`، `repair_estimates`، `repair_estimate_lines`، `repair_approvals`، `repair_parts`، `repair_secrets`، `repair_notes`، `repair_links` |
@@ -646,13 +658,13 @@ type Variant = {
 | داخلي | `private.idempotency`، `private.clock`، `private.error_catalog`، `private.rate_limits`، و`private.demo_state` في قاعدة الديمو وحدها |
 
 **الدفاتر** تُضاف إليها صفوف ولا تُعدَّل:
-- `stock_movements`، و`unit_events`، و`payments`، و`cash_movements`.
+- `stock_movements` و`stock_movement_costs`، و`unit_events`، و`payments`، و`cash_movements`.
 - `loyalty_ledger`، و`store_credit_ledger`، و`message_credit_ledger`.
 - `journal_lines`، و`audit_events`، و`billing_events`، و`store_payment_events`، و`approvals`.
 - `tax_documents` و`tax_document_lines` بعد الإصدار.
 
 **الإسقاطات** تُحدَّث داخل الأوامر نفسها، ويمكن إعادة بنائها من الدفاتر:
-- `stock_levels`، و`variant_costs`، و`daily_stats`.
+- `stock_levels`، و`variant_costs`، و`daily_stats`، و`unit_imeis` (من `device_units` بمحفّز).
 - أرصدة العملاء والموردين محسوبة بالاستعلام، لا مخزّنة.
 
 ### 1.15 أين يُفرض كل ثابت
@@ -661,9 +673,9 @@ type Variant = {
 
 | # | الثابت | الفرض داخل الأوامر | الفحص في `invariant_violations()` |
 |---|---|---|---|
-| 1 | الـIMEI فريد، والجهاز يُباع مرة | قيدان فريدان على `imei1` و`imei2`، وتحديث مشروط بـ`in_stock`، وقيد احتياطي على البيع الفعّال | وحدة لها بيعان فعّالان، أو IMEI مكرر |
-| 2 | كل تغيير حركة بمستند، ولا سالب | لا كتابة على `stock_levels` إلا مع حركة، و`check (>= 0)` | الإسقاط لا يساوي مجموع الحركات، أو حركة بلا مستند |
-| 3 | الجرد يسجّل الفرق | `apply_stocktake` يكتب حركات فرق، لا كمية جديدة | جرد مطبّق بلا حركات تساوي فروقه |
+| 1 | الـIMEI فريد، والجهاز يُباع مرة | قيدان فريدان على `imei1` و`imei2`، وسجل `unit_imeis` الفريد للخانتين معًا، وقفل الـIMEI قبل الفحص، وتحديث مشروط بـ`in_stock`، وقيد احتياطي على البيع الفعّال | وحدة لها بيعان فعّالان، أو سجل لا يطابق أجهزته، أو جهاز بلا IMEI ولا رقم تسلسلي |
+| 2 | كل تغيير حركة بمستند، ولا سالب | `private.post_moves` وحده يكتب `stock_levels`، مع حركته، ويرفض السالب بـ`insufficient_stock`، و`check (>= 0)` | الإسقاط لا يساوي مجموع الحركات، أو حركة بلا مستند أو بلا مستوى، أو مستوى متسلسل لا يساوي أجهزته، أو حالة جهاز ليست آخر أحداثه، أو مجمع متوسط لا يساوي ما يملكه المحل |
+| 3 | الجرد يسجّل الفرق | `apply_stocktake` يكتب حركات فرق، لا كمية جديدة | جرد مطبّق بلا حركات تساوي فروقه، أو تسويته في فرع غير فرعه |
 | 4 | المُصدَر لا يُعدَّل | محفّزات `update` و`delete` | بصمة صف المستند تغيّرت عن بصمته المحفوظة |
 | 5 | بلا فجوات لكل وحدة إصدار | صف عدّاد بقفل، يُؤخذ آخرًا | فجوة أو تكرار في `document_no` أو `icv` |
 | 6 | الدفعات تساوي الإجمالي، والنقد في وردية مفتوحة | قيد مؤجل، وفحص الوردية | مستند لا تساوي دفعاته مستحقه، أو نقد خارج وردية مفتوحة |
@@ -672,8 +684,8 @@ type Variant = {
 | 9 | دفتر بيع واحد | كل القنوات تكتب `sales` و`tax_documents` | — (بنيوي) |
 | 10 | الولاء والكوبون عند الاكتمال، ويُعكسان عند المرتجع | الكسب في `complete_sale` و`complete_order` و`deliver_repair`، والعكس في `create_return` | نقاط مكتسبة من مستند غير مكتمل، أو مرتجع لم يعكسها |
 | 11 | الصلاحية والإضافة والحدود في القاعدة | `require_perm`، و`require_feature`، و`require_quota` | فروع فعّالة فوق الحصة |
-| 12 | التكلفة لمن يملك صلاحيتها | جداول تكلفة مستقلة بقواعد وصول | اختبار مصفوفة الأدوار |
-| 13 | عزل المحلات | `shop_id` في كل جدول وكل قاعدة وصول، والتحقق من كل معرّف وارد | اختبار مصفوفة بين محلين |
+| 12 | التكلفة لمن يملك صلاحيتها | جداول تكلفة مستقلة بقواعد وصول `cost.view` (`variant_costs`، و`unit_costs`، و`stock_movement_costs`)، وحقول التكلفة في المخرجات `null` لغيره | اختبار مصفوفة الأدوار |
+| 13 | عزل المحلات | `shop_id` في كل جدول وكل قاعدة وصول، والتحقق من كل معرّف وارد. وداخل المحل مستندات الفرع لأعضائه (2.3): `branch_id = any ((select private.my_branch_ids())::uuid[])` في قاعدة وصول كل جدول مستند، والبحث للمحل كله | اختبار مصفوفة بين محلين، وبين فرعين لعضو محدود بالأول |
 | 14 | لا صيانة قبل موافقة مسجلة | `start_repair` و`add_repair_part` تشترطان موافقة على آخر تقدير | تذكرة تجاوزت `approved` بلا موافقة على آخر تقدير |
 | 15 | المستعمل يسجّل رقم هوية البائع بلا صورتها | `seller_id_number` إلزامي، ومرفق `id_document` مرفوض | شراء مستعمل بلا رقم هوية، أو بمرفق هوية |
 | 16 | لا رسوم على وسيلة الدفع | لا حقل رسوم، ورفض أي شرط بوسيلة الدفع | عرض أو كوبون مشروط بوسيلة دفع |
@@ -744,6 +756,21 @@ type Variant = {
 - المالك يملك كل الصلاحيات دائمًا، فلا عمود له في الجدول. **افتراض:** مالك واحد لكل محل.
 - `manager` و`cashier` و`technician` و`accountant` أدوار نظامية ثابتة. **افتراض:** لا تُعدَّل، ويُنسخ منها دور مخصص، تفاديًا لخطأ v1 الذي أظهر التكلفة للكاشير بعد تعديل دوره.
 - كل عضوية لها فروع محددة أو «كل الفروع» (`membership_branches`). الصلاحية تُفحص للفرع النشط.
+
+**رؤية الفروع:** ما يقرؤه العضو المحدود بفروع تقرره قواعد الوصول، فترثه كل استعلامات `security invoker`.
+- **البحث للمحل كله**، لمن يملك صلاحية القراءة، والتكلفة خلف `cost.view` كما هي:
+  - الكتالوج: التصنيفات، والأصناف، وأكواد TAC، والأنواع، وسجل الأسعار.
+  - المخزون في كل الفروع (`stock_levels`).
+  - الجهاز بالـIMEI وسيرته (`device_units`، و`unit_imeis`، و`unit_events`)، لأن الضمان والمرتجع يعبران الفروع. وأرقام المستندات في السيرة تظهر ولو كانت في فرع آخر، أما المستند نفسه فلا يُفتح.
+- **المستندات في فروعه وحدها:**
+  - الاستلامات وأسطرها، والتسويات، والجرد بأسطره وعدّه ومسحه، وحركات المخزون وتكلفتها، ودفعات الاستيراد. واستيراد الكتالوج بلا فرع، فهو للمحل.
+  - سجل التدقيق: حدث الفرع لأعضائه، والحدث بلا فرع (إعدادات المحل، والأدوار) للمحل كله.
+  - ومن M2 القاعدة نفسها: المبيعات، والورديات، والنقد، والصيانة، والتحويلات (يراها طرفاها).
+- **في الاستعلام:**
+  - بلا `branch_id` تعود مستندات فروعه وحدها، والبحث من كل الفروع: `get_stock_levels { all_branches: true }`، و`list_units`، و`get_unit`، و`check_imei`، و`search_global`.
+  - `branch_id` لفرع ليس من فروعه يُرفض بـ`branch_not_allowed`. ومعرّف مستند في فرع ليس من فروعه `not_found`.
+- **في الأمر:** فرع الطلب من فروعه، والأمر على مستند في فرع غيرها `branch_not_allowed`. ويُستثنى في M1 أمران (القسم 4): `update_unit` للمحل كله، و`adjust_stock` بسبب `found` يعيد الجهاز من أي فرع.
+- **في القاعدة:** كل جدول مستند فيه `branch_id`، وأسطر المستند تحمل فرعه بمفتاح خارجي يمنع اختلافهما. فقاعدة الوصول شرط واحد يُحسب مرة لكل استعلام، كما يُحسب `my_shop_ids()`: `branch_id = any ((select private.my_branch_ids())::uuid[])`. و`private.my_branch_ids()` فروع المستخدم في محلاته: كل فروع المحل لعضوية «كل الفروع»، وإلا الفروع المسجلة لها.
 
 **مفتاح الخانات:**
 - ✓ مسموح.
@@ -895,6 +922,7 @@ type Variant = {
 |---|---|---|
 | `imei_invalid` | رقم IMEI غير صحيح. | 15 رقمًا. امسحه من العلبة، أو اطلب ‎*#06#‎ على الجهاز. |
 | `imei_duplicate` | الـIMEI {imei} مسجل لجهاز آخر في محلك. | افتح سيرة الجهاز للتحقق، ولا تكرر الاستلام. |
+| `serial_duplicate` | الرقم التسلسلي {serial_no} مسجل لجهاز آخر في محلك. | افتح سيرة الجهاز للتحقق، ولا تكرر الاستلام. |
 | `imei_required` | هذا النوع يحتاج IMEI لكل جهاز. | امسح الـIMEI، والثاني إن كان الجهاز بشريحتين. |
 | `imei_not_found` | لا يوجد جهاز بهذا الـIMEI في المحل. | تأكد من الرقم، أو استلم الجهاز أولًا. |
 | `unit_not_available` | الجهاز غير متاح، وحالته «{status}». | افتح سيرته لترى أين هو. |
@@ -1312,13 +1340,24 @@ stateDiagram-v2
 
 ### 3.8 الجرد
 
-**المبدأ:** الجرد يسجّل الفرق ولا يستبدل الكمية (الثابت 3). المتوقع لقطة عند البدء، والفرق يُحسب هكذا:
+**المبدأ:** الجرد يسجّل الفرق ولا يستبدل الكمية (الثابت 3). المتوقع لقطة عند البدء، والفرق يُحسب عند الإرسال هكذا:
 
 ```text
 variance = counted - (snapshot_expected + net_movements_since_snapshot)
 ```
 
-فلا يضيع بيع وقع أثناء الجرد.
+فلا يضيع بيع وقع أثناء الجرد. والمتوقع بين القوسين هو `on_hand` في الفرع لحظة الإرسال، فيُقرأ منه مباشرة.
+
+**العدّ:**
+- **الصنف الكمّي:** لكل عادّ عدده، وعدّه الجديد يحل محل عدّه السابق، ومعدود السطر مجموع العادّين. سطر لم يعدّه أحد معدوده صفر.
+- **المتسلسل:** يُمسح ولا يُعدّ (`scan_required`)، بالـIMEI أو بالرقم التسلسلي للأجهزة التي لا IMEI لها. والمسح المكرر يُحسب مرة. عند الإرسال:
+  - **المفقود:** أجهزة السطر في الفرع (`in_stock` أو `reserved`) التي لم تُمسح.
+  - **المعثور عليه:** أجهزة السطر `written_off` التي مُسحت، فتعود للمخزون عند الاعتماد.
+  - **المعدود** = المتوقع − المفقود + المعثور عليه.
+  - **غير المتوقع:** رمز لا جهاز له في المحل، أو جهاز من نوع خارج الجرد، أو جهاز في فرع آخر أو مبيع أو في الحجر. يُعرض ولا يُحرَّك.
+- **العدّ الأعمى** (الافتراضي): المتوقع والفرق والمفقود والقيمة لا تظهر لمن لا يملك `stocktake.apply` حتى يُعتمد الجرد.
+  - يخفيها من شاشة الجرد وحدها (`get_stocktake` و`list_stocktakes`). أما الكمية في الفرع فتظهر في `get_stock_levels` لمن يملك `inventory.view`، وفي `list_products` لمن يملك `catalog.view`، والكاشير يملك الاثنتين.
+  - فالعدّ الأعمى تمامًا يحتاج عادًّا بلا الصلاحيتين، بدور مخصص.
 
 ```mermaid
 stateDiagram-v2
@@ -1336,11 +1375,11 @@ stateDiagram-v2
 | من | إلى | الأمر | من | الشرط | الآثار |
 |---|---|---|---|---|---|
 | — | `counting` | `start_stocktake` | `stocktake.count` | لا جرد مفتوح يتقاطع نطاقه في الفرع (`stocktake_in_progress`) | `stocktakes` (النطاق، والعدّ الأعمى، ووقت اللقطة)، `stocktake_lines` (المتوقع) |
-| `counting` | `counting` | `record_stocktake_counts` | `stocktake.count` | الـIMEI الممسوح من النطاق، أو يُسجَّل «غير متوقع» | `stocktake_lines` (المعدود، ومن عدّ، ومتى) |
-| `counting` | `submitted` | `submit_stocktake` | `stocktake.count` | — | حساب الفروق. صارت ظاهرة لمن يملك `stocktake.apply` |
-| `submitted` | `counting` | `reopen_stocktake` | `stocktake.apply` | — | — |
-| `submitted` | `applied` | `apply_stocktake` | `stocktake.apply` | لكل فرق سبب. المفقود المتسلسل بسبب `lost` أو `stolen` يحتاج مرفقًا | `stock_movements` لكل فرق، الوحدات المفقودة `written_off`، الوحدات غير المتوقعة تُضاف (`found`)، `stock_adjustments`، `unit_events` |
-| `counting`، `submitted` | `canceled` | `cancel_stocktake` | `stocktake.count` | — | لا أثر على المخزون |
+| `counting` | `counting` | `record_stocktake_counts` | `stocktake.count` | الـIMEI الممسوح من النطاق، أو يُسجَّل «غير متوقع» | `stocktake_counts` (عدد كل عادّ)، `stocktake_scans` (الرمز، ومن مسح، ومتى) |
+| `counting` | `submitted` | `submit_stocktake` | `stocktake.count` | — | حساب الفروق في `stocktake_lines`. صارت ظاهرة لمن يملك `stocktake.apply` |
+| `submitted` | `counting` | `reopen_stocktake` | `stocktake.apply` | — | تُمحى النتائج، ويبقى العدّ والمسح |
+| `submitted` | `applied` | `apply_stocktake` | `stocktake.apply` | لكل فرق سبب. المفقود المتسلسل بسبب `lost` أو `stolen` يحتاج مرفقًا. الأجهزة ما زالت حيث رآها الإرسال | `stock_movements` لكل فرق، الوحدات المفقودة `written_off`، الوحدات المعثور عليها تعود `in_stock` (`found`)، `stock_adjustments` (تسوية واحدة سببها `stocktake`)، `unit_events` |
+| `counting`، `submitted` | `canceled` | `cancel_stocktake` | `stocktake.count` | سبب (`reason_required`) | لا أثر على المخزون |
 
 ### 3.9 وحدة الجهاز
 
@@ -1393,8 +1432,8 @@ stateDiagram-v2
 | `in_stock`، `faulty` | `in_repair` ثم `in_stock` | `start_refurbishment`، `finish_refurbishment` | للمستعمل والمجدد. القطع المستهلكة تُضاف إلى تكلفته. الدرجة والسعر الجديدان عند الإنهاء |
 | `in_stock`، `faulty` | `returned_to_supplier` | `create_supplier_return` | سطر مرتجع للمورد. تُخصم من المخزون بتكلفتها |
 | `returned_to_supplier` | `in_stock` | `receive_goods` بـ`rma_return_id` | المورد أصلح الجهاز وأعاده |
-| `in_stock`، `faulty` | `written_off` | `adjust_stock`، `apply_stocktake` | سبب. `lost` و`stolen` بمرفق (`evidence_required`) |
-| `written_off` | `in_stock` | `adjust_stock` (`found`)، `apply_stocktake` | بموافقة `inventory.adjust`، و`unit_events` |
+| `in_stock`، `faulty` | `written_off` | `adjust_stock`، `apply_stocktake` | سبب. `lost` و`stolen` بمرفق (`evidence_required`). الوحدة في فرع الطلب (`unit_wrong_branch`) |
+| `written_off` | `in_stock` | `adjust_stock` (`found`)، `apply_stocktake` | بموافقة `inventory.adjust`، و`unit_events`. تعود في الفرع الذي وُجدت فيه: فرع الطلب، أو فرع الجرد |
 | `in_stock`، `faulty` | `faulty` أو `in_stock` | `adjust_stock` (`mark_faulty` أو `cleared`) | — |
 
 **كل انتقال** يكتب صفًا في `unit_events` (النوع، ومن وإلى، والفرع، والمستند، والفاعل، والوقت، وتغيّر التكلفة)، ومنه تُبنى «سيرة الجهاز».
@@ -1673,6 +1712,10 @@ in:  { q: string /* >= 2 chars */, types?: ('unit'|'document'|'customer'|'produc
 out: { results: { type: string, id: uuid, title: string, subtitle: string, branch_id: uuid | null }[] }
 ```
 - **في M0:** لا شيء يُبحث فيه بعد، فتعيد `results: []` بعد التحقق من المدخلات. كل وحدة تضيف نوعها هنا بفحص صلاحيته.
+- **من M1:**
+  - `unit` لمن يملك `inventory.view`: جزء من الـIMEI أو الرقم التسلسلي، أربعة أحرف على الأقل.
+  - `product` لمن يملك `catalog.view`: الاسم أو العلامة أو الموديل، أو الـSKU أو الباركود بتمامه.
+  - عشر نتائج لكل نوع، والمطابقة التامة أولًا.
 
 ### M1: الكتالوج والمخزون
 
@@ -1683,6 +1726,9 @@ out: { results: { type: string, id: uuid, title: string, subtitle: string, branc
 in:  { category_id?: uuid, name: string, parent_id?: uuid }
 out: { category_id: uuid }
 ```
+- **الأخطاء:**
+  - `not_found`: التصنيف أو أبوه ليس من المحل.
+  - `validation_failed` (`parent_id`، القاعدة `cycle`): التصنيف لا يكون تحت نفسه.
 - **الآثار:** `categories`.
 
 #### `api.create_product` · أمر · idempotent
@@ -1697,8 +1743,15 @@ in:  { kind: 'device'|'accessory'|'part'|'service', name: string, brand?: string
                    tax_category?: 'S'|'Z'|'E'|'O' /* default S */, reorder_point?: int }[] /* >= 1 */ }
 out: { product_id: uuid, variant_ids: uuid[] }
 ```
-- **الأخطاء:** `sku_taken`، `amount_out_of_range`.
-- **الآثار:** `products`، `variants`، `variant_costs` (صفر)، `price_history`.
+- **الأخطاء:**
+  - `sku_taken`، بالحقل `sku` أو `barcode`.
+  - `amount_out_of_range`.
+  - `not_found`: تصنيف ليس من المحل.
+  - `validation_failed`: التتبع لا يناسب النوع (القاعدة `kind`)، أو الهوية لا تناسب التتبع (`tracking`)، أو نوعان بالصفات نفسها (`duplicate`).
+- **الشروط:**
+  - من نوع واحد إلى مئة.
+  - رموز TAC ثمانية أرقام، خمسون على الأكثر، بلا تكرار.
+- **الآثار:** `products`، `variants`، `variant_costs` (صفر)، `price_history`، `product_tac_codes`.
 
 #### `api.update_product` · أمر · idempotent
 يعدّل رأس الصنف.
@@ -1708,8 +1761,9 @@ in:  { product_id: uuid, version: int, name?: string, brand?: string, model?: st
        category_id?: uuid, warranty_months?: int, tac_codes?: string[], tracking?: string }
 out: { product_id: uuid, version: int }
 ```
-- **الأخطاء:** `tracking_locked` (تغيير التتبع بعد أي حركة)، `version_conflict`.
-- **الآثار:** `products`.
+- **الأخطاء:** `tracking_locked` (تغيير التتبع بعد أي حركة أو جهاز)، `version_conflict`، `not_found`.
+- **تغيير التتبع** يعيد هوية أنواعه لتناسبه: `serial` للمتسلسل، و`none` لغيره.
+- **الآثار:** `products`، و`product_tac_codes`، و`variants` إن تغيّر التتبع.
 
 #### `api.save_variant` · أمر · idempotent
 يضيف نوعًا لصنف، أو يعدّله ويغيّر سعره.
@@ -1720,7 +1774,7 @@ in:  { product_id: uuid, variant_id?: uuid, version?: int, color?: string, stora
        tax_category?: string, reorder_point?: int }
 out: { variant_id: uuid, version: int }
 ```
-- **الأخطاء:** `sku_taken`، `tracking_locked` (تغيير `identity` بعد وجود وحدات)، `amount_out_of_range`، `version_conflict`.
+- **الأخطاء:** `sku_taken`، `tracking_locked` (تغيير `identity` بعد وجود وحدات)، `amount_out_of_range`، `version_conflict`، و`state_conflict` (نوع جديد لصنف مؤرشف).
 - **الآثار:** `variants`، و`price_history` إن تغيّر السعر. السعر الجديد يسري على السلال التي تُسعَّر بعده فقط.
 
 #### `api.archive_catalog_item` · أمر · idempotent
@@ -1730,8 +1784,12 @@ out: { variant_id: uuid, version: int }
 in:  { entity: 'product'|'variant'|'category', id: uuid, archived: boolean }
 out: { archived: boolean }
 ```
-- **الأخطاء:** `catalog_item_in_use` (عليه مخزون، أو حجز، أو أمر شراء مفتوح).
-- **الآثار:** `archived_at` على الكيان.
+- **الأخطاء:**
+  - `catalog_item_in_use`، لما هو قيد الاستعمال:
+    - الصنف أو النوع: عليه مخزون في أي دلو وأي فرع، أو جهاز ما زال المحل يملكه، أو سطر في جرد مفتوح، أو أمر شراء مفتوح (M5).
+    - التصنيف: تحته صنف أو تصنيف غير مؤرشف.
+  - `state_conflict`: إعادة نوع صنفُه مؤرشف، أو تصنيف أبوه مؤرشف.
+- **الآثار:** `archived_at` على الكيان وحده. النوع الذي صنفه مؤرشف لا يُستلم ولا يُستورد (`state_conflict`).
 
 #### `api.receive_goods` · أمر · idempotent
 يستلم بضاعة بالمسح: من أمر شراء، أو بلا أمر، أو عودة جهاز من المورد. استلام جزئي مسموح.
@@ -1748,11 +1806,19 @@ in:  { supplier_id?: uuid, purchase_order_id?: uuid, rma_return_id?: uuid, suppl
 out: { receipt_id: uuid, receipt_no: string, units: UnitSummary[],
        purchase_order_status?: string }
 ```
-- **الأخطاء:** `imei_invalid`، `imei_duplicate`، `imei_required`، `receive_exceeds_ordered` (أو `approval_required`)، `amount_out_of_range`.
+- **الأخطاء:** `imei_invalid`، `imei_duplicate`، `serial_duplicate`، `imei_required`، `receive_exceeds_ordered` (أو `approval_required`)، `amount_out_of_range`، و`state_conflict` (نوع مؤرشف).
 - **الشروط:**
+  - في فرع الطلب، فـ`branch_id` لازم.
   - أمر الشراء `sent` أو `partially_received`.
-  - عدد `units` يطابق الكمية في الأصناف المتسلسلة.
-  - `identity = 'imei_dual'` يحتاج `imei2`.
+  - حتى يصل M5 يُرفض كل `supplier_id` و`purchase_order_id` و`rma_return_id` بـ`not_found`، بعد فحص ميزة `purchasing`.
+  - عدد `units` يطابق الكمية في الأصناف المتسلسلة (`validation_failed`، القاعدة `units_count`)، و`qty` فيها اختياري.
+  - الصنف الكمّي بلا `units`، والخدمة لا تُستلم (القاعدة `not_stocked`).
+  - `identity = 'imei_dual'` يحتاج `imei2`، و`serial` يحتاج `serial_no`.
+  - `price` للمفتوح والمستعمل والمجدّد وحدها (القاعدة `condition`)، والجديد يُباع بسعر نوعه.
+  - 500 سطر و2000 جهاز على الأكثر.
+- **التكلفة:**
+  - الجديد يدخل المتوسط (1.11)، وغيره بتكلفته بعينه، وكل جهاز يحفظ تكلفة اقتنائه.
+  - `units[].cost` `null` لمن لا يملك `cost.view`.
 - **الآثار:**
   - الاستلام: `goods_receipts`، `goods_receipt_lines`.
   - الوحدات: `device_units` (`in_stock`)، `unit_costs`، `unit_events`.
@@ -1767,8 +1833,13 @@ in:  { unit_id: uuid, version: int, grade?: string, price?: money, battery_healt
        supplier_warranty_until?: date, notes?: string }
 out: { unit: UnitSummary, version: int }
 ```
-- **الأخطاء:** `version_conflict`.
-- **الشروط:** الوحدة ليست `sold` ولا `returned_to_supplier` ولا `written_off`.
+- **الأخطاء:**
+  - `version_conflict`.
+  - `state_conflict`: الوحدة `sold` أو `returned_to_supplier` أو `written_off`.
+  - `validation_failed` (`price`، القاعدة `condition`): سعر لجهاز جديد.
+- **الشروط:**
+  - الوحدة ليست `sold` ولا `returned_to_supplier` ولا `written_off`.
+  - **للمحل كله:** لا يُشترط فرع الجهاز، ولا أن يكون من فروع العضو (2.3)، لأن تسعير المستعمل وصفات الجهاز عمل كتالوج. فيعدّلها من يملك `catalog.manage` أينما كان الجهاز.
 - **الآثار:** `device_units`، و`unit_events` (تغيّر السعر أو الدرجة).
 
 #### `api.correct_unit_imei` · أمر · idempotent
@@ -1778,8 +1849,14 @@ out: { unit: UnitSummary, version: int }
 in:  { unit_id: uuid, imei1?: string, imei2?: string, serial_no?: string, reason: string }
 out: { unit: UnitSummary }
 ```
-- **الأخطاء:** `imei_invalid`، `imei_duplicate`، `reason_required`.
-- **الشروط:** الوحدة `in_stock` ولم تُبع قط.
+- **الأخطاء:**
+  - `imei_invalid`، `imei_duplicate`، `serial_duplicate`، `reason_required`.
+  - `unit_wrong_branch`، و`unit_not_available` (ليست `in_stock`).
+  - `state_conflict`: بيعت يومًا.
+  - `validation_failed` (`imei1`، القاعدة `unchanged`): لا شيء تغيّر.
+- **الشروط:**
+  - الوحدة `in_stock` في فرع الطلب، ولم تُبع قط.
+  - يأخذ قفل الـIMEI (1.11)، فيعود القديم حرًّا ويُحجز الجديد.
 - **الآثار:** `device_units`، و`unit_events` (`imei_corrected` بالقيمتين القديمة والجديدة).
 
 #### `api.adjust_stock` · أمر · idempotent
@@ -1791,11 +1868,16 @@ in:  { reason: 'damaged'|'lost'|'stolen'|'found'|'correction'|'internal_use'|'ma
        attachment_ids?: uuid[], note?: string }
 out: { adjustment_id: uuid, adjustment_no: string }
 ```
-- **الأخطاء:** `adjustment_reason_required`، `evidence_required` (`lost` و`stolen`)، `insufficient_stock`، `unit_not_available`.
+- **الأخطاء:**
+  - `adjustment_reason_required`، `evidence_required` (`lost` و`stolen`)، `insufficient_stock`، `unit_not_available`، `unit_wrong_branch`.
+  - `validation_failed`: إشارة لا تناسب السبب (`sign`)، أو سطر كمية لصنف متسلسل (`unit_required`)، أو `correction` لجهاز (`reason`)، أو سطر مكرر (`duplicate`).
 - **الشروط:**
-  - الوحدة في الفرع النشط.
+  - الوحدة في الفرع النشط، إلا في `found`: الجهاز المُتلف (`written_off`) يعود إلى فرع الطلب، حيث وُجد، أيًّا كان فرعه المسجل، ولو لم يكن من فروع العضو.
+  - **إشارة الكمية:** سالبة في `damaged` و`lost` و`stolen` و`internal_use`، وموجبة في `found`، وبأيهما في `correction`. وموجبة في `mark_faulty` و`cleared`، وهما تنقلان الكمية بين `on_hand` و`faulty`.
   - `found` لوحدة `written_off` أو لكمية موجبة.
   - `mark_faulty` و`cleared` بين `in_stock` و`faulty`.
+  - المرفقات من `create_attachment` لكيان `stock_adjustment`، بنوع `evidence` أو `photo` أو `document`. وكل مرفق لتسوية واحدة: ما استعملته تسوية أخرى `not_found`.
+- **التكلفة:** الكمية بالمتوسط القائم، والجهاز بتكلفته (1.11).
 - **الآثار:** `stock_adjustments`، `stock_movements`، `stock_levels`، `device_units`، `unit_events`.
 
 #### `api.start_stocktake` · أمر · idempotent
@@ -1805,20 +1887,31 @@ out: { adjustment_id: uuid, adjustment_no: string }
 in:  { scope: { kind: 'all'|'category'|'brand'|'variants', ids?: string[] }, blind?: boolean /* default true */, note?: string }
 out: { stocktake_id: uuid, stocktake_no: string, expected_lines: int }
 ```
-- **الأخطاء:** `stocktake_in_progress`.
+- **الأخطاء:**
+  - `stocktake_in_progress`، بمعرّف الجرد المفتوح ورقمه.
+  - `not_found`: تصنيف أو نوع ليس من المحل.
+  - `validation_failed` (`scope`، القاعدة `empty`): نطاق بلا أصناف.
+- **النطاق:** الأصناف المخزّنة دون الخدمات.
+  - `all` كلها، و`category` بما تحتها من تصنيفات، و`brand` بلا اعتبار لحالة الأحرف، و`variants` كما سُمّيت.
+  - المؤرشف يدخل إن بقي له مخزون في الفرع، أو سُمّي في `variants`.
+- في فرع الطلب، والمتوقع `on_hand` فيه لحظة البدء.
 - **الآثار:** `stocktakes` (`counting`)، `stocktake_lines` (المتوقع ووقت اللقطة).
 
 #### `api.record_stocktake_counts` · أمر · idempotent
 يسجّل عدًّا: كميات الأصناف، وأجهزة ممسوحة بالـIMEI. يُستدعى مرارًا من أكثر من جهاز.
 - **من:** `stocktake.count` · **الميزة:** `inventory` · **الثوابت:** 3
 ```ts
-in:  { stocktake_id: uuid, counts?: { variant_id: uuid, qty: int /* >= 0, sets this counter's value */ }[],
-       scans?: { imei: string }[] }
-out: { counted_lines: int, unexpected: { imei: string, unit_id: uuid | null }[] }
+in:  { stocktake_id: uuid,
+       counts?: { variant_id: uuid, qty: int /* >= 0, sets this counter's value */ }[] /* <= 2000 */,
+       scans?: ({ imei: string } | { serial_no: string } /* devices with no IMEI */)[] /* <= 2000 */ }
+out: { counted_lines: int /* lines counted or scanned so far */,
+       unexpected: { imei: string | null, serial_no: string | null, unit_id: uuid | null }[] /* this call's scans */ }
 ```
-- **الأخطاء:** `imei_invalid`.
-- **الشروط:** الجرد `counting`.
-- **الآثار:** `stocktake_lines`.
+- **الأخطاء:**
+  - `imei_invalid`.
+  - `validation_failed`: نوع خارج الجرد (`not_in_stocktake`)، أو عدّ لصنف متسلسل (`scan_required`).
+- **الشروط:** الجرد `counting`، والعضو له وصول إلى فرعه. وقواعد العدّ والمسح في 3.8.
+- **الآثار:** `stocktake_counts`، `stocktake_scans`.
 
 #### `api.submit_stocktake` · أمر · idempotent
 ينهي العدّ ويحسب الفروق.
@@ -1827,7 +1920,8 @@ out: { counted_lines: int, unexpected: { imei: string, unit_id: uuid | null }[] 
 in:  { stocktake_id: uuid }
 out: { variances: int, missing_units: int, unexpected_units: int }
 ```
-- **الآثار:** `stocktakes` (`submitted`)، `stocktake_lines` (الفرق محسوبًا بالحركات منذ اللقطة).
+- المخرج أعداد لا كميات، فيراه العادّ الأعمى أيضًا.
+- **الآثار:** `stocktakes` (`submitted`)، `stocktake_lines` (الفرق محسوبًا بالحركات منذ اللقطة، والأجهزة المفقودة والمعثور عليها، 3.8).
 
 #### `api.reopen_stocktake` · أمر · idempotent
 يعيد الجرد للعدّ قبل اعتماده.
@@ -1836,7 +1930,7 @@ out: { variances: int, missing_units: int, unexpected_units: int }
 in:  { stocktake_id: uuid }
 out: { status: 'counting' }
 ```
-- **الآثار:** `stocktakes`.
+- **الآثار:** `stocktakes`، و`stocktake_lines` (تُمحى النتائج، ويبقى العدّ والمسح).
 
 #### `api.apply_stocktake` · أمر · idempotent
 يعتمد الفروق حركاتِ تسوية بأسبابها.
@@ -1844,10 +1938,18 @@ out: { status: 'counting' }
 ```ts
 in:  { stocktake_id: uuid,
        resolutions: { line_id: uuid, reason: 'lost'|'stolen'|'damaged'|'found'|'correction', attachment_ids?: uuid[] }[] }
-out: { adjustment_id: uuid, movements: int, value_delta: money | null }
+out: { adjustment_id: uuid, adjustment_no: string, movements: int, value_delta: money | null /* null without cost.view */ }
 ```
-- **الأخطاء:** `adjustment_reason_required`، `evidence_required`.
-- **الشروط:** الجرد `submitted`، ولكل فرق سبب.
+- **الأخطاء:**
+  - `adjustment_reason_required`، `evidence_required`.
+  - `not_found`: سطر ليس من الجرد.
+  - `insufficient_stock`: بِيع بعد الإرسال ما صار ناقصًا.
+  - `state_conflict`: جهاز تغيّرت حالته منذ الإرسال، أو مفقود محجوز. يُعاد فتح الجرد ويُرسل ثانية.
+  - `validation_failed`: سطر بلا فرق (`no_variance`)، أو سطر مكرر (`duplicate`)، أو سبب لا يناسب الإشارة (`sign`).
+- **الشروط:**
+  - الجرد `submitted`، ولكل فرق سبب.
+  - السطر الذي ينقص (فرق سالب أو أجهزة مفقودة) سببه `lost` أو `stolen` أو `damaged` أو `correction`. والذي يزيد وحده سببه `found` أو `correction`.
+- **التسوية:** واحدة سببها `stocktake`، حتى بلا حركات، وكل حركة بسبب سطرها. الكمية بالمتوسط القائم، والجهاز بتكلفته.
 - **الآثار:** `stock_adjustments`، `stock_movements`، `stock_levels`، `device_units` (`written_off` أو `in_stock`)، `unit_events`، `stocktakes` (`applied`).
 
 #### `api.cancel_stocktake` · أمر · idempotent
@@ -1857,6 +1959,7 @@ out: { adjustment_id: uuid, movements: int, value_delta: money | null }
 in:  { stocktake_id: uuid, reason: string }
 out: { status: 'canceled' }
 ```
+- **الأخطاء:** `reason_required`.
 - **الآثار:** `stocktakes`.
 
 #### `api.import_batch` · أمر · idempotent
@@ -1864,12 +1967,24 @@ out: { status: 'canceled' }
 - **من:** `import.run`، ومعها `customers.manage` أو `suppliers.manage` لنوعيهما · **الميزة:** `inventory`، أو `customers`، أو `purchasing` بحسب النوع · **الثوابت:** 1، 2
 ```ts
 in:  { kind: 'products'|'opening_stock'|'customers'|'suppliers', mode: 'validate'|'commit',
-       rows: object[] /* <= 2000 per call; per-kind column schema */ }
-out: { valid: int, invalid: { row: int, field: string, key: string }[],
-       created?: { products?: int, units?: int, customers?: int, suppliers?: int } }
+       rows: object[] /* 1..2000 per call; per-kind column schema below */ }
+out: { valid: int, invalid: { row: int /* 0-based */, field: string, key: string, rule?: string }[],
+       created?: { products: int, variants: int, categories: int }                    // products
+              | { units: int, quantity: int, receipt_id: uuid, receipt_no: string }   // opening_stock
+     }
 ```
-- **الأخطاء:** `import_rows_invalid` (في `commit` مع أي صف خاطئ).
-- **الآثار** في `commit`: كأوامر الإنشاء والاستلام المقابلة. الرصيد الافتتاحي مستند استلام بنوع `opening_balance`.
+- **الأخطاء:** `import_rows_invalid` في `commit` مع أي صف خاطئ، ومعه عددها وأخطاؤها.
+- **خطأ الصف:** أول خطأ فيه، بمفتاحه من 2.4، وعموده، وقاعدته إن كانت.
+- **`products`:** صف لكل نوع: `{ kind, name, brand?, model?, category?, tracking?, warranty_months?, color?, storage?, region?, sku?, barcode?, identity?, price, tax_category?, reorder_point? }`.
+  - صفوف النوع والاسم والعلامة والموديل نفسها صنف واحد.
+  - `category` اسم: تصنيف المحل بهذا الاسم، أو تصنيف جديد في الأعلى.
+  - **التتبع الافتراضي:** الجهاز متسلسل، والخدمة بلا تتبع، وغيرهما كمّي. **والهوية الافتراضية** للمتسلسل: الجهاز `imei`، وغيره `serial`.
+  - الصنف الموجود في المحل لا يُستورد ثانية (`name`، القاعدة `exists`): أنواعه الجديدة بـ`save_variant`.
+- **`opening_stock`:** إلى فرع الطلب، صف لكل جهاز: `{ variant_id? | sku? | barcode?, unit_cost, qty /* quantity items */, imei1?, imei2?, serial_no?, condition? /* default new */, grade?, price?, supplier_warranty_until? }`.
+  - مستند استلام واحد، وصفوف النوع والتكلفة نفسها سطر واحد فيه.
+- **`customers` و`suppliers`:** تصل مع وحدتيهما (M3 وM5). حتى ذلك تُرفض بعد فحص الميزة والصلاحية: `validation_failed` (`kind`، القاعدة `not_supported`).
+- `validate` لا يكتب إلا سجل الأمر، ولا يأخذ قفلًا. و`commit` يأخذ قفل الكتالوج أو قفل الـIMEI (1.11)، ثم يكتب الكل.
+- **الآثار** في `commit`: كأوامر الإنشاء والاستلام المقابلة، و`import_batches` (بفرع الطلب للرصيد الافتتاحي، وبلا فرع للكتالوج، 2.3). الرصيد الافتتاحي مستند استلام بنوع `opening_balance`.
 
 #### `api.list_products` · استعلام · بلا أثر
 قائمة الأصناف بأنواعها ومخزونها في الفرع النشط.
@@ -1877,9 +1992,15 @@ out: { valid: int, invalid: { row: int, field: string, key: string }[],
 ```ts
 in:  { q?: string, kind?: string, category_id?: uuid, brand?: string, archived?: boolean, page?: Page }
 out: Paged<{ id: uuid, kind: string, name: string, brand: string | null, model: string | null,
-             variants: { id: uuid, label: string, sku: string | null, price: money,
-                         on_hand: int, available: int, avg_cost: money | null }[] }>
+             category_id: uuid | null, tracking: string, archived: boolean,
+             variants: { id: uuid, label: string, sku: string | null, barcode: string | null, price: money,
+                         on_hand: int, available: int, avg_cost: money | null, archived: boolean }[] }>
 ```
+- **المخزون:** في فرع الطلب، وبلا فرع مجموع فروع المحل.
+- **المرشحات:**
+  - `category_id` بما تحته من تصنيفات، و`brand` بلا اعتبار لحالة الأحرف.
+  - `q` جزء من الاسم أو العلامة أو الموديل، أو الـSKU أو الباركود بتمامه.
+  - `archived: true` يعرض المؤرشف بكل أنواعه، وإلا فالقائم بأنواعه القائمة.
 
 #### `api.get_product` · استعلام · بلا أثر
 تفاصيل الصنف: أنواعه، ومخزونه في كل فرع، وتاريخ أسعاره.
@@ -1898,20 +2019,26 @@ out: { product: Product, variants: Variant[],
 in:  { status?: UnitStatus[], variant_id?: uuid, condition?: string, q?: string /* IMEI or serial, >= 4 digits */, page?: Page }
 out: Paged<UnitSummary>
 ```
+- الأحدث أولًا، وفي فرع الطلب إن أُرسل، وإلا ففي كل فروع المحل ولو كان العضو محدودًا بفروع (2.3). `q` جزء من أي IMEI أو من الرقم التسلسلي.
+- التكلفة: المتوسط للجديد، وتكلفة الجهاز بعينه لغيره، و`null` بلا `cost.view`.
 
 #### `api.get_unit` · استعلام · بلا أثر
 صفحة الجهاز: صفاته، وسيرته من شرائه إلى بيعه وصيانته، وضمانه.
 - **من:** `inventory.view` · **الميزة:** `inventory` · **الثوابت:** 1، 12
 ```ts
 in:  { unit_id?: uuid, imei?: string }
-out: { unit: UnitSummary & { battery_health_pct: int | null, acquisition: string, supplier_id: uuid | null },
+out: { unit: UnitSummary & { label: string, product_id: uuid, battery_health_pct: int | null, acquisition: string,
+                             supplier_id: uuid | null, notes: string | null, created_at: ts, version: int },
        lifeline: { at: ts, type: string, from_status: string | null, to_status: string,
                    branch_id: uuid, document: { type: string, id: uuid, no: string } | null,
-                   actor: string, cost_delta: money | null }[],
+                   actor: string, cost_delta: money | null, details: object | null }[],
        warranty: { supplier_until: date | null, customer_until: date | null },
        links: { sale_document_id?: uuid, repair_ticket_ids?: uuid[], transfer_id?: uuid } }
 ```
-- **الأخطاء:** `imei_not_found`.
+- **المدخل:** `unit_id` أو `imei` (أيٌّ من رقمي الجهاز)، لا كلاهما.
+- **الأخطاء:** `imei_not_found`، و`imei_invalid`.
+- `cost_delta` تكلفة الاقتناء في حدث الاستلام، و`null` بلا `cost.view`. والروابط تضيفها وحدات البيع والصيانة والتحويل.
+- الجهاز وسيرته للمحل كله، وفيها أرقام المستندات ولو كانت في فرع ليس من فروع العضو (2.3).
 
 #### `api.check_imei` · استعلام · بلا أثر
 فحص فوري عند المسح: صحة Luhn، والموديل المقترح من رمز الطراز (TAC)، ووجوده في المحل.
@@ -1921,63 +2048,86 @@ in:  { imei: string }
 out: { valid: boolean, tac: string | null, suggested_variants: { variant_id: uuid, label: string }[],
        existing_unit: { id: uuid, status: UnitStatus, branch_id: uuid } | null }
 ```
+- `valid`: خمسة عشر رقمًا يصح فيها Luhn (D30). أي نص يُجاب ولا يُرفض.
+- `tac` والاقتراحات للصالح وحده: الأنواع القائمة التي لصنفها هذا الرمز، عشرة على الأكثر.
+- `existing_unit` بأيٍّ من رقمي الجهاز.
 
 #### `api.get_stock_levels` · استعلام · بلا أثر
 مستويات المخزون لكل نوع وفرع، مع تنبيه نقطة إعادة الطلب.
 - **من:** `inventory.view` · **الميزة:** `inventory` · **الثوابت:** 2
 ```ts
 in:  { all_branches?: boolean, variant_ids?: uuid[], low_stock_only?: boolean, page?: Page }
-out: Paged<{ variant_id: uuid, branch_id: uuid, on_hand: int, reserved: int, available: int,
+out: Paged<{ variant_id: uuid, branch_id: uuid, label: string, on_hand: int, reserved: int, available: int,
              in_transit: int, faulty: int, reorder_point: int | null }>
 ```
+- **الفروع:** فرع الطلب، فـ`branch_id` لازم إلا مع `all_branches`. ومعه الفروع النشطة، وأي فرع آخر فيه مخزون، ولو كان العضو محدودًا بفروع (2.3).
+- **الأنواع:** المخزّنة، والأصفار معها. والمؤرشف ما دام عليه مخزون، أو إن سُمّي في `variant_ids`.
+- `low_stock_only`: ما له نقطة إعادة طلب، والمتاح لا يزيد عليها.
 
 #### `api.list_stock_movements` · استعلام · بلا أثر
 دفتر الحركات بمستنداتها.
 - **من:** `inventory.view` · **الميزة:** `inventory` · **الثوابت:** 2، 12
 ```ts
 in:  { variant_id?: uuid, unit_id?: uuid, doc_type?: string, from?: date, to?: date, page?: Page }
-out: Paged<{ id: uuid, at: ts, variant_id: uuid, unit_id: uuid | null, qty: int, bucket: string,
+out: Paged<{ id: uuid, at: ts, branch_id: uuid, variant_id: uuid, unit_id: uuid | null, qty: int, bucket: string,
              document: { type: string, id: uuid, no: string }, reason: string | null,
              unit_cost: money | null, actor: string }>
 ```
+- الأحدث أولًا، وفي فرع الطلب إن أُرسل، وإلا ففي فروع العضو (2.3). `from` و`to` أيام المحل بتوقيته (1.13).
 
 #### `api.list_stocktakes` · استعلام · بلا أثر
 - **من:** `stocktake.count` · **الميزة:** `inventory`
 ```ts
 in:  { status?: string, page?: Page }
-out: Paged<{ id: uuid, stocktake_no: string, status: string, scope: object, started_at: ts, variances: int | null }>
+out: Paged<{ id: uuid, stocktake_no: string, status: string, scope: object, blind: boolean, branch_id: uuid,
+             started_at: ts, variances: int | null }>
 ```
+- الأحدث أولًا، وفي فرع الطلب إن أُرسل، وإلا ففي فروع العضو (2.3). `variances` بعد الإرسال، ولمن يرى النتائج (3.8).
 
 #### `api.get_stocktake` · استعلام · بلا أثر
 أسطر الجرد. المتوقع والفرق `null` أثناء العدّ الأعمى لمن لا يملك `stocktake.apply`.
 - **من:** `stocktake.count` · **الميزة:** `inventory` · **الثوابت:** 3، 12
 ```ts
 in:  { stocktake_id: uuid }
-out: { stocktake: object, lines: { id: uuid, variant_id: uuid, expected: int | null, counted: int | null,
-       variance: int | null, missing_unit_ids: uuid[], unexpected_imeis: string[], value_delta: money | null }[] }
+out: { stocktake: object /* with adjustment: { id, no } | null, and unexpected: the scans no line explains */,
+       lines: { id: uuid, variant_id: uuid, label: string, tracking: string, expected: int | null, counted: int | null,
+                variance: int | null, missing_unit_ids: uuid[], found_unit_ids: uuid[],
+                unexpected_imeis: string[], unexpected_serials: string[], value_delta: money | null }[] }
 ```
+- `counted` أثناء العدّ هو ما عُدّ حتى الآن، وبعد الإرسال النتيجة.
+- `value_delta` قيمة فرق السطر بعد الإرسال، و`null` بلا `cost.view`.
+- جرد فرع ليس من فروع العضو `not_found` (2.3).
 
 #### `api.list_goods_receipts` · استعلام · بلا أثر
 - **من:** `inventory.view` · **الميزة:** `inventory`
 ```ts
 in:  { supplier_id?: uuid, purchase_order_id?: uuid, from?: date, to?: date, page?: Page }
-out: Paged<{ id: uuid, receipt_no: string, at: ts, supplier_id: uuid | null, lines: int, total_cost: money | null }>
+out: Paged<{ id: uuid, receipt_no: string, kind: string, at: ts, branch_id: uuid, supplier_id: uuid | null,
+             supplier_ref: string | null, lines: int, total_cost: money | null }>
 ```
+- الأحدث أولًا، وفي فرع الطلب إن أُرسل، وإلا ففي فروع العضو (2.3). `from` و`to` أيام المحل، و`total_cost` `null` بلا `cost.view`.
 
 #### `api.get_goods_receipt` · استعلام · بلا أثر
 - **من:** `inventory.view` · **الميزة:** `inventory` · **الثوابت:** 12
 ```ts
 in:  { receipt_id: uuid }
-out: { receipt: object, lines: { variant_id: uuid, qty: int, unit_cost: money | null, unit_ids: uuid[] }[] }
+out: { receipt: object /* with kind, branch_id, supplier_ref, member, total_cost */,
+       lines: { id: uuid, line_no: int, variant_id: uuid, label: string, qty: int, unit_cost: money | null,
+                unit_ids: uuid[] }[] }
 ```
+- `unit_cost` و`total_cost` `null` بلا `cost.view`.
+- استلام فرع ليس من فروع العضو `not_found` (2.3).
 
 #### `api.get_label_data` · استعلام · بلا أثر
 بيانات الملصقات للطباعة: الاسم، والسعر الشامل، والباركود، والـIMEI.
 - **من:** `catalog.view` · **الميزة:** `inventory`
 ```ts
-in:  { items: { variant_id?: uuid, unit_id?: uuid, copies?: int /* 1..100 */ }[] }
-out: { labels: { title: string, price: money, barcode: string | null, imei: string | null, sku: string | null, copies: int }[] }
+in:  { items: { variant_id?: uuid, unit_id?: uuid, copies?: int /* 1..100 */ }[] /* 1..200 */ }
+out: { labels: { title: string, price: money, barcode: string | null, imei: string | null, serial_no: string | null,
+                 sku: string | null, copies: int }[] }
 ```
+- `price` ما يدفعه العميل لقطعة واحدة: سعر الجهاز إن كان له سعر وإلا سعر نوعه، بالضريبة إن كانت الأسعار لا تشملها (1.7).
+- بيانات فقط، والواجهة ترسم الملصق.
 
 #### `api.list_categories` · استعلام · بلا أثر
 - **من:** `catalog.view` · **الميزة:** `inventory`
@@ -1985,6 +2135,7 @@ out: { labels: { title: string, price: money, barcode: string | null, imei: stri
 in:  { archived?: boolean }
 out: { categories: { id: uuid, name: string, parent_id: uuid | null }[] }
 ```
+- `archived: true` يعرض المؤرشفة بدل القائمة.
 
 ### M2: البيع والوردية والفاتورة
 
@@ -3585,6 +3736,7 @@ out: Paged<{ id: uuid, at: ts, actor: string, branch: string | null, command: st
              entity_type: string, entity_id: uuid | null, summary: string,
              before: object | null, after: object | null, approval_by: string | null }>
 ```
+- حدث الفرع لأعضائه، والحدث بلا فرع للمحل كله (2.3).
 
 #### `api.get_message_balance` · استعلام · بلا أثر
 - **من:** `messages.send` أو `billing.manage` · **الميزة:** —
@@ -4169,6 +4321,10 @@ out: { status: string, credits_refunded: int }
 - **الشخصيات مستخدمون:** خمسة مستخدمين بمعرّفات ثابتة `de000000-0000-4000-8000-00000000000N` (`private.demo_personas()`، وتُصدَّر وقت البناء إلى `DEMO_PERSONAS` في المحوّل)، كل منهم عضو في محل الديمو بالدور النظامي الذي باسمه: المالك «عبدالله» (1، رمزه 1357)، والمدير «نورة» (2، كل الفروع، رمزها 2580)، والكاشير «فهد» (3)، والفني «ماجد» (4)، والمحاسب «ريم» (5، كل الفروع). الكاشير والفني في الفرع الأول. الأسماء والرموز عامة لأنه ديمو.
 - **تبديل الشخصية في المنفذ لا في القاعدة:** لا دخول في الديمو. محوّل PGlite يرسل معرّف الشخصية النشطة في `sub` كما يرسل PostgREST صاحب التوكن، ويحفظها في المتصفح ويبلّغ بها التبويبات. فكل ما في القاعدة (العضوية، والصلاحيات، والموافقة، والتدقيق، ومفتاح التكرار) يعمل كما على الخادم.
 - **المحل:** ملف الديمو يضيف بمشغّل (trigger) الشخصيات الأربع إلى كل محل تنشئه شخصية المالك، وأول محل لها هو محل الديمو (`private.demo_state.shop_id`). ووحدات إصدار الديمو `simulated` بمشغّل آخر.
+- **بذرة `standard` و`busy`:**
+  - **فرعان:** الثاني «فرع الملز» (B02) بإضافة فرع مدفوعة في التجربة. يُدرج مباشرة حتى يصل `create_branch` (M6)، بعد دفع إضافته كما سيفعل ذلك الأمر، لأن الفرع بعد الدفع.
+  - **أثره على فوترة البذرة:** في `standard` فاتورة إضافة مدفوعة وإضافة فعّالة واحدة (`extra_branch`)، وكانتا صفرًا. وفي `busy` ثلاث فواتير (فاتورة الفرع وفاتورتا اشتراك) وثلاث إضافات فعّالة (`repairs` و`accounting` و`extra_branch`)، وكانت فاتورتين وإضافتين. وتجديده الشهري يشمل `extra_branch`.
+  - **المخزون (M1):** آيفون وجالاكسي، وإكسسوارات، وقطع غيار، في الفرعين. والرصيد الافتتاحي والاستلامات والتسويات والجرد كلها عبر أوامر M1 بشخصياتها.
 - **أدوات الديمو** لأي شخصية، وغيرها يُرفض بـ`shop_not_member`. لا تحتاج ميزة ولا صلاحية، ولا تمر بفحص وضع القراءة. نطاق مفتاحها المعرّف الصفري (1.4)، وتُسجَّل في محل الديمو باسم عضوية الشخصية فيه. والمنفذ لا يرسلها إلا عبر محوّل الديمو.
 - **ملفات الديمو:** المحرك وحزمة ملفاته واللقطة تحت `/v2/demo/` بأسماء فيها بصمة المحتوى، فالبناء الجديد اسم جديد لا ملف قديم. ويخدمها عامل الخدمة في الإطار من ذاكرته أولًا، ولا يحمّلها مسبقًا: فحص الحزمة (`pixa/scripts/check-bundle.mjs`) يرفض قائمة تحميل مسبق فيها شيء منها.
 

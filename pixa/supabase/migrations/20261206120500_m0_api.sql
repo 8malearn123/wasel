@@ -744,6 +744,12 @@ begin
 end
 $$;
 
+-- The entity an attachment names is the shop's. M0 has the shop; each
+-- module replaces this with its own entities added.
+create function private.attachment_entity_exists(p_shop uuid, p_type text, p_id uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$ select p_type = 'shop' and p_id = p_shop $$;
+
 -- ---------------------------------------------------------------------------
 -- api.create_attachment · command · idempotent
 -- Permission and feature are those of the entity the file belongs to. There
@@ -827,12 +833,10 @@ begin
   end if;
   v_bytes := private.get_int(p, 'bytes', true, 1, 10485760);
 
-  -- The entity must be the shop's. Entities of later modules are checked by
-  -- those modules; until they exist no such id can be the shop's.
-  if v_entity_id is not null then
-    if v_entity_type <> 'shop' or v_entity_id <> ctx.shop_id then
-      perform private.raise('not_found', jsonb_build_object('entity', v_entity_type, 'id', v_entity_id));
-    end if;
+  -- The entity must be the shop's. Each module answers for its own entities
+  -- (private.attachment_entity_exists); until it exists, none is the shop's.
+  if v_entity_id is not null and not private.attachment_entity_exists(ctx.shop_id, v_entity_type, v_entity_id) then
+    perform private.raise('not_found', jsonb_build_object('entity', v_entity_type, 'id', v_entity_id));
   end if;
 
   insert into app.attachments (shop_id, kind, entity_type, entity_id, storage_path, sha256, mime, bytes, created_by)
