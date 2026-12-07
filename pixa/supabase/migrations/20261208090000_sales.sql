@@ -1399,7 +1399,8 @@ as $$
     join app.device_units u on u.id = l.unit_id
    where u.variant_id <> l.variant_id
 
-  -- 2. A sale's movements belong to it, and equal its lines.
+  -- 2. A sale's movements belong to it, each to a line of its invoice, of
+  -- the line's variant and device, and equal its lines.
   union all
   select 'I2 movement without its document', jsonb_build_object('movement_id', m.id, 'doc_type', m.doc_type)
     from app.stock_movements m
@@ -1417,6 +1418,15 @@ as $$
        where m.doc_type = 'sale' and m.doc_id = d.sale_id and m.doc_line_id = l.id and m.bucket = 'on_hand'
     ) x
    where d.type_code = 388 and x.moved <> case when pr.tracking = 'none' then 0 else -l.qty end
+  union all
+  select 'I2 sale movement off its invoice''s lines', jsonb_build_object('movement_id', m.id)
+    from app.stock_movements m
+   where m.doc_type = 'sale'
+     and not exists (select 1
+                       from app.tax_document_lines l
+                       join app.tax_documents d on d.id = l.document_id
+                      where l.id = m.doc_line_id and d.sale_id = m.doc_id and d.type_code = 388
+                        and l.variant_id = m.variant_id and l.unit_id is not distinct from m.unit_id)
 
   -- 4. An issued document still has the hash it was issued with.
   union all
@@ -1575,13 +1585,32 @@ as $$
     ) x
    where x.n <> 1
 
-  -- Costs (D9): every line of an invoice has the cost it was sold at.
+  -- Costs (D9): every line of an invoice has the cost it was sold at, the
+  -- one its sale movements carry; a device valued by itself (not new) its
+  -- own cost, while this line's sale is still the device's.
   union all
   select 'invoice line without its cost', jsonb_build_object('line_id', l.id)
     from app.tax_document_lines l
     join app.tax_documents d on d.id = l.document_id
     left join app.line_costs c on c.line_id = l.id
    where d.type_code = 388 and (c.line_id is null or c.cost <> c.unit_cost * l.qty)
+  union all
+  select 'invoice line cost differs from its stock', jsonb_build_object('line_id', l.id)
+    from app.tax_document_lines l
+    join app.tax_documents d on d.id = l.document_id
+    join app.line_costs c on c.line_id = l.id
+   where d.type_code = 388
+     and (exists (select 1
+                    from app.stock_movements m
+                    left join app.stock_movement_costs mc on mc.movement_id = m.id
+                   where m.doc_type = 'sale' and m.doc_id = d.sale_id and m.doc_line_id = l.id
+                     and mc.unit_cost is distinct from c.unit_cost)
+          or exists (select 1
+                       from app.unit_sales s
+                       join app.device_units u on u.id = s.unit_id
+                       left join app.unit_costs uc on uc.unit_id = u.id
+                      where s.line_id = l.id and s.returned_at is null and u.condition <> 'new'
+                        and uc.specific_cost is distinct from c.unit_cost))
 
   -- 16. No fee on a payment: no column for one.
   union all
