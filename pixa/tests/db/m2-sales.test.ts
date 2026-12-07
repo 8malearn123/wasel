@@ -879,4 +879,21 @@ describe('send_receipt', () => {
     await send(manager.caller);
     expect(await count('select count(*)::int as n from app.messages where shop_id = $1', [shop.shopId])).toBe(2);
   });
+
+  it("a message naming a document is the document's branch's", async () => {
+    const { shop, charger } = await stocked();
+    const t = await till(db(), shop);
+    const sale = await sell(db(), shop, t, [{ variant_id: charger, qty: 1 }]);
+    const b02 = await addBranch(db(), shop, 'B02');
+    const insert = (branch: string | null) =>
+      db().sql(
+        `insert into app.messages (shop_id, branch_id, channel, kind, template, to_phone, params, document_id, status)
+         values ($1, $2, 'whatsapp', 'utility', 'receipt', '+966551234567', '{}', $3, 'queued')`,
+        [shop.shopId, branch, sale.data.document.id],
+      );
+    // Without a branch it would be the whole shop's; with another branch, that branch's.
+    await expect(insert(null)).rejects.toMatchObject({ code: '23514' });
+    await expect(insert(b02)).rejects.toMatchObject({ code: '23503' });
+    await insert(shop.branchId);
+  });
 });

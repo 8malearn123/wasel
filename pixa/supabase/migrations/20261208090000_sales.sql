@@ -388,6 +388,9 @@ create index outbox_pending on app.outbox (kind, available_at) where done_at is 
 create index outbox_shop on app.outbox (shop_id);
 
 -- Messages to customers (1.9): a receipt is a service message, one credit.
+-- A message about a document is the document's branch's, so its members
+-- alone read it (2.3); one with no branch (a campaign's, M10) names no
+-- document.
 create table app.messages (
   id uuid primary key default gen_random_uuid(),
   shop_id uuid not null references app.shops (id),
@@ -404,8 +407,9 @@ create table app.messages (
   updated_at timestamptz not null default private.clock_now(),
   unique (id, shop_id),
   foreign key (branch_id, shop_id) references app.branches (id, shop_id),
-  foreign key (document_id, shop_id) references app.tax_documents (id, shop_id),
-  foreign key (member_id, shop_id) references app.memberships (id, shop_id)
+  foreign key (document_id, shop_id, branch_id) references app.tax_documents (id, shop_id, branch_id),
+  foreign key (member_id, shop_id) references app.memberships (id, shop_id),
+  check (document_id is null or branch_id is not null)
 );
 create index messages_shop on app.messages (shop_id, created_at desc);
 
