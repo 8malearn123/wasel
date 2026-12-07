@@ -7,7 +7,11 @@
  *    application/octet-stream, so the build ships it gzipped).
  * 2. IndexedDB already holds this database? Open it. Otherwise load the
  *    build's snapshot (scripts/build-demo-db.ts): PGlite refuses a snapshot
- *    over an existing database, hence the probe.
+ *    over an existing database, hence the probe. The snapshot downloads
+ *    alongside the engine, not after it: on a phone's 4G the three files
+ *    share the line, and a snapshot that waited for the engine added its
+ *    whole download to the first visit (9 Mbps: «اليوم» at 19.7s, the
+ *    snapshot starting at 9.2s).
  * 3. private.demo_boot() as the owner (D25: the first opening of a snapshot
  *    moves the clock back to the moment it was seeded).
  * 4. The allow-list, then SET ROLE authenticator: outside rpc() the session
@@ -102,19 +106,20 @@ export async function openDemoDb(name: string, startedAt: number): Promise<Opene
   const at = () => Math.round(performance.now() - startedAt);
   const timings: Record<string, number> = { start: at() };
 
-  const [pgliteWasmModule, fsBundle, initdbWasmModule, stored] = await Promise.all([
+  // Undefined when IndexedDB has the database; else the snapshot, fetched while the engine is.
+  const snapshot = hasDatabase(name).then(async (stored) => {
+    if (stored) return undefined;
+    const blob = new Blob([await (await fetchOk(snapshotUrl)).blob()], { type: 'application/x-tar' });
+    timings.snapshot = at();
+    return blob;
+  });
+  const [pgliteWasmModule, fsBundle, initdbWasmModule, loadDataDir] = await Promise.all([
     compileEngine(),
     gunzip(fsBundleUrl),
     WebAssembly.compile(EMPTY_WASM),
-    hasDatabase(name),
+    snapshot,
   ]);
   timings.engine = at();
-
-  let loadDataDir: Blob | undefined;
-  if (!stored) {
-    loadDataDir = new Blob([await (await fetchOk(snapshotUrl)).blob()], { type: 'application/x-tar' });
-    timings.snapshot = at();
-  }
 
   const db = await PGlite.create({
     dataDir: `idb://${name}`,
@@ -129,7 +134,7 @@ export async function openDemoDb(name: string, startedAt: number): Promise<Opene
   const catalog = await loadCatalog(async (sql) => ({ rows: (await db.query<Record<string, unknown>>(sql)).rows }));
   await db.exec('set role authenticator');
   timings.ready = at();
-  return { db, catalog, from: stored ? 'browser' : 'snapshot', timings };
+  return { db, catalog, from: loadDataDir === undefined ? 'browser' : 'snapshot', timings };
 }
 
 /**
