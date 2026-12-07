@@ -13,12 +13,38 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <HomePage /> },
       {
-        // The design system's gallery (plan 2.4), in its own chunk.
+        // The design system's gallery (plan 2.4): a page per part, each in its own chunk.
         path: 'dev/ui',
         lazy: async () => {
           const { GalleryPage } = await import('./dev/gallery-page');
           return { Component: GalleryPage };
         },
+        children: [
+          {
+            index: true,
+            lazy: async () => ({ Component: (await import('./dev/foundations')).Foundations }),
+          },
+          {
+            path: 'components',
+            lazy: async () => ({ Component: (await import('./dev/components-demo')).ComponentsDemo }),
+          },
+          {
+            path: 'surfaces',
+            lazy: async () => ({ Component: (await import('./dev/surfaces-demo')).SurfacesDemo }),
+          },
+          {
+            path: 'lists',
+            lazy: async () => ({ Component: (await import('./dev/lists-demo')).ListsDemo }),
+          },
+          {
+            path: 'server-lists',
+            lazy: async () => ({ Component: (await import('./dev/lists-demo')).ServerListsDemo }),
+          },
+          {
+            path: 'overlays',
+            lazy: async () => ({ Component: (await import('./dev/overlays-demo')).OverlaysDemo }),
+          },
+        ],
       },
       { path: '*', element: <NotFoundPage /> },
     ],

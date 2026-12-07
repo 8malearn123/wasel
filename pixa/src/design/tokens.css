@@ -95,6 +95,8 @@
   --container-dialog: 28rem;
   --container-prose: 40rem;
   --container-page: 75rem;
+  --container-sheet: 28rem;
+  --frame-tab-bar: 4rem;
 }
 
 @layer theme {

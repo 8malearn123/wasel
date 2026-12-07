@@ -1,4 +1,5 @@
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
+import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -109,5 +110,37 @@ export function DropdownMenuSeparator({ className, ...props }: DropdownMenuSepar
       className={cn('-mx-1 my-1 h-px bg-line', className)}
       {...props}
     />
+  );
+}
+
+export interface DropdownMenuRadioGroupProps extends Omit<MenuPrimitive.RadioGroup.Props, 'className'> {
+  className?: string;
+}
+
+/** One choice among several (a sort order). Pair it with DropdownMenuRadioItem. */
+export function DropdownMenuRadioGroup({ className, ...props }: DropdownMenuRadioGroupProps) {
+  return <MenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" className={className} {...props} />;
+}
+
+export interface DropdownMenuRadioItemProps extends Omit<MenuPrimitive.RadioItem.Props, 'className'> {
+  className?: string;
+}
+
+/** A row that is one of the group's choices, ticked at the end when chosen. */
+export function DropdownMenuRadioItem({ className, children, ...props }: DropdownMenuRadioItemProps) {
+  return (
+    <MenuPrimitive.RadioItem
+      data-slot="dropdown-menu-radio-item"
+      className={cn(
+        'flex h-11 cursor-pointer items-center gap-3 rounded-12 px-3 text-15 select-none data-checked:font-semibold data-disabled:cursor-not-allowed data-disabled:opacity-50 data-highlighted:bg-surface',
+        className,
+      )}
+      {...props}
+    >
+      <span className="flex-1">{children}</span>
+      <MenuPrimitive.RadioItemIndicator className="flex shrink-0">
+        <Check />
+      </MenuPrimitive.RadioItemIndicator>
+    </MenuPrimitive.RadioItem>
   );
 }

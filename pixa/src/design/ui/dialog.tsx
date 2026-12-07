@@ -26,6 +26,17 @@ import { useDesignStrings } from '../strings';
  *   </Dialog>
  */
 
+/** The dimmed page behind a dialog (ConfirmDialog shares it). */
+export const dialogBackdropClasses =
+  'fixed inset-0 z-50 bg-scrim transition-opacity duration-sheet data-ending-style:opacity-0 data-starting-style:opacity-0';
+
+/** Centers the dialog, and scrolls it when it is taller than the screen. */
+export const dialogViewportClasses = 'fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4';
+
+/** The dialog itself: radius 22, the one shadow, growing in over 250ms. */
+export const dialogPopupClasses =
+  'relative flex w-full max-w-dialog flex-col gap-5 rounded-22 bg-panel p-6 text-ink shadow-float transition duration-sheet data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0';
+
 export function Dialog(props: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root {...props} />;
 }
@@ -58,15 +69,12 @@ export function DialogContent({ className, showClose = true, children, ...props 
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop
         data-slot="dialog-backdrop"
-        className="fixed inset-0 z-50 bg-scrim transition-opacity duration-sheet data-ending-style:opacity-0 data-starting-style:opacity-0"
+        className={dialogBackdropClasses}
       />
-      <DialogPrimitive.Viewport className="fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4">
+      <DialogPrimitive.Viewport className={dialogViewportClasses}>
         <DialogPrimitive.Popup
           data-slot="dialog-content"
-          className={cn(
-            'relative flex w-full max-w-dialog flex-col gap-5 rounded-22 bg-panel p-6 text-ink shadow-float transition duration-sheet data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0',
-            className,
-          )}
+          className={cn(dialogPopupClasses, className)}
           {...props}
         >
           {children}

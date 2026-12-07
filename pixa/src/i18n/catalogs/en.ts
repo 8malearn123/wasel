@@ -31,6 +31,8 @@ export const en: Catalog = {
     label: 'Language',
     ar: 'العربية',
     en: 'English',
+    switchFailed: 'Couldn’t change the language',
+    switchFailedFix: 'Check the connection, then try again.',
   },
 
   nav: {
@@ -175,5 +177,59 @@ export const en: Catalog = {
     copied: 'Number copied',
     copyFailed: 'Couldn’t copy automatically. The number is selected, so copy it by hand.',
     loading: 'Loading',
+    goBack: 'Go back',
+    notifications: 'Notifications',
+
+    table: {
+      selectAll: 'Select all results',
+      selectRow: 'Select {row}',
+      selected: '{count} selected',
+      clearSelection: 'Clear selection',
+      results: pluralEn({ zero: 'No results', one: '1 result', other: '{count} results' }),
+      shownOfTotal: '{shown} of {total}',
+      sort: 'Sort',
+      sortOption: '{column}: {order}',
+      sortOrder: {
+        text: { ascending: 'A to Z', descending: 'Z to A' },
+        number: { ascending: 'Lowest first', descending: 'Highest first' },
+        date: { ascending: 'Oldest first', descending: 'Newest first' },
+      },
+      noResults: 'No results',
+      noResultsFix: 'Try another word, or remove some filters.',
+      loadingMore: 'Loading more',
+      loadMoreFailed: 'The rest of the results didn’t load. Check the connection, then try again.',
+    },
+
+    filters: {
+      title: 'Filters',
+      button: pluralEn({ zero: 'Filters', one: 'Filters, 1 active', other: 'Filters, {count} active' }),
+      clearAll: 'Clear all',
+      remove: 'Remove “{filter}”',
+      search: 'Search: {query}',
+      chip: '{filter}: {values}',
+      separator: ',',
+      showResults: 'Show results',
+      active: 'Active filters',
+      period: {
+        all: 'All days',
+        today: 'Today',
+        yesterday: 'Yesterday',
+        thisWeek: 'This week',
+        thisMonth: 'This month',
+        custom: 'Custom',
+        from: 'From',
+        to: 'To',
+        range: '{from} – {to}',
+        since: 'From {day}',
+        until: 'Until {day}',
+      },
+    },
+
+    stepper: {
+      stepOf: 'Step {step} of {total}',
+      done: 'Done',
+      current: 'Current',
+      upcoming: 'Not started',
+    },
   },
 };
