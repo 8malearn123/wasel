@@ -203,6 +203,58 @@ describe('cash movements', () => {
       shift_id: drawer.shiftId,
     });
   });
+
+  it("a paid-out's receipts are its branch's: attached there, filed by their uploader, read there (2.3)", async () => {
+    const t = await team();
+    const { shop, cashier } = t;
+    const b02 = await addBranch(db(), shop, 'B02');
+    const there = await addMember(db(), shop, 'cashier', { branches: [b02] });
+    const mine = await till(db(), shop, { as: cashier.caller, float: 10000 });
+    const theirs = await till(db(), shop, { as: there.caller, float: 10000, branch: b02 });
+    const upload = async (as: Caller, extra: { [key: string]: Json } = {}) =>
+      (
+        await command<{ attachment_id: string }>(db(), as, 'create_attachment', shop.shopId, {
+          kind: 'evidence',
+          entity_type: 'cash_movement',
+          storage_path: `${shop.shopId}/evidence/${uuid()}.jpg`,
+          sha256: 'e'.repeat(64),
+          mime: 'image/jpeg',
+          bytes: 1024,
+          ...extra,
+        })
+      ).data.attachment_id;
+    const filed = await upload(there.caller);
+    const out = await command<{ movement_id: string }>(db(), there.caller, 'record_cash_movement', shop.shopId, {
+      branch_id: b02,
+      shift_id: theirs.shiftId,
+      type: 'paid_out',
+      amount: 500,
+      reason: 'مياه',
+      attachment_ids: [filed],
+    });
+    // Branch 1's cashier attaches nothing to branch 2's paid-out...
+    await expectError(upload(cashier.caller, { entity_id: out.data.movement_id }), 'branch_not_allowed', { branch_id: b02 });
+    // ...and files no one else's upload under their own.
+    const stray = await upload(there.caller);
+    await expectError(move(shop, cashier.caller, mine.shiftId, { type: 'paid_out', amount: 500, attachment_ids: [stray] }), 'not_found', {
+      entity: 'attachment',
+      id: stray,
+    });
+    // Branch 2's cashier adds one more to their paid-out. Filed, a receipt carries the branch.
+    const added = await upload(there.caller, { entity_id: out.data.movement_id });
+    const rows = await db().sql<{ id: string; branch_id: string | null }>('select id, branch_id from app.attachments where id = any ($1::uuid[])', [
+      [filed, added, stray],
+    ]);
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.branch_id]))).toEqual({ [filed]: b02, [added]: b02, [stray]: null });
+    const seen = async (as: Caller) =>
+      (await db().sqlAs<{ n: number }>(as, 'select count(*)::int as n from app.attachments where id = any ($1::uuid[])', [[filed, added]]))[0]
+        ?.n;
+    expect({ here: await seen(cashier.caller), there: await seen(there.caller), owner: await seen(shop.owner) }).toEqual({
+      here: 0,
+      there: 2,
+      owner: 2,
+    });
+  });
 });
 
 describe('count and close (3.4)', () => {

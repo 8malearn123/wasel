@@ -202,11 +202,16 @@ create index audit_events_shop_at on app.audit_events (shop_id, at desc);
 
 -- ---------------------------------------------------------------------------
 -- Attachments. There is no 'id_document' kind: ID images are never stored
--- (invariant 15).
+-- (invariant 15). A file of a branch's document (a stock adjustment, a cash
+-- movement; later a repair, a trade-in, an expense) carries the document's
+-- branch, and only its members read it (contracts 2.3); a file of the
+-- shop's (a product, a device, the logo) carries none. A file uploaded
+-- before its document carries none until the command that files it.
 -- ---------------------------------------------------------------------------
 create table app.attachments (
   id uuid primary key default gen_random_uuid(),
   shop_id uuid not null references app.shops (id),
+  branch_id uuid,
   kind text not null check (kind in ('photo', 'evidence', 'signature', 'document', 'logo')),
   entity_type text not null
     check (entity_type in (
@@ -219,7 +224,9 @@ create table app.attachments (
   created_by uuid not null,
   created_at timestamptz not null default private.clock_now(),
   unique (id, shop_id),
+  foreign key (branch_id, shop_id) references app.branches (id, shop_id),
   foreign key (created_by, shop_id) references app.memberships (id, shop_id),
+  check (branch_id is null or (entity_id is not null and entity_type not in ('product', 'unit', 'shop'))),
   -- Inside the shop's own folder, in the form create_attachment checks
   -- (contracts 1.9), whatever command adds the row: the path reaches members
   -- (logo_url) and the storage API as it is.
@@ -384,7 +391,8 @@ create policy involved_read on app.approvals for select to authenticated
     or approver_member_id = any ((select private.my_member_ids())::uuid[])
   );
 create policy member_read on app.attachments for select to authenticated
-  using (shop_id = any ((select private.my_shop_ids())::uuid[]));
+  using (shop_id = any ((select private.my_shop_ids())::uuid[])
+         and (branch_id is null or branch_id = any ((select private.my_branch_ids())::uuid[])));
 create policy member_read on app.shop_settings for select to authenticated
   using (shop_id = any ((select private.my_shop_ids())::uuid[]));
 -- The audit log needs audit.view, and a branch's events are its members'

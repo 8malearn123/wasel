@@ -167,4 +167,10 @@ as $$
   select 'I15 id image stored', jsonb_build_object('attachment_id', a.id)
     from app.attachments a
    where a.kind not in ('photo', 'evidence', 'signature', 'document', 'logo')
+
+  -- 13. A file of the shop's, or one not yet filed, carries no branch (2.3).
+  union all
+  select 'I13 attachment with a branch it has no document in', jsonb_build_object('attachment_id', a.id)
+    from app.attachments a
+   where a.branch_id is not null and (a.entity_id is null or a.entity_type in ('product', 'unit', 'shop'))
 $$;

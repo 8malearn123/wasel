@@ -34,7 +34,15 @@ shows a branch's audit events to its members only (contracts 2.3);
 M2 adds one entity to attachments, `cash_movement` (the receipt of a
 paid-out): in the `entity_type` check of `…120200_tenancy.sql`, and in
 `create_attachment` in `…120500_m0_api.sql`, behind `pos` and any grant of
-`shift.cash_move`.
+`shift.cash_move`. It also gives a branch document's files its branch
+(contracts 2.3): `…120200_tenancy.sql` adds `attachments.branch_id` and
+reads a file with a branch by that branch's members only;
+`create_attachment` in `…120500_m0_api.sql` refuses a document of another
+branch through a second extension point, `private.attachment_entity_branch`,
+which M1 (adjustments) and M2 (cash movements) replace; the commands that
+file uploads take only the caller's own and give them the document's
+branch; and `…120800_invariants.sql` checks that the shop's files carry
+none.
 
 The demo (its tools, state, personas and seed) is not a migration: it lives in
 `db/pglite/demo.sql` and runs on the demo snapshot only (D21). Production has

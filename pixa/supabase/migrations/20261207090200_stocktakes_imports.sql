@@ -659,7 +659,7 @@ begin
   v_no := private.next_inventory_no(ctx.shop_id, 'stock_adjustment');
   insert into app.stock_adjustments (id, shop_id, branch_id, adjustment_no, reason, stocktake_id, member_id)
   values (v_adjustment, ctx.shop_id, s.branch_id, v_no, 'stocktake', s.id, ctx.member_id);
-  update app.attachments a set entity_id = v_adjustment where a.id = any (v_all_files);
+  update app.attachments a set entity_id = v_adjustment, branch_id = s.branch_id where a.id = any (v_all_files);
   update app.stocktakes x set status = 'applied', applied_at = private.clock_now() where x.id = s.id;
 
   return private.finish_command(

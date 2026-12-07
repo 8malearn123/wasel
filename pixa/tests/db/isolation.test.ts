@@ -140,8 +140,12 @@ async function populatedShop(d: TestDb): Promise<World> {
     const at = { branch_id: branch };
     const t = await till(d, shop, { branch, float: 10000 });
     const sale = await sell(d, shop, t, [{ unit_id: unitId, qty: 1 }, { variant_id: chargerId, qty: 1 }]);
+    const receipt = await command<{ attachment_id: string }>(d, shop.owner, 'create_attachment', shop.shopId, {
+      kind: 'evidence', entity_type: 'cash_movement', storage_path: `${shop.shopId}/evidence/${uuid()}.jpg`,
+      sha256: 'c'.repeat(64), mime: 'image/jpeg', bytes: 2048,
+    });
     await command(d, shop.owner, 'record_cash_movement', shop.shopId, {
-      ...at, shift_id: t.shiftId, type: 'paid_out', amount: 500, reason: 'مياه',
+      ...at, shift_id: t.shiftId, type: 'paid_out', amount: 500, reason: 'مياه', attachment_ids: [receipt.data.attachment_id],
     });
     const cart = await command<{ parked_cart_id: string }>(d, shop.owner, 'park_cart', shop.shopId, {
       ...at, lines: [{ variant_id: chargerId, qty: 1 }],
@@ -339,7 +343,7 @@ describe('row level security', () => {
 describe('branches', () => {
   /** Read in the member's branches. Every other table with a branch_id reads the same in every branch. */
   const DOCUMENTS = [
-    'audit_events', 'goods_receipt_lines', 'goods_receipts', 'import_batches', 'stock_adjustments',
+    'attachments', 'audit_events', 'goods_receipt_lines', 'goods_receipts', 'import_batches', 'stock_adjustments',
     'stock_movement_costs', 'stock_movements', 'stocktake_counts', 'stocktake_lines', 'stocktake_scans', 'stocktakes',
     // M2 (D32)
     'cash_movements', 'daily_stats', 'line_costs', 'messages', 'parked_carts', 'payments', 'sales', 'shift_counts',

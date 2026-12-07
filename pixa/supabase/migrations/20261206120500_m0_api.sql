@@ -750,10 +750,19 @@ create function private.attachment_entity_exists(p_shop uuid, p_type text, p_id 
 language sql stable security definer set search_path = ''
 as $$ select p_type = 'shop' and p_id = p_shop $$;
 
+-- The branch of the entity an attachment names, for a branch's document
+-- (contracts 2.3); null for the shop's own entities. M0 has none; each
+-- module with branch documents replaces this.
+create function private.attachment_entity_branch(p_shop uuid, p_type text, p_id uuid) returns uuid
+language sql stable security definer set search_path = ''
+as $$ select null::uuid $$;
+
 -- ---------------------------------------------------------------------------
 -- api.create_attachment · command · idempotent
 -- Permission and feature are those of the entity the file belongs to. There
--- is no ID document kind; any attempt to label a file as one is refused.
+-- is no ID document kind; any attempt to label a file as one is refused. A
+-- branch's document takes files from its branch's members only, and the
+-- file carries that branch (contracts 2.3).
 -- ---------------------------------------------------------------------------
 create function api.create_attachment(p jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = ''
@@ -767,6 +776,8 @@ declare
   v_sha text;
   v_mime text;
   v_bytes bigint;
+  v_branch uuid;
+  v_member app.memberships;
   v_id uuid;
 begin
   ctx := private.begin_command('create_attachment', p);
@@ -843,9 +854,17 @@ begin
   if v_entity_id is not null and not private.attachment_entity_exists(ctx.shop_id, v_entity_type, v_entity_id) then
     perform private.raise('not_found', jsonb_build_object('entity', v_entity_type, 'id', v_entity_id));
   end if;
+  -- A branch's document: the caller works in its branch (branch_not_allowed).
+  if v_entity_id is not null then
+    v_branch := private.attachment_entity_branch(ctx.shop_id, v_entity_type, v_entity_id);
+  end if;
+  if v_branch is not null then
+    select * into v_member from app.memberships m where m.id = ctx.member_id and m.shop_id = ctx.shop_id;
+    perform private.check_branch(ctx.shop_id, v_branch, v_member, true);
+  end if;
 
-  insert into app.attachments (shop_id, kind, entity_type, entity_id, storage_path, sha256, mime, bytes, created_by)
-  values (ctx.shop_id, v_kind, v_entity_type, v_entity_id, v_path, v_sha, v_mime, v_bytes, ctx.member_id)
+  insert into app.attachments (shop_id, branch_id, kind, entity_type, entity_id, storage_path, sha256, mime, bytes, created_by)
+  values (ctx.shop_id, v_branch, v_kind, v_entity_type, v_entity_id, v_path, v_sha, v_mime, v_bytes, ctx.member_id)
   returning id into v_id;
 
   return private.finish_command(

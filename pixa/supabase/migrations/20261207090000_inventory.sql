@@ -1150,6 +1150,15 @@ as $$
   end
 $$;
 
+-- The branch of M1's branch documents: an adjustment's.
+create or replace function private.attachment_entity_branch(p_shop uuid, p_type text, p_id uuid) returns uuid
+language sql stable security definer set search_path = ''
+as $$
+  select case p_type
+    when 'stock_adjustment' then (select x.branch_id from app.stock_adjustments x where x.id = p_id and x.shop_id = p_shop)
+  end
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Invariants of M1 (contracts 1.15): 1, 2 and 3, and the shape of the
 -- catalog, the devices and the averages.
@@ -1335,6 +1344,13 @@ as $$
     from app.goods_receipt_lines l
    where l.qty <> coalesce((select sum(m.qty) from app.stock_movements m
                              where m.doc_id = l.receipt_id and m.doc_line_id = l.id and m.bucket = 'on_hand'), 0)
+
+  -- 13. An adjustment's files carry its branch (2.3).
+  union all
+  select 'I13 attachment off its adjustment''s branch', jsonb_build_object('attachment_id', f.id)
+    from app.attachments f
+    join app.stock_adjustments a on a.id = f.entity_id
+   where f.entity_type = 'stock_adjustment' and f.branch_id is distinct from a.branch_id
 $$;
 
 -- ---------------------------------------------------------------------------

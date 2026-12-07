@@ -68,8 +68,9 @@ begin
 end
 $$;
 
--- Attachments for a cash movement: the shop's, filed under cash_movement and
--- not yet used by another one (not_found).
+-- Attachments for a cash movement: the caller's own uploads, filed under
+-- cash_movement and not yet used by another one (not_found). The command
+-- files them with the movement's branch (2.3).
 create function private.read_cash_attachments(p_shop uuid, p jsonb, p_key text) returns uuid[]
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -82,7 +83,7 @@ begin
    where not exists (
      select 1 from app.attachments a
       where a.id = x.id and a.shop_id = p_shop and a.entity_type = 'cash_movement' and a.entity_id is null
-        and a.kind in ('evidence', 'photo', 'document'))
+        and a.kind in ('evidence', 'photo', 'document') and a.created_by = private.ctx_member())
    limit 1;
   if v_bad is not null then
     perform private.raise('not_found', jsonb_build_object('entity', 'attachment', 'id', v_bad, 'field', p_key));
@@ -316,7 +317,7 @@ begin
 
     insert into app.cash_movements (id, shop_id, branch_id, shift_id, type, direction, amount, reason, member_id)
     values (v_id, ctx.shop_id, s.branch_id, s.id, v_type, v_dir, v_amount, v_reason, ctx.member_id);
-    update app.attachments a set entity_id = v_id where a.id = any (v_files) and a.shop_id = ctx.shop_id;
+    update app.attachments a set entity_id = v_id, branch_id = s.branch_id where a.id = any (v_files) and a.shop_id = ctx.shop_id;
 
     return private.finish_command(
       ctx,

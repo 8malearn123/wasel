@@ -384,6 +384,45 @@ describe('adjust_stock', () => {
       'not_found',
       { entity: 'attachment' },
     );
+
+    // A branch's adjustment and its files are its branch's (2.3): a member of
+    // branch 1 attaches nothing to branch 2's, files only their own uploads,
+    // and reads none of branch 2's files.
+    const second = await addBranch(db(), shop, 'B02');
+    await receive(db(), shop, [{ variant_id: v, qty: 5, unit_cost: 1500 }], { branch: second });
+    const theirs = await command<{ adjustment_id: string }>(db(), shop.owner, 'adjust_stock', shop.shopId, {
+      branch_id: second, reason: 'damaged', lines: [{ variant_id: v, qty_delta: -1 }], attachment_ids: [await evidence(db(), shop)],
+    });
+    const here = await addMember(db(), shop, 'manager', { branches: [shop.branchId] });
+    await expectError(
+      command(db(), here.caller, 'create_attachment', shop.shopId, {
+        kind: 'photo', entity_type: 'stock_adjustment', entity_id: theirs.data.adjustment_id,
+        storage_path: `${shop.shopId}/evidence/b02.jpg`, sha256: 'f'.repeat(64), mime: 'image/jpeg', bytes: 512,
+      }),
+      'branch_not_allowed',
+      { branch_id: second },
+    );
+    const owners = await evidence(db(), shop);
+    await expectError(
+      command(db(), here.caller, 'adjust_stock', shop.shopId, {
+        branch_id: shop.branchId, reason: 'stolen', lines: [{ variant_id: v, qty_delta: -1 }], attachment_ids: [owners],
+      }),
+      'not_found',
+      { entity: 'attachment', id: owners },
+    );
+    const [filed] = await db().sql<{ branch_id: string }>(
+      `select branch_id from app.attachments where entity_type = 'stock_adjustment' and entity_id = $1`,
+      [theirs.data.adjustment_id],
+    );
+    expect(filed?.branch_id).toBe(second);
+    const [mine] = await db().sql<{ branch_id: string }>('select branch_id from app.attachments where id = $1', [file]);
+    expect(mine?.branch_id).toBe(shop.branchId);
+    const [read] = await db().sqlAs<{ n: number }>(
+      here.caller,
+      `select count(*)::int as n from app.attachments where entity_type = 'stock_adjustment' and entity_id = $1`,
+      [theirs.data.adjustment_id],
+    );
+    expect(read?.n).toBe(0);
   });
 
   it('devices: faulty and cleared, written off and found, in their branch', async () => {

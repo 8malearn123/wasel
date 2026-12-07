@@ -791,10 +791,11 @@ type Variant = {
   - الاستلامات وأسطرها، والتسويات، والجرد بأسطره وعدّه ومسحه، وحركات المخزون وتكلفتها، ودفعات الاستيراد. واستيراد الكتالوج بلا فرع، فهو للمحل.
   - سجل التدقيق: حدث الفرع لأعضائه، والحدث بلا فرع (إعدادات المحل، والأدوار) للمحل كله.
   - ومن M2 القاعدة نفسها: المبيعات، والورديات، والنقد، والصيانة، والتحويلات (يراها طرفاها).
+  - ومرفقات هذه المستندات (`attachments.branch_id`): مرفق التسوية وحركة النقد، ولاحقًا الصيانة والاستبدال والمصروف، يحمل فرع مستنده. ومرفق المحل (الصنف، والجهاز، والشعار) بلا فرع، فهو للمحل كله.
 - **في الاستعلام:**
   - بلا `branch_id` تعود مستندات فروعه وحدها، والبحث من كل الفروع: `get_stock_levels { all_branches: true }`، و`list_units`، و`get_unit`، و`check_imei`، و`search_global`.
   - `branch_id` لفرع ليس من فروعه يُرفض بـ`branch_not_allowed`. ومعرّف مستند في فرع ليس من فروعه `not_found`.
-- **في الأمر:** فرع الطلب من فروعه، والأمر على مستند في فرع غيرها `branch_not_allowed`. ويُستثنى في M1 أمران (القسم 4): `update_unit` للمحل كله، و`adjust_stock` بسبب `found` يعيد الجهاز من أي فرع.
+- **في الأمر:** فرع الطلب من فروعه، والأمر على مستند في فرع غيرها `branch_not_allowed`، ومنه إرفاق ملف بمستند فرع آخر (`create_attachment`). ويُستثنى في M1 أمران (القسم 4): `update_unit` للمحل كله، و`adjust_stock` بسبب `found` يعيد الجهاز من أي فرع.
 - **في القاعدة:** كل جدول مستند فيه `branch_id`، وأسطر المستند تحمل فرعه بمفتاح خارجي يمنع اختلافهما. فقاعدة الوصول شرط واحد يُحسب مرة لكل استعلام، كما يُحسب `my_shop_ids()`: `branch_id = any ((select private.my_branch_ids())::uuid[])`. و`private.my_branch_ids()` فروع المستخدم في محلاته: كل فروع المحل لعضوية «كل الفروع»، وإلا الفروع المسجلة لها.
 
 **مفتاح الخانات:**
@@ -1637,7 +1638,7 @@ in:  { kind: 'photo'|'evidence'|'signature'|'document'|'logo',
        entity_id?: uuid, storage_path: string, sha256: string, mime: string, bytes: int /* <= 10 MB */ }
 out: { attachment_id: uuid }
 ```
-- **الأخطاء:** `id_image_forbidden` (النوع `id_document` غير موجود أصلًا، وكل محاولة لوسم ملف بأنه هوية تُرفض)، و`validation_failed` (`storage_path` بالقاعدة `format`)، و`subscription_read_only` (في وضع القراءة، لغير توقيع التسليم).
+- **الأخطاء:** `id_image_forbidden` (النوع `id_document` غير موجود أصلًا، وكل محاولة لوسم ملف بأنه هوية تُرفض)، و`validation_failed` (`storage_path` بالقاعدة `format`)، و`subscription_read_only` (في وضع القراءة، لغير توقيع التسليم)، و`branch_not_allowed` (مستند في فرع ليس من فروع العضو).
 - **الصلاحية والميزة بحسب الكيان:**
 
   | `entity_type` | الميزة | الصلاحية |
@@ -1650,7 +1651,8 @@ out: { attachment_id: uuid }
   | `trade_in` | `trade_in` | `trade_in.create` |
   | `expense` | `accounting` | `expenses.manage` |
 
-- **الشروط:** `entity_id` كيان من المحل نفسه (الثابت 13)، وإلا `not_found`. كيانات الوحدات التي لم تُبنَ بعد لا يوجد منها شيء، فتعيد `not_found` حتى تصل وحدتها. و`storage_path` في مجلد المحل: يبدأ بـ`<shop_id>/`، ثم مقاطع من الحروف اللاتينية والأرقام و`.` و`_` و`-`، يبدأ كل منها بحرف أو رقم، وحتى 300 حرف. فلا مخطط، ولا `..`، ولا `\`، ولا `%`، ولا `:`، ولا مجلد محل آخر، لأن المسار يعود للأعضاء (`logo_url`) ويُسلَّم لواجهة التخزين. والجدول يفرض القاعدة نفسها (`attachments_path`)، فلا يتخطاها أمر لاحق يضيف مرفقًا.
+- **الشروط:** `entity_id` كيان من المحل نفسه (الثابت 13)، وإلا `not_found`. كيانات الوحدات التي لم تُبنَ بعد لا يوجد منها شيء، فتعيد `not_found` حتى تصل وحدتها.
+- **الفرع (2.3):** مستند الفرع (`stock_adjustment`، و`cash_movement`، ولاحقًا `repair_ticket` و`trade_in` و`expense`) يقبل الملف من أعضاء فرعه وحدهم (`branch_not_allowed`)، ويحمل المرفق فرعه فلا يقرؤه غيرهم. ومرفق المحل (`product`، و`unit`، و`shop`) بلا فرع. والملف المرفوع قبل مستنده بلا فرع، ولا يربطه بمستند إلا أمر ممن رفعه، فيأخذ فرع المستند. و`storage_path` في مجلد المحل: يبدأ بـ`<shop_id>/`، ثم مقاطع من الحروف اللاتينية والأرقام و`.` و`_` و`-`، يبدأ كل منها بحرف أو رقم، وحتى 300 حرف. فلا مخطط، ولا `..`، ولا `\`، ولا `%`، ولا `:`، ولا مجلد محل آخر، لأن المسار يعود للأعضاء (`logo_url`) ويُسلَّم لواجهة التخزين. والجدول يفرض القاعدة نفسها (`attachments_path`)، فلا يتخطاها أمر لاحق يضيف مرفقًا.
 - **وضع القراءة (1.9):** يُقبل توقيع العميل على تذكرة صيانة وحده (`kind = 'signature'`، `entity_type = 'repair_ticket'`)، لأن التسليم والإغلاق يحتاجانه.
 - **الآثار:** `attachments`. في الديمو يُحفظ الملف في IndexedDB.
 
@@ -1917,7 +1919,7 @@ out: { adjustment_id: uuid, adjustment_no: string }
   - **إشارة الكمية:** سالبة في `damaged` و`lost` و`stolen` و`internal_use`، وموجبة في `found`، وبأيهما في `correction`. وموجبة في `mark_faulty` و`cleared`، وهما تنقلان الكمية بين `on_hand` و`faulty`.
   - `found` لوحدة `written_off` أو لكمية موجبة.
   - `mark_faulty` و`cleared` بين `in_stock` و`faulty`.
-  - المرفقات من `create_attachment` لكيان `stock_adjustment`، بنوع `evidence` أو `photo` أو `document`. وكل مرفق لتسوية واحدة: ما استعملته تسوية أخرى `not_found`.
+  - المرفقات من `create_attachment` لكيان `stock_adjustment`، بنوع `evidence` أو `photo` أو `document`، رفعها العضو نفسه. وكل مرفق لتسوية واحدة: ما استعملته تسوية أخرى، أو رفعه غيره، `not_found`. وتأخذ فرع التسوية (2.3).
 - **التكلفة:** الكمية بالمتوسط القائم، والجهاز بتكلفته (1.11).
 - **الآثار:** `stock_adjustments`، `stock_movements`، `stock_levels`، `device_units`، `unit_events`.
 
@@ -1990,6 +1992,7 @@ out: { adjustment_id: uuid, adjustment_no: string, movements: int, value_delta: 
 - **الشروط:**
   - الجرد `submitted`، ولكل فرق سبب.
   - السطر الذي ينقص (فرق سالب أو أجهزة مفقودة) سببه `lost` أو `stolen` أو `damaged` أو `correction`. والذي يزيد وحده سببه `found` أو `correction`.
+  - `attachment_ids` كمرفقات `adjust_stock`: رفعها العضو نفسه، ولم تستعملها تسوية، وإلا `not_found`. وتأخذ فرع الجرد.
 - **التسوية:** واحدة سببها `stocktake`، حتى بلا حركات، وكل حركة بسبب سطرها. الكمية بالمتوسط القائم، والجهاز بتكلفته.
 - **الآثار:** `stock_adjustments`، `stock_movements`، `stock_levels`، `device_units` (`written_off` أو `in_stock`)، `unit_events`، `stocktakes` (`applied`).
 
@@ -2221,11 +2224,11 @@ out: { movement_id: uuid, expected_cash: money | null /* null for blind roles */
 - **الأخطاء:**
   - `shift_closed`، و`shift_counted`، و`reason_required`.
   - `cash_exceeds_drawer`: الصرف والنقل والإيداع فوق نقد الدرج. `details`: `{ amount }`، ومعه `cash` لمن يملك `shift.review` وحده، والرسالة لا تسمّي مبلغًا. فالعادّ الأعمى لا يعرف نقد الدرج بمحاولة صرف كبيرة (3.4).
-  - `not_found`: وردية في فرع غير فرع الطلب، أو مرفق ليس من المحل، أو ليس لحركة نقد (`entity_type = 'cash_movement'`)، أو استُعمل لحركة أخرى.
+  - `not_found`: وردية في فرع غير فرع الطلب، أو مرفق ليس من المحل، أو ليس لحركة نقد (`entity_type = 'cash_movement'`)، أو استُعمل لحركة أخرى، أو رفعه غير المستدعي.
 - **الشروط:**
   - الوردية `open`. الصرف لا يتجاوز النقد المتوقع، ويُقرأ تحت قفل الوردية (1.11).
   - فرع الوردية فرع الأمر، فالموافِق يعمل فيه (1.6).
-  - عشرة مرفقات على الأكثر، تُرفع قبلها بـ`create_attachment` للكيان `cash_movement`.
+  - عشرة مرفقات على الأكثر، يرفعها المستدعي قبلها بـ`create_attachment` للكيان `cash_movement`، فتأخذ فرع الحركة (2.3).
 - **المخرجات:** `expected_cash` لمن يملك `shift.review`، و`null` لغيره.
 - **الآثار:** `cash_movements`، `approvals`، وربط المرفقات بالحركة. المصروف بفاتورة ضريبية يُسجَّل بـ`record_expense` (M7)، فيكتب حركة الدرج بنفسه.
 

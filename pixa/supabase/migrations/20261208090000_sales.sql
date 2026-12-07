@@ -1292,6 +1292,16 @@ as $$
   end
 $$;
 
+-- The branch of M2's branch documents too: a cash movement's.
+create or replace function private.attachment_entity_branch(p_shop uuid, p_type text, p_id uuid) returns uuid
+language sql stable security definer set search_path = ''
+as $$
+  select case p_type
+    when 'stock_adjustment' then (select x.branch_id from app.stock_adjustments x where x.id = p_id and x.shop_id = p_shop)
+    when 'cash_movement' then (select x.branch_id from app.cash_movements x where x.id = p_id and x.shop_id = p_shop)
+  end
+$$;
+
 -- ---------------------------------------------------------------------------
 -- The day's numbers rebuilt from what they count: invoices (388) by the day
 -- they were issued, payments by tender, closed shifts by the day they closed.
@@ -1609,6 +1619,13 @@ as $$
               ds.discount_total, ds.returns_count, ds.returns_amount, ds.by_tender, ds.shifts_closed, ds.shift_variance
          from app.daily_stats ds)
     ) x
+
+  -- 13. A cash movement's files carry its branch (2.3).
+  union all
+  select 'I13 attachment off its cash movement''s branch', jsonb_build_object('attachment_id', f.id)
+    from app.attachments f
+    join app.cash_movements m on m.id = f.entity_id
+   where f.entity_type = 'cash_movement' and f.branch_id is distinct from m.branch_id
 $$;
 
 -- ---------------------------------------------------------------------------
