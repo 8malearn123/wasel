@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Json } from '../../src/backend/rpc-error.ts';
 import { addBranch, addMember, command, expectError, newShop, query, uuid, type Shop } from './fixtures.ts';
-import { setupTestDb } from './harness.ts';
+import { setupTestDb, type Caller } from './harness.ts';
 import { average, item, level, phone, receive, receiveDevices } from './inventory-fixtures.ts';
 import {
   ADDRESS,
@@ -823,5 +823,34 @@ describe('send_receipt', () => {
       'not_found',
       { entity: 'document' },
     );
+  });
+
+  it('goes only where get_document shows the document', async () => {
+    const { shop, charger } = await stocked();
+    const cashier = await addMember(db(), shop, 'cashier');
+    const technician = await addMember(db(), shop, 'technician');
+    const manager = await addMember(db(), shop, 'manager');
+    const t = await till(db(), shop, { as: cashier.caller });
+    const sale = await sell(db(), shop, t, [{ variant_id: charger, qty: 1 }], { as: cashier.caller });
+    const documentId = sale.data.document.id;
+    const send = (as: Caller) =>
+      command(db(), as, 'send_receipt', shop.shopId, {
+        branch_id: shop.branchId,
+        document_id: documentId,
+        channel: 'whatsapp',
+        phone: '0551234567',
+      });
+    const hidden = { entity: 'document', id: documentId };
+    // messages.send alone reads no document.
+    await expectError(send(technician.caller), 'not_found', hidden);
+    await send(cashier.caller);
+    // Once the shift is closed, the cashier no longer reads its documents; sales.view_all does.
+    const own = { branch_id: shop.branchId, shift_id: t.shiftId };
+    await command(db(), cashier.caller, 'submit_shift_count', shop.shopId, { ...own, counts: [{ tender: 'cash', counted: 10000 }] });
+    await command(db(), cashier.caller, 'close_shift', shop.shopId, { ...own, float_kept: 0 });
+    await expectError(query(db(), cashier.caller, 'get_document', shop.shopId, { document_id: documentId }), 'not_found', hidden);
+    await expectError(send(cashier.caller), 'not_found', hidden);
+    await send(manager.caller);
+    expect(await count('select count(*)::int as n from app.messages where shop_id = $1', [shop.shopId])).toBe(2);
   });
 });

@@ -2319,8 +2319,8 @@ out: { sale_id: uuid, document: DocumentSummary, lines: PricedLine[], change: mo
 in:  { document_id: uuid, channel: 'whatsapp', phone?: string /* default: customer's */ }
 out: { message_id: uuid, credits_left: int }
 ```
-- **الأخطاء:** `message_credits_insufficient` (`{ balance }`)، `phone_invalid`، و`not_found` (مستند ليس من المحل).
-- **في M2:** `phone` لازم (`validation_failed`، القاعدة `required`)، لأن رقم العميل يصل مع M3. والمستند في فرع من فروع العضو (`branch_not_allowed`). ويُصرف الرصيد تحت قفل صف الاشتراك، فلا يصرف إرسالان معًا آخر رسالة.
+- **الأخطاء:** `message_credits_insufficient` (`{ balance }`)، `phone_invalid`، و`not_found` (مستند ليس من المحل، أو لا يراه المستدعي في `get_document`).
+- **في M2:** `phone` لازم (`validation_failed`، القاعدة `required`)، لأن رقم العميل يصل مع M3. والمستند في فرع من فروع العضو (`branch_not_allowed`)، ويراه المستدعي كما في `get_document`: بـ`sales.view_all`، أو بـ`pos.sell` لوردية لم تُقفل، وإلا `not_found`. فلا يرسل `messages.send` وحده مستندًا، ولا يرسل الكاشير إيصال وردية مقفلة. ويُصرف الرصيد تحت قفل صف الاشتراك، فلا يصرف إرسالان معًا آخر رسالة.
 - **الآثار:** `message_credit_ledger` (−1)، `messages` (`queued`)، `outbox` (`receipt_message`) لخدمة الرسائل.
 
 #### `api.submit_shift_count` · أمر · idempotent

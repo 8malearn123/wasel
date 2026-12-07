@@ -851,8 +851,11 @@ $$;
 -- ---------------------------------------------------------------------------
 -- api.send_receipt · command · idempotent. A service message: one credit,
 -- spent under the subscription row's lock so two sends cannot both spend
--- the last one. Sent by the server's message service (outbox). The
--- customer's number is M3's; until then the phone is required.
+-- the last one. Sent by the server's message service (outbox). Only a
+-- document the caller may read, as get_document: sales.view_all, or
+-- pos.sell for a shift not closed (private.document_visible); else
+-- not_found. The customer's number is M3's; until then the phone is
+-- required.
 -- ---------------------------------------------------------------------------
 create function api.send_receipt(p jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = ''
@@ -883,6 +886,10 @@ begin
     perform private.raise('not_found', jsonb_build_object('entity', 'document', 'id', v_doc));
   end if;
   perform private.require_branch_access(ctx.shop_id, d.branch_id);
+  if not (private.has_perm_in(ctx.shop_id, 'sales.view_all')
+          or (private.has_perm_in(ctx.shop_id, 'pos.sell') and private.document_visible(false, d.sale_id))) then
+    perform private.raise('not_found', jsonb_build_object('entity', 'document', 'id', v_doc));
+  end if;
   ctx.branch_id := d.branch_id;
   if v_phone is null then
     perform private.invalid('phone', 'required');
