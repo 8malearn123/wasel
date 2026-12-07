@@ -25,7 +25,7 @@ import {
  * للجوالات» as `api.get_session`, `api.list_addons` and `api.search_global`
  * would return it (contracts M0), for each demo persona (contracts,
  * «الديمو»), and the states the demo cannot reach yet: a custom role, no
- * shop, a paused branch.
+ * shop, an add-on the shop never had (the demo's trial has them all).
  *
  * They answer the frame's endpoints through ./fixture-adapter.ts: in the
  * unit tests, and under `npm run dev` for a URL that names one, until the
@@ -43,7 +43,8 @@ import {
  *
  * A URL with any of these describes the whole session: what it leaves out
  * takes its default. The demo reaches the rest of the frame's states
- * itself: the five personas, the second branch, read-only mode.
+ * itself: the five personas, the second branch, and through its tools
+ * read-only mode and a paused branch (tests/e2e/frame.spec.ts).
  */
 
 export const FIXTURE_ROLES = ['owner', 'manager', 'cashier', 'technician', 'accountant', 'custom'] as const;
