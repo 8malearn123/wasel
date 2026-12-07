@@ -1411,3 +1411,15 @@ begin
   );
 end
 $$;
+
+grant execute on function
+  api.save_category(jsonb),
+  api.create_product(jsonb),
+  api.update_product(jsonb),
+  api.save_variant(jsonb),
+  api.archive_catalog_item(jsonb),
+  api.receive_goods(jsonb),
+  api.update_unit(jsonb),
+  api.correct_unit_imei(jsonb),
+  api.adjust_stock(jsonb)
+to authenticated;

@@ -1,6 +1,6 @@
 -- M1, the catalog and inventory: tables, row level security, the helpers the
 -- endpoints share, and the module's invariants (docs/contracts.md 1.11, 1.14,
--- 1.15, 3.8, 3.9 and section 4 M1). The endpoints are in the next two files.
+-- 1.15, 3.8, 3.9 and section 4 M1). The endpoints are in the next files.
 --
 -- Every row carries shop_id and points to its parents by (id, shop_id), so
 -- no row can reach into another shop (invariant 13). Costs live in their own
@@ -414,6 +414,7 @@ create table app.stocktake_scans (
 create unique index stocktake_scans_imei on app.stocktake_scans (stocktake_id, imei) where imei is not null;
 create unique index stocktake_scans_serial on app.stocktake_scans (stocktake_id, upper(serial_no)) where serial_no is not null;
 create index stocktake_scans_shop on app.stocktake_scans (shop_id);
+create index stocktake_scans_unit on app.stocktake_scans (stocktake_id, unit_id);
 
 -- reason 'stocktake': the document apply_stocktake writes; each movement
 -- carries the reason its line was resolved with.
@@ -995,7 +996,6 @@ as $$
 declare
   v_receipt uuid := gen_random_uuid();
   v_units jsonb;
-  v_dup text;
   v_moves jsonb;
   v_no text;
   r record;
