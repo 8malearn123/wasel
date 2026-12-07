@@ -1082,6 +1082,12 @@ begin
                        from app.addon_features af join app.features f on f.key = af.feature_key
                       where af.addon_key = a.key),
         'price_monthly', case when v_billing then a.price_monthly end,
+        -- With VAT, totaled as a subscription invoice is: the UI shows both
+        -- prices and computes no money (D13).
+        'price_monthly_with_vat', case when v_billing and a.price_monthly is not null then
+            (private.price_lines(jsonb_build_array(jsonb_build_object('unit_price', a.price_monthly, 'qty', 1)),
+                                 jsonb_build_object('prices_include_vat', false))
+               #>> '{totals,total_with_vat}')::bigint end,
         'effective_status', case when sa.addon_key is not null then private.effective_status(
             sa.status, sa.trial_ends_at, sa.current_period_end, sa.grace_ends_at, sa.cancel_at_period_end, v_now) end,
         'quantity', coalesce(sa.quantity, 0),

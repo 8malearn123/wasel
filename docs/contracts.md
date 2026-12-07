@@ -1620,11 +1620,13 @@ out: { permissions: { key: string, module: string, name_ar: string, name_en: str
 ```ts
 in:  {}
 out: { addons: { key: string, type: 'toggle'|'quantity'|'consumption', features: string[],
-                 price_monthly: money | null, effective_status: string | null, quantity: int,
+                 price_monthly: money | null /* before VAT */, price_monthly_with_vat: money | null,
+                 effective_status: string | null, quantity: int,
                  trial_ends_at: ts | null, current_period_end: ts | null,
                  cancel_at_period_end: boolean, trial_used: boolean,
                  usage_hint: { metric: string, value: int } | null }[] }
 ```
+- **`price_monthly_with_vat`:** السعر الشهري شاملًا ضريبة القيمة المضافة، محسوبًا كما تُجمع فواتير الاشتراك (`private.price_lines`، والسعر قبل الضريبة). فتعرض الواجهة السعرين ولا تحسب مالًا (D13). و`null` حيث `price_monthly` `null`: لمن لا يملك `billing.manage`، ولإضافة الرسائل (باقات تُشترى، لا اشتراك شهري).
 - **`usage_hint` في M0:** `active_branches` لـ`extra_branch`، و`credit_balance` لـ`message_credits`، و`null` لغيرهما. كل وحدة تضيف مقياس إضافتها، مثل عدد تذاكر الصيانة في M4.
 - `effective_status` بـ`null` لإضافة ليس لها صف في المحل. والباقة نفسها ليست في القائمة.
 

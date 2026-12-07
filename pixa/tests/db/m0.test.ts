@@ -551,21 +551,53 @@ describe('the read endpoints', () => {
     ]);
   });
 
-  it('list_addons shows prices to billing.manage only', async () => {
+  type Addons = {
+    addons: {
+      key: string;
+      price_monthly: number | null;
+      price_monthly_with_vat: number | null;
+      effective_status: string | null;
+      quantity: number;
+    }[];
+  };
+
+  it('list_addons shows prices, before VAT and with it, to billing.manage only', async () => {
     const shop = await newShop(db());
     const manager = await addMember(db(), shop, 'manager');
-    type Addons = { addons: { key: string; price_monthly: number | null; effective_status: string | null; quantity: number }[] };
     const owner = await query<Addons>(db(), shop.owner, 'list_addons', shop.shopId);
     const staff = await query<Addons>(db(), manager.caller, 'list_addons', shop.shopId);
-    expect(owner.data.addons.map((a) => [a.key, a.price_monthly, a.effective_status])).toEqual([
-      ['extra_branch', 9900, null],
-      ['repairs', 4900, 'trialing'],
-      ['online_store', 7900, 'trialing'],
-      ['loyalty_marketing', 3900, 'trialing'],
-      ['accounting', 4900, 'trialing'],
-      ['message_credits', null, null],
+    expect(owner.data.addons.map((a) => [a.key, a.price_monthly, a.price_monthly_with_vat, a.effective_status])).toEqual([
+      ['extra_branch', 9900, 11385, null],
+      ['repairs', 4900, 5635, 'trialing'],
+      ['online_store', 7900, 9085, 'trialing'],
+      ['loyalty_marketing', 3900, 4485, 'trialing'],
+      ['accounting', 4900, 5635, 'trialing'],
+      ['message_credits', null, null, null],
     ]);
-    expect(staff.data.addons.every((a) => a.price_monthly === null)).toBe(true);
+    expect(staff.data.addons.every((a) => a.price_monthly === null && a.price_monthly_with_vat === null)).toBe(true);
+  });
+
+  it('list_addons rounds the VAT as a subscription invoice does (D13)', async () => {
+    const shop = await newShop(db());
+    // 999 halalas: the VAT is 149.85, rounded half up to 150. The catalog is
+    // shared on Postgres 17, so the price goes back after the check.
+    await db().sql(`update app.addons set price_monthly = 999 where key = 'repairs'`);
+    try {
+      const res = await query<Addons>(db(), shop.owner, 'list_addons', shop.shopId);
+      const repairs = res.data.addons.find((a) => a.key === 'repairs');
+      expect(repairs).toMatchObject({ price_monthly: 999, price_monthly_with_vat: 1149 });
+      const [created] = await db().sql<{ id: string }>(
+        `select private.create_subscription_invoice($1, 'addon', 'monthly', $2::timestamptz, $2::timestamptz + interval '1 month',
+                                                    '[{"key": "repairs", "quantity": 1, "unit_price": 999}]') as id`,
+        [shop.shopId, shop.trialEndsAt],
+      );
+      const [invoice] = await db().sql<{ total: number }>('select total::int as total from app.subscription_invoices where id = $1', [
+        created?.id,
+      ]);
+      expect(invoice?.total).toBe(1149);
+    } finally {
+      await db().sql(`update app.addons set price_monthly = 4900 where key = 'repairs'`);
+    }
   });
 
   it('get_monthly_bill adds the plan and the add-ons with VAT', async () => {
