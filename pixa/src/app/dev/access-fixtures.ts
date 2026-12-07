@@ -196,7 +196,7 @@ export const prices: Readonly<Record<string, number | null>> = {
 };
 
 /** The same with VAT, as api.list_addons returns them (D13: the UI computes no money). */
-const pricesWithVat: Readonly<Record<string, number | null>> = {
+export const pricesWithVat: Readonly<Record<string, number | null>> = {
   extra_branch: 11_385,
   repairs: 5_635,
   online_store: 9_085,

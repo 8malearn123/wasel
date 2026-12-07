@@ -66,11 +66,21 @@ describe('the active branch (ia.md rule 5)', () => {
   });
 
   it('forgets a branch the shop no longer has', () => {
+    as({ branches: 2 });
+    local.set(branchStorageKey('shop-demo'), 'branch-naseem');
+    const { result } = renderHook(() => useActiveBranch());
+    expect(result.current.branch?.id).toBe('branch-naseem');
+    as({ branches: 1 });
+    expect(result.current.branch?.id).toBe('branch-olaya');
+  });
+
+  it('never works in a paused branch, over the quota (contracts 1.9)', () => {
     as({ branches: 3 });
     local.set(branchStorageKey('shop-demo'), 'branch-malaz');
     const { result } = renderHook(() => useActiveBranch());
-    expect(result.current.branch?.id).toBe('branch-malaz');
-    as({ branches: 2 });
+    expect(result.current.branches.map((branch) => branch.operable)).toEqual([true, true, false]);
+    expect(result.current.branch?.id).toBe('branch-olaya');
+    act(() => result.current.choose('branch-malaz'));
     expect(result.current.branch?.id).toBe('branch-olaya');
   });
 });

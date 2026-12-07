@@ -22,7 +22,7 @@ import { useActiveBranch } from '../session';
  * The branch every screen works in (ia.md rule 5): at the head of the
  * sidebar, or of the top bar on phones and tablets. Shown only when the
  * member has two branches or more. A branch over the shop's quota says
- * «متوقف»: its data reads, its commands wait (contracts 1.9).
+ * «متوقف» and cannot be chosen (contracts 1.9; pickBranch).
  *
  * `compact`: the icon alone, for the compact sidebar; its name in a tooltip.
  */
@@ -77,7 +77,7 @@ export function BranchSwitcher({ compact = false, className }: { compact?: boole
           <DropdownMenuLabel>{t('frame.branch.choose')}</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={branch.id} onValueChange={onChoose}>
             {branches.map((candidate) => (
-              <DropdownMenuRadioItem key={candidate.id} value={candidate.id}>
+              <DropdownMenuRadioItem key={candidate.id} value={candidate.id} disabled={!candidate.operable}>
                 <span className="flex items-center gap-2">
                   {candidate.name}
                   {candidate.operable ? null : <StatusBadge tone="wait">{t('frame.branch.paused')}</StatusBadge>}

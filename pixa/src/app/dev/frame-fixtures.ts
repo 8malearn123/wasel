@@ -17,6 +17,7 @@ import {
   managerPermissions,
   permissionKeys,
   prices,
+  pricesWithVat,
   technicianPermissions,
 } from './access-fixtures';
 
@@ -256,6 +257,7 @@ export function fixtureAddons(fixture: FrameFixture): AddonListing[] {
         .filter(([, addonKey]) => addonKey === key)
         .map(([feature]) => feature),
       price_monthly: owner ? price : null,
+      price_monthly_with_vat: owner ? (pricesWithVat[key] ?? null) : null,
       effective_status: had ? state : null,
       // One «فرع إضافي» bought: a third branch is over the quota, and paused.
       quantity: had ? 1 : 0,

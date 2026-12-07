@@ -95,9 +95,12 @@ export function memberBranches(session: SessionOutput): readonly SessionBranch[]
 
 /**
  * The branch to work in: the one chosen before if the member may still use
- * it, else the first that takes commands, else the first.
+ * it and it is operable, else the first operable one (the port takes only an
+ * operable branch: src/backend/README.md, «Scope»). A branch over the
+ * quota is paused (contracts 1.9): the switcher shows it, not to be chosen.
+ * When none is operable, the first, so its data still reads.
  */
 export function pickBranch(branches: readonly SessionBranch[], chosenId: string | null): SessionBranch | null {
-  const chosen = chosenId === null ? undefined : branches.find((branch) => branch.id === chosenId);
+  const chosen = chosenId === null ? undefined : branches.find((branch) => branch.id === chosenId && branch.operable);
   return chosen ?? branches.find((branch) => branch.operable) ?? branches[0] ?? null;
 }

@@ -26,20 +26,25 @@ import {
  *
  * For now these read the fixtures of ./dev/frame-fixtures.ts, switched by
  * the URL (`/v2/?as=cashier&branches=2&shop=read_only`). Wiring the backend
- * port changes this module only, keeping every signature:
+ * port (`@/backend`, src/backend/README.md) changes this module, and puts the
+ * port's providers above the frame (frame/frame-root.tsx, FrameRoot). Every
+ * hook keeps its signature, so nothing else in the frame changes:
  *
- * - useFrameSession: `useSuspenseQuery({ queryKey: ['get_session'], queryFn:
- *   () => rpc('get_session', {}) }).data`. The frame already renders under
- *   <Suspense> (frame/frame-root.tsx) and the root route's errorElement, so a
- *   session that is loading or failed is handled above the frame.
- * - useFrameAddons: `useQuery(['list_addons', shop_id, perm_version])`, its
- *   data or undefined while it loads (offers show without a price till then).
- * - useFrameNow: the port's clock (the demo database's, D25), not the device's.
- * - useGlobalSearch: the same useQuery, its queryFn `rpc('search_global', { q })`.
+ * - useFrameSession: `useRpcQuery<SessionOutput>('get_session')`, its data,
+ *   under <BackendProvider> and <ClockProvider>, set up in a lazy module:
+ *   `demoAdapter()` never in the entry chunk. While it loads, the frame's
+ *   Suspense fallback (frame/frame-root.tsx); a failure, `useErrorText`.
+ * - useActiveBranch: as it is (the choice is the frame's, kept per shop),
+ *   its branch handed to <ShopScopeProvider shopId branchId> around the
+ *   frame, so every member call carries both (pickBranch gives only an
+ *   operable one, as the port asks).
+ * - useFrameAddons: `useRpcQuery('list_addons')`, undefined while it loads
+ *   (offers show without a price till then).
+ * - useFrameNow: `useNow()`, the database's clock (D25), not the device's.
+ * - useGlobalSearch: `useRpcQuery('search_global', { q })` from two
+ *   characters, keeping the last results while the next load.
  * - useFrameSignOut: the port's sign-out, or null where there is none (the
  *   demo has no sign-in: contracts, «الديمو»).
- *
- * useActiveBranch stays as it is: the choice is the frame's, kept per shop.
  */
 
 // ---------------------------------------------------------------------------
@@ -142,8 +147,8 @@ export interface ActiveBranch {
 /**
  * The branch the member works in (ia.md rule 5): the one chosen last in this
  * browser for this shop (localStorage, `pixa2:branch:<shop_id>`) if it is
- * still one of theirs, else the first that takes commands. The backend
- * port sends its id in every call's envelope (contracts 1.2).
+ * still one of theirs and operable, else the first operable one (pickBranch).
+ * The backend port sends its id in every call's envelope (contracts 1.2).
  */
 export function useActiveBranch(): ActiveBranch {
   const session = useFrameSession();
@@ -153,7 +158,7 @@ export function useActiveBranch(): ActiveBranch {
   const branches = useMemo(() => memberBranches(session), [session]);
   const choose = useCallback(
     (branchId: string) => {
-      if (key === null || !branches.some((branch) => branch.id === branchId)) return;
+      if (key === null || !branches.some((branch) => branch.id === branchId && branch.operable)) return;
       local.set(key, branchId);
       for (const listener of branchListeners) listener();
     },
