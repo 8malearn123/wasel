@@ -107,7 +107,7 @@ export function Sidebar() {
   };
 
   return (
-    <header data-slot="sidebar" className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col border-e border-line bg-panel safe-area-top safe-area-bottom">
+    <header data-slot="sidebar" className="sticky top-0 flex h-dvh w-60 shrink-0 flex-col border-e border-line bg-panel safe-area-top safe-area-bottom">
       <div data-slot="sidebar-head" className={cn('flex shrink-0 flex-col gap-3 border-b px-3 pt-5 pb-2', edges.above ? 'border-line' : 'border-transparent')}>
         <BrandLink lockup className="ms-3 self-start" />
         <BranchSwitcher />
