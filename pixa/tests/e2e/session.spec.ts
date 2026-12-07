@@ -134,9 +134,10 @@ test('a reload opens this browser’s copy of the demo, fast', async ({ page, br
   // The engine from the HTTP cache, the database from IndexedDB: no snapshot, and the start screen in seconds.
   await expect(title(page, 'اليوم')).toBeVisible({ timeout: 5_000 });
   const warm = Date.now() - started;
-  const opening = await demoOpening(page);
-  expect(opening.from).toBe('browser');
-  test.info().annotations.push({ type: 'opening', description: `${browserName}: cold ${cold} ms, reload ${warm} ms to «اليوم»` });
+  expect((await demoOpening(page)).from).toBe('browser');
+  const times = `${browserName}: cold ${cold} ms, reload ${warm} ms to «اليوم»`;
+  console.log(`[frame] ${times}`);
+  test.info().annotations.push({ type: 'opening', description: times });
   expect(errors).toEqual([]);
 });
 
