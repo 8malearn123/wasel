@@ -941,10 +941,17 @@ end
 $$;
 
 -- Builds the demo database: only on an empty database, only from the
--- snapshot build or a test. Not granted to any API role.
-create function private.demo_install(p_scenario text default 'standard') returns jsonb
+-- snapshot build or a test. Not granted to any API role. With p_at (the
+-- snapshot's build), the seed runs as if at that hour of the day's date in
+-- Riyadh, the demo shop's time zone, whatever the hour the build runs: the
+-- clock is moved there, base_offset with it, so the demo opens on the same
+-- afternoon of its day, today's sales behind it (D25). Without it, at the
+-- real time (the tests).
+create function private.demo_install(p_scenario text default 'standard', p_at time default null) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
+declare
+  v_shift interval;
 begin
   if exists (select 1 from app.shops) then
     raise exception using errcode = '55000', message = 'demo_install needs an empty database';
@@ -953,6 +960,11 @@ begin
      set scenario = p_scenario, shop_id = null, seeded_at = null, booted_at = null, reset_at = null
    where d.id;
   update private.clock c set offset_by = interval '0', base_offset = interval '0', frozen_at = null where c.id;
+  if p_at is not null then
+    v_shift := ((private.clock_now() at time zone 'Asia/Riyadh')::date + p_at) at time zone 'Asia/Riyadh'
+               - private.clock_now();
+    update private.clock c set offset_by = v_shift, base_offset = v_shift where c.id;
+  end if;
   perform private.demo_seed(p_scenario);
   return (select to_jsonb(d) from private.demo_state d where d.id);
 end

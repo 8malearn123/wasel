@@ -419,4 +419,37 @@ describe.runIf(onPglite)('the demo', () => {
     const [members] = await db().sql<{ n: number }>('select count(*)::int as n from app.memberships where shop_id = $1', [shop.shopId]);
     expect(members?.n).toBe(1);
   });
+
+  it("the snapshot's seed runs at 16:00 on the build's date in Riyadh, whatever the hour", async () => {
+    await db().exec(`begin;
+      select set_config('pixa.demo_reset', 'on', true);
+      select private.demo_wipe();
+      select private.demo_install('standard', '16:00');
+      commit;`);
+    const [seed] = await db().sql<{ at: string; built_on: string; base: boolean }>(
+      `select to_char(d.seeded_at at time zone 'Asia/Riyadh', 'YYYY-MM-DD HH24:MI:SS') as at,
+              to_char((d.seeded_at - c.base_offset) at time zone 'Asia/Riyadh', 'YYYY-MM-DD') as built_on,
+              c.offset_by = c.base_offset as base
+         from private.demo_state d, private.clock c
+        where d.id and c.id`,
+    );
+    const day = seed?.built_on ?? '';
+    expect(seed).toEqual({ at: `${day} 16:00:00`, built_on: day, base: true });
+    // Today's sales in the two and a half hours before it, both shifts open.
+    const [today] = await db().sql<{ documents: number; first: string; last: string; open: number }>(
+      `select count(*)::int as documents,
+              to_char(min(d.issued_at at time zone 'Asia/Riyadh'), 'HH24:MI') as first,
+              to_char(max(d.issued_at at time zone 'Asia/Riyadh'), 'HH24:MI') as last,
+              (select count(*)::int from app.shifts s
+                where s.status = 'open' and (s.opened_at at time zone 'Asia/Riyadh')::date = $1::date) as open
+         from app.tax_documents d
+        where (d.issued_at at time zone 'Asia/Riyadh')::date = $1::date`,
+      [day],
+    );
+    expect(today).toMatchObject({ documents: 4, open: 2 });
+    expect((today?.first ?? '') >= '13:30' && (today?.last ?? '') < '16:00').toBe(true);
+    // Opened later, the copy goes back to that afternoon.
+    const [first] = await db().sql<{ r: { now: string; seeded_at: string } }>('select private.demo_boot() as r');
+    expect(Math.abs(Date.parse(first?.r.now ?? '') - Date.parse(first?.r.seeded_at ?? ''))).toBeLessThan(5_000);
+  });
 });

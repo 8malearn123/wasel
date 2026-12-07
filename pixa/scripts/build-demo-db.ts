@@ -48,8 +48,11 @@ export const GENERATED = {
   demoDb: join(ROOT, 'src/backend/adapters/pglite/demo-db.generated.ts'),
 } as const;
 
-/** The seed baked into the snapshot (contracts, the demo section). */
-const SEED = `select private.demo_install('standard')`;
+/**
+ * The seed baked into the snapshot (contracts, the demo section): as if at
+ * 16:00 on the build's date in Riyadh, whatever the hour of the build (D25).
+ */
+const SEED = `select private.demo_install('standard', '16:00')`;
 
 /**
  * Baked into the snapshot (docs/spikes/pglite.md 4.6): single-user Postgres
