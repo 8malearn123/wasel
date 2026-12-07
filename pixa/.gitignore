@@ -8,3 +8,6 @@ node_modules/
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# The demo snapshot and engine bundle, rebuilt from SQL by scripts/build-demo-db.ts
+/src/backend/adapters/pglite/generated/

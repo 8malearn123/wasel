@@ -14,6 +14,7 @@ product). Nothing here is ever applied to v1's live database.
 | `…120500_m0_api.sql` | The 14 M0 endpoints |
 | `…120600_billing.sql` | `api.billing_apply` and PIXA's own invoices |
 | `…120800_invariants.sql` | `private.invariant_violations()` |
+| `…120900_port.sql` | What the app's port needs: `api.get_clock` and the demo's `demo_unavailable` error |
 
 The demo (its tools, state, personas and seed) is not a migration: it lives in
 `db/pglite/demo.sql` and runs on the demo snapshot only (D21). Production has

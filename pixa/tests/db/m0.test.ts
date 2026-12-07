@@ -1,7 +1,7 @@
 // M0: the frame, access and add-ons (docs/contracts.md section 4, M0).
 import { describe, expect, it } from 'vitest';
 import { addMember, billingEvent, command, expectError, newShop, pendingInvoice, plus, query, setClock, uuid, type Shop } from './fixtures.ts';
-import { asUser, setupTestDb } from './harness.ts';
+import { ANON, asUser, setupTestDb } from './harness.ts';
 
 const db = setupTestDb();
 
@@ -506,6 +506,41 @@ describe('get_session', () => {
   it('refuses a shop the user is not a member of', async () => {
     const shop = await newShop(db());
     await expectError(db().rpc('get_session', { shop_id: shop.shopId }, asUser(uuid())), 'shop_not_member');
+  });
+});
+
+describe('get_clock (contracts 1.8)', () => {
+  interface Clock {
+    offset_ms: number;
+    frozen_at: string | null;
+  }
+
+  it('is the device clock outside the demo: no offset, not frozen', async () => {
+    const res = await db().rpc<Clock>('get_clock', {}, asUser(uuid()));
+    expect(res.data).toEqual({ offset_ms: 0, frozen_at: null });
+  });
+
+  it('gives the offset the clock runs at', async () => {
+    await setClock(db(), { offset: '2 days 3 hours' });
+    const res = await db().rpc<Clock>('get_clock', {}, asUser(uuid()));
+    expect(res.data).toEqual({ offset_ms: (2 * 24 + 3) * 3_600_000, frozen_at: null });
+    // What the app computes is the database's now, give or take the call.
+    expect(Math.abs(Date.now() + res.data.offset_ms - Date.parse(res.meta.server_time))).toBeLessThan(5_000);
+  });
+
+  it('gives the moment a frozen clock stands at, with its offset', async () => {
+    await setClock(db(), { frozenAt: '2027-03-01T09:30:00Z' });
+    const res = await db().rpc<Clock>('get_clock', {}, asUser(uuid()));
+    expect(res.data.offset_ms).toBe(0);
+    expect(Date.parse(res.data.frozen_at ?? '')).toBe(Date.parse('2027-03-01T09:30:00Z'));
+    expect(res.data.frozen_at).toMatch(/[+-]\d\d:\d\d$|Z$/);
+    expect(res.meta.server_time).toBe(res.data.frozen_at);
+  });
+
+  it('needs a session and takes no fields', async () => {
+    // Not granted to anon: a visitor has no clock of its own to show.
+    await expectError(db().rpc('get_clock', {}, ANON), 'permission_denied');
+    await expectError(db().rpc('get_clock', { offset_ms: 5 }, asUser(uuid())), 'validation_failed', { field: 'offset_ms' });
   });
 });
 
