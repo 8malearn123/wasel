@@ -30,14 +30,14 @@ describe('params', () => {
   });
 
   it('are required exactly: no more, no fewer, of the right type', () => {
-    expect(t('shell.home.title')).toBe(ar.shell.home.title);
+    expect(t('shell.notFound.title')).toBe(ar.shell.notFound.title);
     expect(t('counts.devices', { count: 3 })).toBe('3 أجهزة');
     expect(t('format.dateTime', { date: 'أمس', time: 'مساءً' })).toBe('أمس، مساءً');
 
     // @ts-expect-error: not a key
-    t('shell.home.subtitle');
+    t('shell.notFound.subtitle');
     // @ts-expect-error: a plain text takes no params
-    t('shell.home.title', { name: 'PIXA' });
+    t('shell.notFound.title', { name: 'PIXA' });
     // @ts-expect-error: a counted phrase needs its count
     t('counts.devices');
     // @ts-expect-error: the count is a number

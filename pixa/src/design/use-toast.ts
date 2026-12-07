@@ -16,9 +16,10 @@ export interface ToastAction {
 export interface ToastApi {
   /**
    * The action, done, in the words of its button: «احفظ» → «حُفظ», «أقفل
-   * الوردية» → «أُقفلت الوردية». It leaves after four seconds.
+   * الوردية» → «أُقفلت الوردية». It leaves after four seconds; with `stay`,
+   * when closed or replaced (news that waits on the member, as a new version).
    */
-  success: (title: string, options?: { description?: ReactNode; action?: ToastAction }) => void;
+  success: (title: string, options?: { description?: ReactNode; action?: ToastAction; stay?: boolean }) => void;
   /**
    * What happened, and how to fix it. No apology, no error code. It stays
    * until it is closed or replaced, so there is time to read it.
@@ -64,7 +65,7 @@ export function useToast(): ToastApi {
       });
     }
     return {
-      success: (title, options) => show('success', title, options?.description, SUCCESS_MS, options?.action),
+      success: (title, options) => show('success', title, options?.description, options?.stay ? 0 : SUCCESS_MS, options?.action),
       error: (title, fix, options) => show('error', title, fix, 0, options?.action),
       dismiss: () => manager.close(),
     };

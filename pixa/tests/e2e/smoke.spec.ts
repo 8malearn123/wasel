@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const HOME = 'PIXA — النسخة الجديدة قيد البناء';
+/** Where the owner starts (the fixtures' default session, src/app/dev/frame-fixtures.ts). */
+const START = 'اليوم';
 const NOT_FOUND = 'الصفحة غير موجودة';
 
 /** Collects console errors, uncaught exceptions, failed requests and HTTP errors. */
@@ -19,11 +20,12 @@ function watchForProblems(page: Page): string[] {
   return problems;
 }
 
-test('/v2/ renders the placeholder with no console errors and no failed requests', async ({ page }) => {
+test('/v2/ opens where the owner starts, with no console errors and no failed requests', async ({ page }) => {
   const problems = watchForProblems(page);
   await page.goto('/v2/');
 
-  await expect(page.getByRole('heading', { level: 1, name: HOME })).toBeVisible();
+  await expect(page).toHaveURL(/\/v2\/today$/);
+  await expect(page.getByRole('heading', { level: 1, name: START })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
   const logo = page.locator('img[src$="/brand/lockup-horizontal.svg"]');
@@ -34,17 +36,34 @@ test('/v2/ renders the placeholder with no console errors and no failed requests
   expect(problems).toEqual([]);
 });
 
-test('a deep link renders the in-app 404 page', async ({ page }) => {
+test('/v2 without its slash moves to /v2/, inside the service worker’s scope', async ({ page }) => {
+  const response = await page.goto('/v2');
+
+  expect(response?.request().redirectedFrom()?.url()).toMatch(/\/v2$/);
+  await expect(page).toHaveURL(/\/v2\/today$/);
+  await expect(page.getByRole('heading', { level: 1, name: START })).toBeVisible();
+});
+
+test('a deep link renders the in-app 404 page, inside the frame', async ({ page }) => {
   const problems = watchForProblems(page);
   const response = await page.goto('/v2/x/y');
 
   expect(response?.status()).toBe(200);
   await expect(page.getByRole('heading', { level: 1, name: NOT_FOUND })).toBeVisible();
+  // The menu stays, to go elsewhere.
+  await expect(page.getByRole('navigation', { name: 'الأقسام' })).toBeVisible();
 
   await page.getByRole('link', { name: 'ارجع إلى الرئيسية' }).click();
-  await expect(page).toHaveURL(/\/v2$/);
-  await expect(page.getByRole('heading', { level: 1, name: HOME })).toBeVisible();
+  await expect(page).toHaveURL(/\/v2\/today$/);
+  await expect(page.getByRole('heading', { level: 1, name: START })).toBeVisible();
   expect(problems).toEqual([]);
+});
+
+test('the design gallery stands outside the frame', async ({ page }) => {
+  await page.goto('/v2/dev/ui');
+
+  await expect(page.getByRole('heading', { level: 1, name: 'نظام التصميم' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'الأقسام' })).toHaveCount(0);
 });
 
 test('/ still returns v1', async ({ request }) => {

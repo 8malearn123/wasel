@@ -14,6 +14,9 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     trace: 'retain-on-failure',
+    // v2's service worker would answer requests the tests route or count, from
+    // its cache. Only tests/e2e/pwa.spec.ts lets it in.
+    serviceWorkers: 'block',
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

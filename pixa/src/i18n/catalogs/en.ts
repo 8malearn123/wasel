@@ -13,8 +13,10 @@ import { errorsEn } from './errors.en.generated';
  */
 export const en: Catalog = {
   shell: {
-    home: {
-      title: 'PIXA — the new version is being built',
+    app: {
+      name: 'PIXA',
+      shortName: 'PIXA',
+      description: 'Point of sale, inventory and repairs for mobile phone shops',
     },
     notFound: {
       title: 'Page not found',
@@ -51,6 +53,10 @@ export const en: Catalog = {
     more: 'More',
     account: 'Account',
     signOut: 'Sign out',
+  },
+
+  navShort: {
+    store: 'Store',
   },
 
   screens: {
@@ -111,6 +117,72 @@ export const en: Catalog = {
       invoice: 'Invoice',
       customer: 'Customer',
       ticket: 'Ticket',
+    },
+  },
+
+  frame: {
+    documentTitle: '{screen} · PIXA',
+    skipToContent: 'Skip to content',
+    sections: 'Sections',
+    notAdded: '{section}, add-on not active',
+    search: {
+      open: 'Search',
+      title: 'Search PIXA',
+      label: 'Search for a screen, device, invoice or customer',
+      placeholder: 'A screen, an IMEI, an invoice number or a phone',
+      screens: 'Screens',
+      records: 'Records',
+      inSection: '{screen}, in {section}',
+      empty: 'Nothing matches “{query}”',
+      emptyFix: 'Try another word, or type the whole number.',
+      failed: 'Couldn’t search the records',
+      failedFix: 'Check the connection, then search again.',
+      types: {
+        unit: 'Device',
+        document: 'Document',
+        customer: 'Customer',
+        product: 'Product',
+        repair: 'Repair ticket',
+        order: 'Store order',
+      },
+    },
+    scan: {
+      description: 'Scan the barcode of a device, product or invoice, or type the number.',
+      aim: 'Point the camera at the barcode',
+      starting: 'Starting the camera',
+      manual: 'Type the number',
+      denied: 'The camera isn’t allowed',
+      deniedFix: 'Allow it in the browser’s settings, or type the number.',
+      unavailable: 'No camera is available',
+      unavailableFix: 'Type the number, or scan it with the scanner.',
+      failed: 'Couldn’t start the camera reader',
+      failedFix: 'Check the connection, then open Scan again, or type the number.',
+    },
+    branch: {
+      current: 'Branch: {branch}',
+      choose: 'Choose a branch',
+      switched: 'You’re now in {branch}',
+      paused: 'Paused',
+    },
+    sell: {
+      exit: 'Leave selling',
+    },
+    forbidden: {
+      title: 'You can’t open {screen}',
+      description: 'Your role doesn’t include this screen. Ask the owner for it if you need it.',
+      back: 'Back to {screen}',
+    },
+    placeholder: {
+      title: '{screen} is being built',
+      description: 'This screen comes in a later stage of PIXA.',
+    },
+    update: {
+      ready: 'A new version of PIXA is ready',
+      action: 'Update',
+    },
+    noShop: {
+      title: 'You haven’t joined a shop yet',
+      description: 'Ask the shop’s owner to add you to their team.',
     },
   },
 
