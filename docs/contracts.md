@@ -1243,7 +1243,7 @@ stateDiagram-v2
 
 **في M2:**
 - **الفرق** مجموع فروق الوسائل المعدودة. و«ضمن السماح» حين يكون مجموع الفروق بلا إشارتها ≤ `shift_variance_tolerance`، فلا يخفي نقص النقد زيادةٌ في البطاقة.
-- **العمى:** قبل العدّ لا يرى من لا يملك `shift.review` في `get_shift` ما دخل الدرج وما خرج منه ولا متوقعه، ولا فرق عدّ وردية في `recount_requested`. ويرى المتوقع والفرق في جواب `submit_shift_count` بعد أن يسلّم عدّه.
+- **العمى:** قبل العدّ لا يرى من لا يملك `shift.review` في `get_shift` ما دخل الدرج وما خرج منه ولا متوقعه، ولا مجاميع مستندات الوردية، ولا فرق عدّ وردية في `recount_requested`. ويرى المتوقع والفرق في جواب `submit_shift_count` بعد أن يسلّم عدّه.
 - **حركات الإقفال:** `close_shift` يكتب في `cash_movements` بـ`at_close`: فرق النقد المعدود عن المتوقع، ثم الإيداع، ثم الباقي فوق الرصيد المتروك نقلًا للخزنة. فيبقى في دفتر الدرج الرصيد المتروك وحده، وهو متوقع الوردية التالية.
 - **`float_policy`:** `empty` يمنع رصيدًا متروكًا (`validation_failed`، `float_kept` أقصاه 0)، و`carry` يتركه حتى النقد المعدود.
 - **ما ينتظر M7:** قيد الوردية، فيعود `journal_entry_id: null`. والإقفال يحفظ ما يحتاجه القيد: المجاميع، والفرق، والإيداع.
@@ -2433,10 +2433,10 @@ out: { shift: { id: uuid, shift_no: string, status: string, register_id: uuid, o
        totals_by_tender: { tender: string, in: money, out: money, expected: money | null }[],
        movements: { type: string, amount: money, reason: string | null, at: ts, by: string }[],
        counts: { count_no: int, counted: object, variance: money | null, at: ts }[],
-       documents: { type_code: int, count: int, amount: money }[] }
+       documents: { type_code: int, count: int, amount: money | null }[] }
 ```
 - **من يقرأ:** الكاشير ورديته وحدها (`permission_denied` لغيرها)، ومن يملك `shift.review` كل ورديات فروعه.
-- **العمى:** للوردية `open` أو `recount_requested`، ولمن لا يملك `shift.review`: `in` و`out` و`expected` كلها `null`، لأن المتوقع يُستنتج منها، وكذلك فرق العدّ و`within_tolerance` في `counts` (3.4).
+- **العمى:** للوردية `open` أو `recount_requested`، ولمن لا يملك `shift.review`: `in` و`out` و`expected` كلها `null`، لأن المتوقع يُستنتج منها، وكذلك `amount` في `documents`، وفرق العدّ و`within_tolerance` في `counts` (3.4). ويبقى عدد المستندات، وحركات النقد بمبالغها. وبعد تسليم العدّ يرى ما يراه المراجع. **مقبول:** جمع مبالغ البيوع واحدًا واحدًا من الدفتر (`list_sales_documents`)، فالفرق مدقَّق.
 - **حقول أخرى في M2:** في `shift`: `register_name`، و`branch_id`، و`opened_by`، و`opening_counted`، و`expected_opening`، و`recount_no`، و`closed_by`، و`float_kept`، و`bank_deposit`، و`variance`. وفي `movements`: `direction` و`at_close`. وفي `counts`: `within_tolerance` و`by`.
 
 #### `api.list_shifts` · استعلام · بلا أثر

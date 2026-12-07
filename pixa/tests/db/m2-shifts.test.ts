@@ -67,7 +67,7 @@ interface ShiftView {
   totals_by_tender: { tender: string; in: number | null; out: number | null; expected: number | null }[];
   movements: { type: string; direction: string; amount: number; at_close: boolean }[];
   counts: { count_no: number; variance: number | null; within_tolerance: boolean | null }[];
-  documents: { type_code: number; count: number; amount: number }[];
+  documents: { type_code: number; count: number; amount: number | null }[];
 }
 
 const getShift = async (shop: Shop, as: Caller, shiftId: string) =>
@@ -217,11 +217,15 @@ describe('count and close (3.4)', () => {
       { tender: 'cash', in: null, out: null, expected: null },
       { tender: 'card', in: null, out: null, expected: null },
     ]);
+    // Nor the documents' totals, from which the expected cash follows; their number and the movements stay.
+    expect(blind.documents).toEqual([{ type_code: 388, count: 2, amount: null }]);
+    expect(blind.movements.map((m) => m.amount)).toEqual([50000, 2000]);
     const seen = await getShift(shop, manager.caller, drawer.shiftId);
     expect(seen.totals_by_tender).toEqual([
       { tender: 'cash', in: 60000, out: 2000, expected: 58000 },
       { tender: 'card', in: 10000, out: 0, expected: 10000 },
     ]);
+    expect(seen.documents).toEqual([{ type_code: 388, count: 2, amount: 20000 }]);
     const other = await addMember(db(), shop, 'cashier');
     await expectError(query(db(), other.caller, 'get_shift', shop.shopId, { shift_id: drawer.shiftId }), 'permission_denied', {
       perm: 'shift.review',
@@ -281,6 +285,8 @@ describe('count and close (3.4)', () => {
     expect((await recount(manager.caller, 'عدّ الفكة مرة ثانية')).data).toEqual({ status: 'recount_requested', recount_no: 1 });
     await expectError(sell(db(), shop, drawer, [{ variant_id: t.charger, qty: 1 }], { as: cashier.caller }), 'shift_counted');
     await expectError(recount(manager.caller, 'مرة ثالثة'), 'state_conflict', { state: 'recount_requested' });
+    // Blind again for the recount: the documents' totals too.
+    expect((await getShift(shop, cashier.caller, drawer.shiftId)).documents).toEqual([{ type_code: 388, count: 1, amount: null }]);
     const again = await count(shop, cashier.caller, drawer.shiftId, [{ tender: 'cash', counted: 20000 }]);
     expect(again.data).toMatchObject({ count_no: 2, variance: 0, within_tolerance: true });
     await close(shop, cashier.caller, drawer.shiftId);
