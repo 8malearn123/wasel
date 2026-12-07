@@ -1746,14 +1746,16 @@ out: { cycle: 'monthly'|'annual', lines: { key: string, quantity: int, amount: m
 - **من:** أي عضو، وكل نتيجة بصلاحية نوعها · **الميزة:** الباقة، ونتائج الإضافات إن استُحقت يومًا · **الثوابت:** 12، 13
 ```ts
 in:  { q: string /* >= 2 chars */, types?: ('unit'|'document'|'customer'|'product'|'repair'|'order')[] }
-out: { results: { type: string, id: uuid, title: string, subtitle: string, branch_id: uuid | null }[] }
+out: { results: { type: string, id: uuid, title: string, subtitle: string, status: string | null,
+                  branch_id: uuid | null }[] }
 ```
+- **`subtitle` و`status`:** `subtitle` نص للناس يُعرض كما هو، ولا يحمل رمزًا من رموز القاعدة أبدًا. و`status` رمز حالة النتيجة، يسمّيه التطبيق من كتالوجه، و`null` لنوع بلا حالة.
 - **في M0:** لا شيء يُبحث فيه بعد، فتعيد `results: []` بعد التحقق من المدخلات. كل وحدة تضيف نوعها هنا بفحص صلاحيته.
 - **من M1:**
-  - `unit` لمن يملك `inventory.view`: جزء من الـIMEI أو الرقم التسلسلي، أربعة أحرف على الأقل.
-  - `product` لمن يملك `catalog.view`: الاسم أو العلامة أو الموديل، أو الـSKU أو الباركود بتمامه.
+  - `unit` لمن يملك `inventory.view`: جزء من الـIMEI أو الرقم التسلسلي، أربعة أحرف على الأقل. و`subtitle` الـIMEI (أو الرقم التسلسلي) واسم الفرع، مثل `352093124182253 · فرع العليا`، و`status` حالته (`UnitStatus`، 3.9).
+  - `product` لمن يملك `catalog.view`: الاسم أو العلامة أو الموديل، أو الـSKU أو الباركود بتمامه. و`subtitle` العلامة والموديل، و`status` `null`.
   - عشر نتائج لكل نوع، والمطابقة التامة أولًا.
-- **من M2:** `document` في محل فيه `pos`: جزء من رقم المستند، ثلاثة أحرف على الأقل، من المستندات التي يراها العضو في `list_sales_documents`، والأحدث بعد المطابقة التامة. و`subtitle` نوعه ومستحقه، مثل `388 · 1299.00`.
+- **من M2:** `document` في محل فيه `pos`: جزء من رقم المستند، ثلاثة أحرف على الأقل، من المستندات التي يراها العضو في `list_sales_documents`، والأحدث بعد المطابقة التامة. و`subtitle` اسم فرعه، و`status` `zatca_status` كما في `DocumentSummary`: حالة آخر محاولة، و`not_applicable` للمحل غير المسجل في الضريبة.
 
 ### M1: الكتالوج والمخزون
 

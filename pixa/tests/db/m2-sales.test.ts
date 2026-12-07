@@ -475,6 +475,12 @@ describe('a VAT-registered shop (1.10)', () => {
       document_id: first.data.document.id,
     });
     expect(doc.data.zatca).toMatchObject({ status: 'simulated', attempts: 1 });
+    // Search gives the same status, the code for the app to name.
+    const found = await query<{ results: { title: string; status: string | null }[] }>(db(), shop.owner, 'search_global', shop.shopId, {
+      q: 'B01-000001',
+      types: ['document'],
+    });
+    expect(found.data.results.map((r) => [r.title, r.status])).toEqual([['B01-000001', 'simulated']]);
     // Tags 1 to 5 of phase 1, and the hash as tag 6.
     const tags: number[] = [];
     const qr = Buffer.from(doc.data.zatca.qr_tlv, 'base64');
@@ -760,7 +766,10 @@ describe('the ledger: documents', () => {
       q: '000002',
       types: ['document'],
     });
-    expect(found.data.results).toEqual([expect.objectContaining({ type: 'document', id: two.data.document.id, title: 'B01-000002' })]);
+    // For people, the branch's name; the status is the code, zatca_status as the document's summary has it.
+    expect(found.data.results).toEqual([
+      { type: 'document', id: two.data.document.id, title: 'B01-000002', subtitle: 'الفرع الرئيسي', status: 'not_applicable', branch_id: shop.branchId },
+    ]);
     const hidden = await query<{ results: Json[] }>(db(), cashier.caller, 'search_global', shop.shopId, { q: '000002', types: ['document'] });
     expect(hidden.data.results).toEqual([]);
   });

@@ -256,30 +256,42 @@ export function fixtureAddons(fixture: FrameFixture): AddonListing[] {
 // Search
 // ---------------------------------------------------------------------------
 
-/** The demo shop's records, as `api.search_global` returns them, and what each needs to be seen. */
+/**
+ * The demo shop's records, as `api.search_global` returns them, and what each
+ * needs to be seen: `subtitle` for people, `status` the code the app names
+ * (contracts M0).
+ */
 const records: readonly { result: GlobalSearchResult; permissions: readonly string[]; feature: string }[] = [
   {
-    result: { type: 'unit', id: 'unit-1', title: 'iPhone 15 Pro', subtitle: '35 209312 418225 3 · فرع العليا', branch_id: 'branch-olaya' },
+    result: {
+      type: 'unit',
+      id: 'unit-1',
+      title: 'iPhone 15 Pro',
+      subtitle: '352093124182253 · فرع العليا',
+      status: 'in_stock',
+      branch_id: 'branch-olaya',
+    },
     permissions: ['inventory.view'],
     feature: 'inventory',
   },
   {
-    result: { type: 'product', id: 'product-1', title: 'AirPods Pro 3', subtitle: '194253945611 · إكسسوار', branch_id: null },
+    result: { type: 'product', id: 'product-1', title: 'AirPods Pro 3', subtitle: 'Apple', status: null, branch_id: null },
     permissions: ['catalog.view'],
     feature: 'inventory',
   },
   {
-    result: { type: 'document', id: 'document-1', title: 'INV-B01-000123', subtitle: 'فاتورة، 2,799 ر.س', branch_id: 'branch-olaya' },
+    // The demo's documents are signed by a stand-in (contracts 3.1).
+    result: { type: 'document', id: 'document-1', title: 'B01-000123', subtitle: 'فرع العليا', status: 'simulated', branch_id: 'branch-olaya' },
     permissions: ['pos.sell', 'sales.view_all'],
     feature: 'pos',
   },
   {
-    result: { type: 'customer', id: 'customer-1', title: 'فيصل العتيبي', subtitle: '0551234471', branch_id: null },
+    result: { type: 'customer', id: 'customer-1', title: 'فيصل العتيبي', subtitle: '0551234471', status: null, branch_id: null },
     permissions: ['customers.view'],
     feature: 'customers',
   },
   {
-    result: { type: 'repair', id: 'repair-1', title: 'RT-B01-000045', subtitle: 'iPhone 13، شاشة', branch_id: 'branch-olaya' },
+    result: { type: 'repair', id: 'repair-1', title: 'RT-B01-000045', subtitle: 'iPhone 13، شاشة', status: null, branch_id: 'branch-olaya' },
     permissions: ['repairs.view'],
     feature: 'repairs',
   },

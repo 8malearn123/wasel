@@ -360,6 +360,31 @@ export const en: Catalog = {
     expense: 'the expense',
   },
 
+  statuses: {
+    unit: {
+      in_stock: 'In stock',
+      reserved: 'Reserved',
+      sold: 'Sold',
+      in_repair: 'In repair',
+      in_transfer: 'In transfer',
+      faulty: 'Faulty',
+      returned_to_supplier: 'With the supplier',
+      written_off: 'Written off',
+    },
+    zatca: {
+      queued: 'Waiting to be signed',
+      signed: 'Signed',
+      simulated: 'Simulated',
+      reported: 'Reported',
+      reported_with_warnings: 'Reported with warnings',
+      cleared: 'Cleared',
+      cleared_with_warnings: 'Cleared with warnings',
+      reported_without_clearance: 'Reported without clearance',
+      rejected: 'Rejected',
+      not_applicable: 'No e-invoicing',
+    },
+  },
+
   demo: {
     title: 'The demo',
     description: 'A sample shop in a full Postgres database that runs in this browser. What you do here stays here and reaches no one.',

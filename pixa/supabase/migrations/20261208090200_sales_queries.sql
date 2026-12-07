@@ -668,6 +668,14 @@ $$;
 -- document answers to sales.view_all, or to pos.sell for the documents of
 -- shifts not closed (as list_sales_documents): part of its number, three
 -- characters at least, in the caller's branches.
+--
+-- Each result: { type, id, title, subtitle, status, branch_id }. subtitle is
+-- for people and never one of the database's codes; status is the code, for
+-- the app to name, null where the type has none. A device: its IMEI (or
+-- serial number) and its branch's name, and its status (3.9). A document:
+-- its branch's name, and its zatca_status as DocumentSummary has it (3.1:
+-- the last attempt's, 'not_applicable' in a shop not registered for VAT). A
+-- product: its brand and model, and no status.
 -- ---------------------------------------------------------------------------
 create or replace function api.search_global(p jsonb) returns jsonb
 language plpgsql stable security invoker set search_path = ''
@@ -696,13 +704,15 @@ begin
         select jsonb_build_object(
                  'type', 'unit', 'id', u.id,
                  'title', private.variant_label(pr.name, v.storage, v.color, v.region),
-                 'subtitle', concat_ws(' · ', coalesce(u.imei1, u.serial_no), u.status),
+                 'subtitle', concat_ws(' · ', coalesce(u.imei1, u.serial_no), b.name),
+                 'status', u.status,
                  'branch_id', u.branch_id) as r,
                case when v_q in (u.imei1, u.imei2) or upper(v_q) = upper(u.serial_no) then 0 else 1 end as o1,
                u.created_at as o2, u.id as o3
           from app.device_units u
           join app.variants v on v.id = u.variant_id
           join app.products pr on pr.id = v.product_id
+          left join app.branches b on b.id = u.branch_id
          where u.shop_id = ctx.shop_id
            and (u.imei1 like private.like_contains(v_q) or u.imei2 like private.like_contains(v_q)
                 or lower(u.serial_no) like private.like_contains(v_q))
@@ -719,11 +729,16 @@ begin
       from (
         select jsonb_build_object(
                  'type', 'document', 'id', d.id, 'title', d.document_no,
-                 'subtitle', concat_ws(' · ', d.type_code::text, to_char(d.amount_due / 100.0, 'FM999999990.00')),
+                 'subtitle', coalesce(b.name, ''),
+                 'status', coalesce((select z.status from app.zatca_documents z
+                                      where z.document_id = d.id
+                                      order by z.attempt desc
+                                      limit 1), 'not_applicable'),
                  'branch_id', d.branch_id) as r,
                case when upper(d.document_no) = upper(v_q) then 0 else 1 end as o1,
                d.issued_at as o2, d.id as o3
           from app.tax_documents d
+          left join app.branches b on b.id = d.branch_id
          where d.shop_id = ctx.shop_id
            and lower(d.document_no) like private.like_contains(v_q)
            and private.document_visible(v_all, d.sale_id)
@@ -737,7 +752,7 @@ begin
       from (
         select jsonb_build_object(
                  'type', 'product', 'id', pr.id, 'title', pr.name,
-                 'subtitle', concat_ws(' · ', pr.brand, pr.model), 'branch_id', null) as r,
+                 'subtitle', concat_ws(' · ', pr.brand, pr.model), 'status', null, 'branch_id', null) as r,
                case when exists (select 1 from app.variants v
                                   where v.product_id = pr.id
                                     and (upper(v.sku) = upper(v_q) or upper(v.barcode) = upper(v_q))) then 0 else 1 end as o1,

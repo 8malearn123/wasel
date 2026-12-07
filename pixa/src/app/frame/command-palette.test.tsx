@@ -3,15 +3,32 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../providers';
 import { routes, toRouterBasename } from '../router';
+import type { GlobalSearch } from '../session';
 
 // jsdom has no Worker for the demo's database: the session runs on the fixtures.
 vi.mock('../session-adapter', () => import('@/test/session'));
 
+// Records that have not arrived, unless a test brings some: the list as it is while search_global answers.
+const search = vi.hoisted(() => ({ answer: null as GlobalSearch | null }));
+
 vi.mock('../session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../session')>()),
-  // Records that have not arrived: the list as it is while search_global answers.
-  useGlobalSearch: () => ({ status: 'loading', results: [] }),
+  useGlobalSearch: (): GlobalSearch => search.answer ?? { status: 'loading', results: [] },
 }));
+
+async function openSearch(query: string) {
+  const router = createMemoryRouter(routes, { initialEntries: ['/v2/today'], basename: toRouterBasename('/v2/') });
+  render(
+    <AppProviders>
+      <RouterProvider router={router} />
+    </AppProviders>,
+  );
+  await screen.findByRole('heading', { level: 1, name: 'اليوم' });
+  fireEvent.keyDown(window, { key: 'k', code: 'KeyK', ctrlKey: true });
+  const field = await screen.findByRole('combobox', { name: 'ابحث عن شاشة أو جهاز أو فاتورة أو عميل' });
+  fireEvent.change(field, { target: { value: query } });
+  return screen.getByRole('listbox', { name: 'ابحث في PIXA' });
+}
 
 describe('CommandPalette', () => {
   beforeEach(() => {
@@ -32,26 +49,37 @@ describe('CommandPalette', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    search.answer = null;
   });
 
   it('keeps its list to options and their groups while the records load', async () => {
-    const router = createMemoryRouter(routes, { initialEntries: ['/v2/today'], basename: toRouterBasename('/v2/') });
-    render(
-      <AppProviders>
-        <RouterProvider router={router} />
-      </AppProviders>,
-    );
-    await screen.findByRole('heading', { level: 1, name: 'اليوم' });
-
-    fireEvent.keyDown(window, { key: 'k', code: 'KeyK', ctrlKey: true });
-    const field = await screen.findByRole('combobox', { name: 'ابحث عن شاشة أو جهاز أو فاتورة أو عميل' });
-    fireEvent.change(field, { target: { value: 'مخزون' } });
-
-    const list = screen.getByRole('listbox', { name: 'ابحث في PIXA' });
+    const list = await openSearch('مخزون');
     expect(list.getAttribute('aria-busy')).toBe('true');
     // The spinner is a picture there: a status inside a listbox breaks it (axe: aria-required-children).
     expect(within(list).queryByRole('status')).toBeNull();
     // The screens found are there meanwhile, the first one chosen by Enter.
     expect(within(list).getByRole('option', { name: 'المخزون' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('names a record’s status from the catalog, never by its code', async () => {
+    search.answer = {
+      status: 'success',
+      results: [
+        { type: 'unit', id: 'unit-1', title: 'iPhone 15 Pro', subtitle: '352093124182253 · فرع العليا', status: 'in_stock', branch_id: 'branch-olaya' },
+        { type: 'document', id: 'document-1', title: 'B01-000123', subtitle: 'فرع العليا', status: 'not_applicable', branch_id: 'branch-olaya' },
+        { type: 'product', id: 'product-1', title: 'AirPods Pro 3', subtitle: 'Apple', status: null, branch_id: null },
+      ],
+    };
+    const list = await openSearch('3520');
+    const device = within(list).getByRole('option', { name: /iPhone 15 Pro/ });
+    expect(within(device).getByText('متوفر').getAttribute('data-tone')).toBe('ok');
+    expect(within(device).getByText('352093124182253 · فرع العليا')).toBeDefined();
+    // A shop not registered for VAT has nothing at ZATCA to show; a product has no status.
+    expect(within(list).getAllByRole('option').map((option) => option.querySelector('[data-tone]')?.textContent ?? null)).toEqual([
+      'متوفر',
+      null,
+      null,
+    ]);
+    expect(list.textContent).not.toMatch(/in_stock|not_applicable/);
   });
 });

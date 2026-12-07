@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createTranslator } from '@/i18n';
 import { ar } from '@/i18n/catalogs/ar';
 import { screens } from './registry';
-import { foldForSearch, matchRank, recordPath, searchEntries, type SearchEntry } from './search';
+import { foldForSearch, matchRank, recordPath, recordStatus, searchEntries, type SearchEntry } from './search';
 
 const t = createTranslator('ar', ar);
 
@@ -79,5 +79,30 @@ describe('where a record opens', () => {
 
   it('opens nothing for a type it does not know', () => {
     expect(recordPath(result('invoice_line'))).toBeNull();
+  });
+});
+
+describe('a record’s status', () => {
+  const found = (type: string, status: string | null) => ({ type, id: 'x', title: '', subtitle: '', status, branch_id: null });
+
+  it('names a device’s status and a document’s at ZATCA from the catalog, with a tone', () => {
+    expect(recordStatus(found('unit', 'in_stock'))).toEqual({ key: 'statuses.unit.in_stock', tone: 'ok' });
+    expect(recordStatus(found('unit', 'faulty'))).toEqual({ key: 'statuses.unit.faulty', tone: 'bad' });
+    expect(recordStatus(found('document', 'rejected'))).toEqual({ key: 'statuses.zatca.rejected', tone: 'bad' });
+    const named = recordStatus(found('unit', 'in_stock'));
+    expect(named === null ? null : t(named.key)).toBe('متوفر');
+  });
+
+  it('shows none where the type has none, or the shop nothing at ZATCA', () => {
+    expect(recordStatus(found('product', null))).toBeNull();
+    expect(recordStatus({ type: 'product', id: 'x', title: '', subtitle: '', branch_id: null })).toBeNull();
+    expect(recordStatus(found('document', 'not_applicable'))).toBeNull();
+  });
+
+  it('never shows a code it does not know', () => {
+    expect(recordStatus(found('unit', 'teleported'))).toBeNull();
+    // A document's code on a device is not a device's.
+    expect(recordStatus(found('unit', 'reported'))).toBeNull();
+    expect(recordStatus(found('customer', 'vip'))).toBeNull();
   });
 });

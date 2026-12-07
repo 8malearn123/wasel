@@ -652,11 +652,20 @@ describe('reads', () => {
     const v = (await phone(db(), shop)).variantIds[0] ?? '';
     await item(db(), shop, { barcode: '6281000000017' });
     const { imeis, unitIds } = await receiveDevices(db(), shop, v, 1);
-    type Results = { results: { type: string; id: string; title: string }[] };
+    type Results = { results: { type: string; id: string; title: string; subtitle: string; status: string | null }[] };
     const byImei = await query<Results>(db(), shop.owner, 'search_global', shop.shopId, { q: (imeis[0] ?? '').slice(-6) });
-    expect(byImei.data.results).toEqual([expect.objectContaining({ type: 'unit', id: unitIds[0] })]);
+    // subtitle is for people, never a code: the IMEI and the branch. status is the code, for the app to name.
+    expect(byImei.data.results).toEqual([
+      expect.objectContaining({
+        type: 'unit',
+        id: unitIds[0],
+        subtitle: `${imeis[0] ?? ''} · الفرع الرئيسي`,
+        status: 'in_stock',
+        branch_id: shop.branchId,
+      }),
+    ]);
     const byName = await query<Results>(db(), shop.owner, 'search_global', shop.shopId, { q: 'iphone' });
-    expect(byName.data.results.map((r) => [r.type, r.title])).toEqual([['product', 'iPhone 15']]);
+    expect(byName.data.results.map((r) => [r.type, r.title, r.subtitle, r.status])).toEqual([['product', 'iPhone 15', 'Apple', null]]);
     const byBarcode = await query<Results>(db(), shop.owner, 'search_global', shop.shopId, { q: '6281000000017', types: ['product'] });
     expect(byBarcode.data.results.map((r) => r.title)).toEqual(['شاحن 20 واط']);
     const none = await query<Results>(db(), shop.owner, 'search_global', shop.shopId, { q: 'iphone', types: ['customer'] });
