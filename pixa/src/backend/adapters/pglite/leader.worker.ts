@@ -9,7 +9,10 @@
  * What this adds to the spike:
  * - `changed` after each committed command, so other tabs refetch;
  * - `reset`: close, delete the IndexedDB database, open the snapshot again;
- * - a failed opening answers every call with demo_unavailable, so no tab waits;
+ * - a failed opening, or a failed reset, answers every call with
+ *   demo_unavailable, so no tab waits;
+ * - every request gets an answer: one that throws answers with its error,
+ *   and the requests after it still run (serial-queue.ts);
  * - a hidden leader gives the lock up when another tab waits for it, and
  *   does not ask for it again until its own tab is visible: iPadOS suspends
  *   background tabs, and a suspended leader would hold every tab up;
@@ -20,6 +23,7 @@ import { toRpcError, type RpcError } from '../../rpc-error.ts';
 import { deleteDatabase, openDemoDb, removeOldDatabases, type Opened } from './boot.ts';
 import { channelName, lockName, type Broadcast, type FromWorker, type OpenInfo, type Request, type ToWorker, type WireError } from './protocol.ts';
 import { createPgliteRpc, type Envelope, type Rpc } from './rpc.ts';
+import { serialQueue } from './serial-queue.ts';
 
 /** How long a leader keeps answers, so a request sent twice runs once. */
 const ANSWERS_KEPT = 500;
@@ -66,14 +70,27 @@ async function lead(name: string, channel: BroadcastChannel): Promise<void> {
   database.then(() => removeOldDatabases(name)).catch(() => undefined);
 
   const answers = new Map<string, Promise<Broadcast[]>>();
-  let queue: Promise<unknown> = Promise.resolve();
+  const queue = serialQueue();
+  const failed = (id: string, error: WireError): Broadcast[] => [{ t: 'ret', id, ok: false, error }];
 
-  async function handle(request: Request): Promise<Broadcast[]> {
+  /**
+   * One request's answer. Total: whatever throws becomes the request's
+   * error, demo_unavailable when the database cannot be opened, and the
+   * queue goes on to the next request (serial-queue.ts).
+   */
+  function handle(request: Request): Promise<Broadcast[]> {
+    return queue.run(
+      () => step(request),
+      (e) => failed(request.id, wire(toRpcError(e))),
+    );
+  }
+
+  async function step(request: Request): Promise<Broadcast[]> {
     let current: Database;
     try {
       current = await database;
     } catch (e) {
-      return [{ t: 'ret', id: request.id, ok: false, error: unavailable(e) }];
+      return failed(request.id, unavailable(e));
     }
     switch (request.t) {
       case 'status':
@@ -83,7 +100,7 @@ async function lead(name: string, channel: BroadcastChannel): Promise<void> {
         try {
           envelope = await current.rpc(request.name, request.params, request.session);
         } catch (e) {
-          return [{ t: 'ret', id: request.id, ok: false, error: wire(toRpcError(e)) }];
+          return failed(request.id, wire(toRpcError(e)));
         }
         const out: Broadcast[] = [{ t: 'ret', id: request.id, ok: true, value: envelope }];
         if (current.opened.catalog.get(request.name)?.kind === 'command' && !envelope.meta.replayed) {
@@ -92,14 +109,20 @@ async function lead(name: string, channel: BroadcastChannel): Promise<void> {
         return out;
       }
       case 'reset': {
-        await current.opened.db.close();
-        await deleteDatabase(name);
         answers.clear();
-        database = open();
+        // The old database is gone for every later request from here, even
+        // if closing or deleting it fails: then they all get
+        // demo_unavailable, never a closed or half-deleted database. The
+        // tabs say so, and a reload starts over.
+        database = (async () => {
+          await current.opened.db.close();
+          await deleteDatabase(name);
+          return await open();
+        })();
         try {
           await database;
         } catch (e) {
-          return [{ t: 'ret', id: request.id, ok: false, error: unavailable(e) }];
+          return failed(request.id, unavailable(e));
         }
         return [
           { t: 'ret', id: request.id, ok: true, value: null },
@@ -114,14 +137,16 @@ async function lead(name: string, channel: BroadcastChannel): Promise<void> {
     if (request.t !== 'call' && request.t !== 'status' && request.t !== 'reset') return;
     let answer = answers.get(request.id);
     if (!answer) {
-      answer = queue.then(() => handle(request));
-      queue = answer;
+      answer = handle(request);
       answers.set(request.id, answer);
       if (answers.size > ANSWERS_KEPT) answers.delete(answers.keys().next().value ?? '');
     }
-    void answer.then((messages) => {
-      for (const message of messages) channel.postMessage(message);
-    });
+    answer.then(
+      (messages) => {
+        for (const message of messages) channel.postMessage(message);
+      },
+      () => undefined, // handle() always answers; this only keeps the promise handled
+    );
   };
   channel.postMessage({ t: 'leader', leader } satisfies Broadcast);
 
@@ -149,7 +174,7 @@ async function lead(name: string, channel: BroadcastChannel): Promise<void> {
 
   // Stepping down: answer what was accepted, close (flushing), then let go.
   channel.onmessage = null;
-  await queue.catch(() => undefined);
+  await queue.idle();
   const db: PGlite | undefined = await database.then((d) => d.opened.db).catch(() => undefined);
   await db?.close();
 }
