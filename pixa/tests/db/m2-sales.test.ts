@@ -374,10 +374,32 @@ describe('complete_sale', () => {
     );
     expect(rows).toEqual([{ perm_key: 'pos.discount', requested_value: 600, limit_value: 500 }]);
 
+    // The document's amount counts by its share of the lines, as a line's does.
+    await expectError(
+      sell(db(), shop, t, [{ variant_id: charger, qty: 1 }], { as, extra: { doc_discount: { kind: 'amount', value: 501 } } }),
+      'approval_required',
+      { perm: 'pos.discount', limit: 500, requested: 501 },
+    );
+    const byAmount = await sell(db(), shop, t, [{ variant_id: charger, qty: 1 }], { as, extra: { doc_discount: { kind: 'amount', value: 500 } } });
+    expect(byAmount.data.document.totals.amount_due).toBe(9500);
+
     await expectError(sell(db(), shop, t, line({ kind: 'amount', value: 10001 }), { payments: [] }), 'discount_invalid', { line: 1 });
     await expectError(
       sell(db(), shop, t, [{ variant_id: charger, qty: 1 }], { payments: [], extra: { doc_discount: { kind: 'amount', value: 10001 } } }),
       'discount_invalid',
+    );
+    // However large: refused as a discount, never an internal error.
+    const huge = { kind: 'amount', value: 10 ** 15 };
+    await expectError(sell(db(), shop, t, line(huge), { payments: [] }), 'discount_invalid', { line: 1 });
+    await expectError(
+      sell(db(), shop, t, [{ variant_id: charger, qty: 1 }], { payments: [], extra: { doc_discount: huge } }),
+      'discount_invalid',
+      { field: 'doc_discount' },
+    );
+    await expectError(
+      query(db(), shop.owner, 'price_cart', shop.shopId, { branch_id: shop.branchId, lines: [{ variant_id: charger, qty: 1 }], doc_discount: huge }),
+      'discount_invalid',
+      { field: 'doc_discount' },
     );
     // The owner has no limit; a whole line may be given away.
     const free = await sell(db(), shop, t, line({ kind: 'percent', value: 10000, reason: 'هدية' }));
@@ -401,6 +423,10 @@ describe('complete_sale', () => {
     });
     expect(res.data.lines[0]).toMatchObject({ unit_price: 9000, total: 18000 });
     await sell(db(), shop, t, [{ variant_id: charger, qty: 1, price_override: 12000 }]);
+    // 100,000.00 at most, for the owner too.
+    await expectError(sell(db(), shop, t, [{ variant_id: charger, qty: 1, price_override: 10000001 }], { payments: [] }), 'amount_out_of_range', {
+      max: 10000000,
+    });
   });
 
   it('the screen states what it charges: price_changed when it differs', async () => {

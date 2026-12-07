@@ -995,6 +995,11 @@ begin
              when 'amount' then (p_doc_discount ->> 'value')::bigint
              when 'percent' then private.percent_of(v_base, (p_doc_discount ->> 'value')::int)
              else 0 end;
+  -- Over the lines it discounts, before its share is taken: a share is at
+  -- most 10,000 basis points, and an amount of 10^15 would not fit an int.
+  if v_doc > v_base then
+    perform private.raise('discount_invalid', jsonb_build_object('field', 'doc_discount'));
+  end if;
   v_doc_bp := case when p_doc_discount ->> 'kind' = 'percent' then (p_doc_discount ->> 'value')::int
                    when v_doc > 0 and v_base > 0 then div(v_doc::numeric * 10000 + v_base - 1, v_base)::int
                    else 0 end;
