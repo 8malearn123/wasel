@@ -83,8 +83,8 @@ export const errorsEn: Catalog['errors'] = {
     hint: 'Add an item by scanning or searching.',
   },
   cash_exceeds_drawer: {
-    message: 'The cash in the drawer, {cash}, is not enough.',
-    hint: 'Refund another way, or add cash to the drawer.',
+    message: 'The drawer does not hold enough cash for this amount.',
+    hint: 'Lower the amount or pay it another way, or pay cash into the drawer.',
   },
   catalog_item_in_use: {
     message: 'It has stock or open documents.',

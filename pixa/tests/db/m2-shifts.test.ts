@@ -153,7 +153,11 @@ describe('cash movements', () => {
       amount: 60000,
       approval: { approver_member_id: t.manager.memberId, pin: '2468' },
     });
-    await expectError(move(shop, as, drawer.shiftId, { type: 'paid_out', amount: 40000 }), 'cash_exceeds_drawer', {
+    // A refusal does not tell a blind counter what the drawer holds (3.4); shift.review reads it.
+    const refused = await move(shop, as, drawer.shiftId, { type: 'paid_out', amount: 40000 }).catch((error: unknown) => error);
+    expect(refused).toMatchObject({ name: 'RpcError', key: 'cash_exceeds_drawer' });
+    expect((refused as { details: unknown }).details).toEqual({ amount: 40000 });
+    await expectError(move(shop, shop.owner, drawer.shiftId, { type: 'paid_out', amount: 40000 }), 'cash_exceeds_drawer', {
       cash: 38000,
       amount: 40000,
     });

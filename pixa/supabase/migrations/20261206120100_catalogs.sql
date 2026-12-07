@@ -399,7 +399,7 @@ insert into private.error_catalog (key, message_ar, hint_ar, message_en, hint_en
   ('payments_mismatch', 'المتبقي {remaining}.', 'عدّل الدفعات حتى يصير المتبقي صفرًا.', '{remaining} remaining.', 'Adjust the payments until nothing remains.', 'db'),
   ('tender_not_allowed', 'الدفع بـ{tender} غير متاح هنا.', 'اختر طريقة أخرى.', 'Paying by {tender} is not available here.', 'Choose another method.', 'db'),
   ('payment_surcharge_forbidden', 'لا يُربط سعر أو رسم أو عرض بطريقة الدفع.', 'احذف الشرط. السعر واحد لكل الطرق.', 'A price, fee or offer cannot depend on the payment method.', 'Remove the condition. The price is the same for every method.', 'db'),
-  ('cash_exceeds_drawer', 'النقد في الدرج {cash} لا يكفي.', 'استرد بطريقة أخرى، أو ورّد نقدًا للدرج.', 'The cash in the drawer, {cash}, is not enough.', 'Refund another way, or add cash to the drawer.', 'db'),
+  ('cash_exceeds_drawer', 'النقد في الدرج لا يكفي لهذا المبلغ.', 'قلّل المبلغ أو ادفعه بطريقة أخرى، أو ورّد نقدًا للدرج.', 'The drawer does not hold enough cash for this amount.', 'Lower the amount or pay it another way, or pay cash into the drawer.', 'db'),
   ('customer_required', 'هذا الإجراء يحتاج عميلًا مرتبطًا.', 'ابحث عن العميل برقم جواله أو أضفه.', 'This action needs a linked customer.', 'Find the customer by mobile number or add them.', 'db'),
   ('buyer_details_required', 'الفاتورة القياسية تحتاج بيانات المنشأة المشترية.', 'أدخل الرقم الضريبي أو السجل، والعنوان الوطني.', 'A standard invoice needs the buying business details.', 'Enter the VAT or CR number and the national address.', 'db'),
   ('document_immutable', 'المستند المُصدَر لا يُعدَّل.', 'للتصحيح أصدر إشعارًا دائنًا أو مدينًا.', 'An issued document cannot be changed.', 'Issue a credit or debit note to correct it.', 'db'),

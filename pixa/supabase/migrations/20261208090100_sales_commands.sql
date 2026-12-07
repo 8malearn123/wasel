@@ -257,7 +257,8 @@ $$;
 -- api.record_cash_movement · command · idempotent. Takes an approval above
 -- the caller's shift.cash_move limit (1.6, the frame). The drawer's cash
 -- is read under the shift's lock, so two paid-outs cannot together take
--- more than it holds. A blind role does not see what is left.
+-- more than it holds. A blind role (without shift.review) does not see
+-- what is left, nor what the drawer holds when it refuses (3.4).
 -- ---------------------------------------------------------------------------
 create function api.record_cash_movement(p jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = ''
@@ -272,6 +273,7 @@ declare
   v_reason text;
   v_files uuid[];
   v_cash bigint;
+  v_review boolean;
   v_id uuid := gen_random_uuid();
   s app.shifts;
 begin
@@ -305,8 +307,11 @@ begin
     end if;
     v_dir := case when v_type = 'paid_in' then 'in' else 'out' end;
     v_cash := private.shift_cash(s.id);
+    v_review := private.has_perm_in(ctx.shop_id, 'shift.review');
     if v_dir = 'out' and v_amount > v_cash then
-      perform private.raise('cash_exceeds_drawer', jsonb_build_object('cash', v_cash, 'amount', v_amount));
+      perform private.raise('cash_exceeds_drawer', jsonb_build_object('amount', v_amount)
+                                                   || case when v_review then jsonb_build_object('cash', v_cash)
+                                                           else '{}'::jsonb end);
     end if;
 
     insert into app.cash_movements (id, shop_id, branch_id, shift_id, type, direction, amount, reason, member_id)
@@ -317,8 +322,7 @@ begin
       ctx,
       jsonb_build_object(
         'movement_id', v_id,
-        'expected_cash', case when private.has_perm_in(ctx.shop_id, 'shift.review')
-                              then v_cash + case when v_dir = 'in' then v_amount else -v_amount end end),
+        'expected_cash', case when v_review then v_cash + case when v_dir = 'in' then v_amount else -v_amount end end),
       jsonb_build_object(
         'entity_type', 'cash_movement', 'entity_id', v_id, 'summary', 'record_cash_movement:' || v_type,
         'reason', v_reason,
