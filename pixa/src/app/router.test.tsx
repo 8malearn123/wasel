@@ -136,7 +136,7 @@ describe('the session under the frame', () => {
 
   it('says why the demo could not open, with the way to try again', async () => {
     const adapter = startOn();
-    const failed = { state: 'failed', persona: 'owner', error: new RpcError('demo_unavailable', 'PORT', {}, false) } as const;
+    const failed = { state: 'failed', persona: 'owner', actor: 'owner:0', error: new RpcError('demo_unavailable', 'PORT', {}, false) } as const;
     adapter.status = () => failed;
     renderAt('/v2');
     expect(await screen.findByRole('heading', { level: 1, name: 'تعذّر تشغيل الديمو في هذا المتصفح.' })).toBeDefined();

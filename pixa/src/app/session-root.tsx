@@ -1,17 +1,17 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Fragment, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
+  ActorProvider,
   BackendProvider,
   ClockProvider,
   createPort,
-  PixaError,
-  rpcKey,
   ShopScopeProvider,
+  useActor,
+  useClockQuery,
   useErrorText,
-  usePort,
+  useRpcQuery,
+  type PixaError,
   type Port,
-  type RpcParams,
 } from '@/backend';
 import { DEMO_PERSONAS } from '@/backend/adapters/pglite/client';
 import { Button, useToast } from '@/design';
@@ -31,8 +31,11 @@ import { sessionAdapter, type SessionAdapter } from './session-adapter';
  *   database reopens;
  * - the boot screen while the database opens the first time, or why it
  *   could not (demo_unavailable), with «أعد التحميل»;
+ * - <ActorProvider> with who the demo acts as now, whose `get_session` and
+ *   clock are asked for, the boot screen until they are in;
+ * - <ActorProvider> again, with the actor of the session on screen: the
+ *   frame's answers are all theirs (src/backend/README.md, «The actor»);
  * - <ClockProvider>, the database's clock (D25);
- * - `get_session`, the boot screen until it is in;
  * - <ShopScopeProvider> with the shop and the member's branch, only one that
  *   takes commands;
  * - the frame, with the demo's controls (acting as another persona, starting
@@ -71,11 +74,11 @@ export function SessionRoot({ children }: { children: ReactNode }) {
     content = <BootScreen />;
   } else {
     content = (
-      <ClockProvider>
+      <ActorProvider actor={status.actor}>
         <SessionGate adapter={adapter} persona={status.persona}>
           {children}
         </SessionGate>
-      </ClockProvider>
+      </ActorProvider>
     );
   }
   return <BackendProvider port={portOf(adapter)}>{content}</BackendProvider>;
@@ -90,42 +93,17 @@ function ReloadButton({ label }: { label: string }) {
 }
 
 /**
- * `api.get_session` (contracts M0): the member's shop when they have one,
- * as the database picks it. A member of several shops gets the first of
- * them, asked for by `shop_id`, until the frame has a way to choose (with
- * sign-in, phase 5).
- *
- * Keyed, after `rpcKey`, by who the demo acts as and by each start over:
- * the new answer is told from the last one by its key, never by its time,
- * while the last one stays on screen until it lands.
- *
- * Each key holds its own persona's session, so a key is asked only while the
- * demo acts as its persona: the demo answers as whom it acts as when asked
- * (./session-adapter.ts). Acting as another reaches the queries before the
- * frame (a '*' change, which refetches the key on screen): asked then, the
- * last persona's key would keep the new one's session as theirs, and open
- * with it when the demo acts as them again. It keeps its last answer instead,
- * asked again once theirs.
+ * `api.get_session` (contracts M0), as the demo acts now (<ActorProvider>):
+ * the member's shop when they have one, as the database picks it. A member
+ * of several shops gets the first of them, asked for by `shop_id`, until the
+ * frame has a way to choose (with sign-in, phase 5).
  */
-function useSessionQuery(adapter: SessionAdapter, persona: DemoPersona | null, run: number) {
-  const port = usePort();
-  return useQuery<SessionOutput, PixaError>({
-    queryKey: [...rpcKey('get_session'), { persona, run }],
-    queryFn: async ({ client, queryKey }) => {
-      const ask = async (params?: RpcParams): Promise<SessionOutput> => {
-        if (adapter.status().persona === persona) return (await port.rpc<SessionOutput>('get_session', params)).data;
-        const kept = client.getQueryData<SessionOutput>(queryKey);
-        if (kept !== undefined) return kept;
-        // Never on screen: the frame has moved on to the persona the demo acts as.
-        throw new PixaError({ key: 'internal_error', code: 'PORT', details: { reason: 'acting_as_another' }, retryable: true });
-      };
-      const mine = await ask();
-      const first = mine.memberships[0];
-      if (mine.active != null || mine.memberships.length < 2 || first === undefined) return mine;
-      return await ask({ shop_id: first.shop_id });
-    },
-    placeholderData: keepPreviousData,
-  });
+function useSession(): { data: SessionOutput | undefined; error: PixaError | null } {
+  const mine = useRpcQuery<SessionOutput>('get_session');
+  const first = mine.data?.memberships[0];
+  const pick = mine.data != null && mine.data.active == null && mine.data.memberships.length > 1 && first !== undefined;
+  const picked = useRpcQuery<SessionOutput>('get_session', { shop_id: first?.shop_id ?? null }, { enabled: pick });
+  return pick ? picked : mine;
 }
 
 function SessionGate({ adapter, persona, children }: { adapter: SessionAdapter; persona: DemoPersona | null; children: ReactNode }) {
@@ -133,22 +111,23 @@ function SessionGate({ adapter, persona, children }: { adapter: SessionAdapter; 
   const toast = useToast();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  // Each start over is a new run: its session is a new answer, even as the same persona.
-  const [run, setRun] = useState(0);
-  const session = useSessionQuery(adapter, persona, run);
-  const key = `${persona ?? ''}:${run}`;
+  // Who the demo acts as now: another persona, or the same once the demo started over, is another actor.
+  const actor = useActor();
+  const session = useSession();
+  // Their clock comes in with their session, so the frame never counts their days by another run's.
+  const clock = useClockQuery();
   const error = useErrorText(session.data === undefined ? session.error : null);
 
   // The session on screen, and whose it is. The first one opens wherever the member asked for; each refetch
-  // takes its place. A new persona's (here or in another tab) or a new run's changes hands only at '/', so no
-  // screen ever shows to someone it is not for: once it is in, the frame goes to '/' with the last session
-  // still on screen, and there the new one opens where its member starts, in a frame of its own (selling's
-  // way out, an open sheet: nothing of the last member's stays).
-  const [shown, setShown] = useState<{ key: string; session: SessionOutput } | null>(null);
-  const landed = session.data !== undefined && !session.isPlaceholderData ? session.data : null;
-  const takesOver = shown === null || (shown.key === key ? shown.session !== landed : pathname === '/');
-  if (landed !== null && takesOver) setShown({ key, session: landed });
-  const switching = landed !== null && shown !== null && shown.key !== key;
+  // takes its place. A new actor's (another persona, here or in another tab, or a start over) changes hands
+  // only at '/', so no screen ever shows to someone it is not for: once it is in, the frame goes to '/' with
+  // the last session still on screen, and there the new one opens where its member starts, in a frame of its
+  // own (selling's way out, an open sheet: nothing of the last member's stays).
+  const [shown, setShown] = useState<{ actor: string | null; session: SessionOutput } | null>(null);
+  const landed = session.data !== undefined && (clock.data !== undefined || clock.isError) ? session.data : null;
+  const takesOver = shown === null || (shown.actor === actor ? shown.session !== landed : pathname === '/');
+  if (landed !== null && takesOver) setShown({ actor, session: landed });
+  const switching = landed !== null && shown !== null && shown.actor !== actor;
   useLayoutEffect(() => {
     if (switching) void navigate('/');
   }, [switching, navigate]);
@@ -164,7 +143,6 @@ function SessionGate({ adapter, persona, children }: { adapter: SessionAdapter; 
       },
       startOver: async () => {
         await adapter.reset();
-        setRun((current) => current + 1);
         toast.success(t('demo.reset.done'));
       },
     }),
@@ -176,13 +154,18 @@ function SessionGate({ adapter, persona, children }: { adapter: SessionAdapter; 
   }
   if (shown === null) return <BootScreen />;
   return (
-    <FrameSessionContext value={shown.session}>
-      <BranchScope>
-        <DemoControlsContext value={controls}>
-          <Fragment key={shown.key}>{children}</Fragment>
-        </DemoControlsContext>
-      </BranchScope>
-    </FrameSessionContext>
+    // The frame's answers are its session's actor's, until the next one takes over.
+    <ActorProvider actor={shown.actor}>
+      <ClockProvider>
+        <FrameSessionContext value={shown.session}>
+          <BranchScope>
+            <DemoControlsContext value={controls}>
+              <Fragment key={shown.actor}>{children}</Fragment>
+            </DemoControlsContext>
+          </BranchScope>
+        </FrameSessionContext>
+      </ClockProvider>
+    </ActorProvider>
   );
 }
 

@@ -1,13 +1,13 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { keepPreviousData, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { I18nProvider, setLanguage } from '@/i18n';
 import { loadCatalog } from '@/i18n/catalogs';
-import { useErrorText, useNow, useRpcMutation, useRpcQuery } from './context';
+import { rpcKey, useErrorText, useNow, useRpcMutation, useRpcQuery } from './context';
 import { PixaError } from './pixa-error';
 import { createPort, type Adapter, type Change, type RpcParams } from './port';
-import { BackendProvider, ClockProvider, ShopScopeProvider } from './provider';
+import { ActorProvider, BackendProvider, ClockProvider, ShopScopeProvider } from './provider';
 import { RpcError, type Json } from './rpc-error';
 
 interface Call {
@@ -19,10 +19,15 @@ interface Call {
  * The real port over an adapter that records its calls and answers each with
  * `answer(call, n)`'s data, or rejects with the error it returns. The wrapper
  * reads `scope` at every render, so a test can switch branch and rerender.
+ *
+ * With an `actor`, the adapter acts as `actors.adapter`, and the screens as
+ * `actors.screen` (<ActorProvider>, read at every render): a test switches
+ * the demo's persona by setting the first, and the screen's by the second.
  */
-function backend(answer: (call: Call, n: number) => unknown = () => ({})) {
+function backend(answer: (call: Call, n: number) => unknown = () => ({}), options: { actor?: string } = {}) {
   const calls: Call[] = [];
   let otherTabs: ((change: Change) => void) | undefined;
+  const actors = { adapter: options.actor ?? '', screen: options.actor ?? null };
   const adapter: Adapter = {
     call(name, params) {
       const call = { name, params: params as Record<string, Json> };
@@ -35,6 +40,7 @@ function backend(answer: (call: Call, n: number) => unknown = () => ({})) {
       otherTabs = listener;
       return () => undefined;
     },
+    ...(options.actor === undefined ? {} : { actor: () => actors.adapter }),
   };
   const port = createPort(adapter, { sleep: () => Promise.resolve() });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -43,15 +49,17 @@ function backend(answer: (call: Call, n: number) => unknown = () => ({})) {
     return (
       <QueryClientProvider client={queryClient}>
         <BackendProvider port={port}>
-          <ShopScopeProvider shopId={scope.shopId} branchId={scope.branchId}>
-            <ClockProvider>{children}</ClockProvider>
-          </ShopScopeProvider>
+          <ActorProvider actor={actors.screen}>
+            <ShopScopeProvider shopId={scope.shopId} branchId={scope.branchId}>
+              <ClockProvider>{children}</ClockProvider>
+            </ShopScopeProvider>
+          </ActorProvider>
         </BackendProvider>
       </QueryClientProvider>
     );
   }
   const count = (name: string) => calls.filter((c) => c.name === name).length;
-  return { calls, count, queryClient, scope, Wrapper, fromOtherTab: (change: Change) => otherTabs?.(change) };
+  return { calls, count, queryClient, scope, actors, Wrapper, fromOtherTab: (change: Change) => otherTabs?.(change) };
 }
 
 const offline = () => new RpcError('network_unavailable', 'PORT', {}, false);
@@ -69,7 +77,8 @@ describe('useRpcQuery', () => {
     await waitFor(() => expect(result.current.data).toEqual({ trade_name: 'النخبة' }));
     const first = { shop_id: 'shop-1', branch_id: 'branch-1' };
     expect(b.calls.filter((c) => c.name === 'get_shop')).toEqual([{ name: 'get_shop', params: first }]);
-    expect(b.queryClient.getQueryData(['rpc', 'get_shop', first])).toEqual({ trade_name: 'النخبة' });
+    // No actor here (the server's adapter): null in its place.
+    expect(b.queryClient.getQueryData(['rpc', 'get_shop', first, null])).toEqual({ trade_name: 'النخبة' });
 
     // Another branch is another answer, never the first one's.
     b.scope.branchId = 'branch-2';
@@ -146,6 +155,104 @@ describe('BackendProvider', () => {
 
     act(() => b.fromOtherTab({ name: '*', local: true }));
     await waitFor(() => expect([b.count('get_shop'), b.count('list_roles')]).toEqual([3, 2]));
+  });
+});
+
+describe('the actor', () => {
+  const FIRST = { shop_id: 'shop-1', branch_id: 'branch-1' };
+  /** A backend acting as the owner, whose get_shop answers who asked, and from which branch. */
+  function asOwner(answer?: (call: Call) => unknown) {
+    const b = backend(
+      (call) => (call.name === 'get_clock' ? CLOCK : (answer?.(call) ?? { as: b.actors.adapter, branch: call.params.branch_id })),
+      { actor: 'owner:0' },
+    );
+    return b;
+  }
+
+  it('keys each answer by the screen’s actor, and asks only as them', async () => {
+    const b = asOwner();
+    const { result, rerender } = renderHook(() => useRpcQuery('get_shop'), { wrapper: b.Wrapper });
+    await waitFor(() => expect(result.current.data).toEqual({ as: 'owner:0', branch: 'branch-1' }));
+    expect(b.queryClient.getQueryData(rpcKey('get_shop', FIRST, 'owner:0'))).toEqual({ as: 'owner:0', branch: 'branch-1' });
+
+    // The demo acts as the cashier: everything is stale, and the owner's screen, still up, asks nothing as them.
+    b.actors.adapter = 'cashier:0';
+    act(() => b.fromOtherTab({ name: '*', local: false }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(b.count('get_shop')).toBe(1);
+    expect(result.current.data).toEqual({ as: 'owner:0', branch: 'branch-1' });
+
+    // The screen acts as the cashier: their own answer, and nothing of the owner's while it loads.
+    b.actors.screen = 'cashier:0';
+    rerender();
+    expect(result.current.data).toBeUndefined();
+    await waitFor(() => expect(result.current.data).toEqual({ as: 'cashier:0', branch: 'branch-1' }));
+    expect(b.queryClient.getQueryData(rpcKey('get_shop', FIRST, 'owner:0'))).toEqual({ as: 'owner:0', branch: 'branch-1' });
+    // Every actor's, for invalidation.
+    expect(b.queryClient.getQueriesData({ queryKey: rpcKey('get_shop', FIRST) })).toHaveLength(2);
+  });
+
+  it('keeps the last answer meanwhile only from the same actor', async () => {
+    const b = asOwner();
+    const { result, rerender } = renderHook(() => useRpcQuery('get_shop', {}, { placeholderData: keepPreviousData }), {
+      wrapper: b.Wrapper,
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    // Another branch, the same owner: their last answer stays while the new one loads.
+    b.scope.branchId = 'branch-2';
+    rerender();
+    expect(result.current).toMatchObject({ isPlaceholderData: true, data: { as: 'owner:0', branch: 'branch-1' } });
+    await waitFor(() => expect(result.current.data).toEqual({ as: 'owner:0', branch: 'branch-2' }));
+    // Another actor: nothing meanwhile.
+    b.actors.adapter = 'cashier:0';
+    b.actors.screen = 'cashier:0';
+    rerender();
+    expect(result.current.data).toBeUndefined();
+    await waitFor(() => expect(result.current.data).toEqual({ as: 'cashier:0', branch: 'branch-2' }));
+  });
+
+  it('is not sent by hand as another, and keeps its last answer', async () => {
+    const b = asOwner();
+    const { result } = renderHook(() => useRpcQuery('get_shop'), { wrapper: b.Wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    b.actors.adapter = 'cashier:0';
+    await act(() => result.current.refetch());
+    expect(b.count('get_shop')).toBe(1);
+    expect(result.current).toMatchObject({ data: { as: 'owner:0', branch: 'branch-1' }, isError: false, fetchStatus: 'idle' });
+  });
+
+  it('is not tried again as another: no error, no answer, until the demo acts as its actor again', async () => {
+    const b = asOwner(() => {
+      if (b.count('get_shop') > 1) return undefined;
+      // The first try fails, and the demo switches persona before the retry.
+      b.actors.adapter = 'cashier:0';
+      return offline();
+    });
+    const { result } = renderHook(() => useRpcQuery('get_shop', {}, { retry: 1, retryDelay: 1 }), { wrapper: b.Wrapper });
+    // Undone at the retry, as if never asked.
+    await waitFor(() => expect(result.current.fetchStatus).toBe('idle'));
+    expect(result.current).toMatchObject({ status: 'pending', isError: false, data: undefined });
+    expect(b.count('get_shop')).toBe(1);
+
+    b.actors.adapter = 'owner:0';
+    act(() => b.fromOtherTab({ name: '*', local: false }));
+    await waitFor(() => expect(result.current.data).toEqual({ as: 'owner:0', branch: 'branch-1' }));
+  });
+
+  it('sends a command only as the screen’s actor', async () => {
+    const b = asOwner(() => ({}));
+    const { result } = renderHook(() => useRpcMutation('update_shop_profile'), { wrapper: b.Wrapper });
+    await act(() => result.current.mutateAsync({ version: 1 }));
+    b.actors.adapter = 'cashier:0';
+    let error: unknown = null;
+    await act(async () => {
+      error = await result.current.mutateAsync({ version: 2 }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+    });
+    expect(error).toMatchObject({ key: 'internal_error', details: { reason: 'acting_as_another' } });
+    expect(b.count('update_shop_profile')).toBe(1);
   });
 });
 

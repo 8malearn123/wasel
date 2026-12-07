@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionOutput } from '@/domain/session';
@@ -185,6 +185,41 @@ describe('the add-ons (api.list_addons)', () => {
     const cashier = await inSession(() => useFrameAddons(), startOn({ as: 'cashier' }));
     await waitFor(() => expect(cashier.result.current).toBeDefined());
     expect(cashier.result.current?.every((addon) => addon.price_monthly === null)).toBe(true);
+  });
+
+  it('are never another persona’s, as the owner, then the cashier, then the owner again', async () => {
+    const adapter = startOn();
+    // Every answer arrives a while after it is asked, as whom the demo acted as then; the add-ons after the
+    // session, so a frame can open before its add-ons are in.
+    const answer = adapter.call.bind(adapter);
+    adapter.call = async (name, params) => {
+      const answered = answer(name, params);
+      await new Promise((resolve) => setTimeout(resolve, name === 'list_addons' ? 80 : 40));
+      return answered;
+    };
+    // What the frame shows, at each commit: whose session, and the price of «الصيانة» in it.
+    const shown: string[] = [];
+    const { result } = await inSession(() => {
+      const session = useFrameSession();
+      const addons = useFrameAddons();
+      const price = addons?.find((addon) => addon.key === 'repairs')?.price_monthly;
+      const seen = `${session.user.name}: ${price === undefined ? 'loading' : (price ?? 'no price')}`;
+      useLayoutEffect(() => {
+        if (shown.at(-1) !== seen) shown.push(seen);
+      });
+      return { demo: useDemoControls(), name: session.user.name, price };
+    }, adapter);
+    await waitFor(() => expect(typeof result.current.price).toBe('number'));
+    const ownersPrice = result.current.price;
+
+    act(() => result.current.demo?.actAs('cashier'));
+    await waitFor(() => expect([result.current.name, result.current.price]).toEqual(['فهد', null]));
+    act(() => result.current.demo?.actAs('owner'));
+    await waitFor(() => expect([result.current.name, result.current.price]).toEqual(['عبدالله', ownersPrice]));
+    // The cashier never sees the owner's price, and the owner never sees the cashier's answer as theirs.
+    // (Before each answer was kept under its actor: «فهد: 4900», then «عبدالله: no price».)
+    expect(shown.filter((seen) => seen.startsWith('فهد') && !/loading|no price/.test(seen))).toEqual([]);
+    expect(shown.filter((seen) => seen.startsWith('عبدالله') && seen.endsWith('no price'))).toEqual([]);
   });
 });
 
