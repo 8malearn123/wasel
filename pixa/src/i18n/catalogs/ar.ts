@@ -326,7 +326,7 @@ export const ar = {
       remove: 'أزل «{filter}»',
       /** The search, as a summary chip. */
       search: 'البحث: {query}',
-      /** A filter, as a summary chip: «الحالة: مدفوعة، آجلة». */
+      /** A filter, as a summary chip: «الحالة: مدفوعة، مسترجعة». */
       chip: '{filter}: {values}',
       /** Between the values of one filter; a space follows it. */
       separator: '،',

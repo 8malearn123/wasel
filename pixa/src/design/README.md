@@ -192,7 +192,7 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
   `from: 'lg'` keeps a column for wider screens; `hidden` keeps it for
   filtering only.
 - **The view lives in the URL**, so a filtered list can be shared, reloaded
-  and kept across Back: `?q=…&sort=-total&status=paid&status=credit&day=this_week`
+  and kept across Back: `?q=…&sort=-total&status=paid&status=returned&day=this_week`
   (`day=2026-12-01..2026-12-06` for a custom range; `prefix` when two tables
   share a page). Reading forgives (unknown values are dropped); writing is
   canonical. Changes replace the history entry, so Back leaves the page

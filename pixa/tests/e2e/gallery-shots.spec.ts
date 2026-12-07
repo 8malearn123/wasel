@@ -73,7 +73,7 @@ const states: { slug: string; path: string; widths: readonly number[]; open: (pa
   },
   {
     slug: 'filters-sheet',
-    path: '/lists?status=credit&day=this_week',
+    path: '/lists?status=partially_returned&day=this_week',
     widths: [390],
     open: async (page) => {
       await page.getByRole('button', { name: 'الفلاتر' }).click();

@@ -80,7 +80,7 @@ export interface FilterStrings {
   remove: (chip: string) => string;
   /** The search, as a summary chip: «البحث: أحمد». */
   searchChip: (query: string) => string;
-  /** A filter, as a summary chip: «الحالة: مدفوعة، آجلة». */
+  /** A filter, as a summary chip: «الحالة: مدفوعة، مسترجعة». */
   chip: (filter: string, values: readonly string[]) => string;
   /** Closes the filters sheet. */
   showResults: string;

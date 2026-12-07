@@ -6,7 +6,7 @@ import { addDays, type IsoDate, type StatusTone } from '@/design';
  * «هذا الأسبوع» always find some. Names are demo names.
  */
 
-export type SaleStatus = 'paid' | 'credit' | 'returned';
+export type SaleStatus = 'paid' | 'partially_returned' | 'returned';
 export type SaleMethod = 'cash' | 'mada' | 'split';
 
 export interface Sale {
@@ -26,7 +26,7 @@ export interface Sale {
 
 export const saleStatuses: Record<SaleStatus, { label: string; tone: StatusTone }> = {
   paid: { label: 'مدفوعة', tone: 'ok' },
-  credit: { label: 'آجلة', tone: 'wait' },
+  partially_returned: { label: 'مسترجعة جزئيًا', tone: 'wait' },
   returned: { label: 'مسترجعة', tone: 'bad' },
 };
 
@@ -83,7 +83,7 @@ export function makeLedger(count: number, today: IsoDate, seed = 2026): Sale[] {
     const riyals = device.from + Math.floor(random() * (device.to - device.from + 1));
     const halalas = random() < 0.2 ? Math.floor(random() * 100) : 0;
     const roll = random();
-    const status: SaleStatus = roll < 0.82 ? 'paid' : roll < 0.94 ? 'credit' : 'returned';
+    const status: SaleStatus = roll < 0.82 ? 'paid' : roll < 0.94 ? 'partially_returned' : 'returned';
     const methodRoll = random();
     const method: SaleMethod = methodRoll < 0.35 ? 'cash' : methodRoll < 0.9 ? 'mada' : 'split';
     const serial = String(Math.floor(random() * 1_000_000)).padStart(6, '0');

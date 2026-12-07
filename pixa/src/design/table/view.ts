@@ -4,7 +4,7 @@ import { isIsoDate, periodPresets, type IsoDate, type PeriodPreset } from './per
  * A list's view: its search, sort and filters. It lives in the URL, so a
  * reload, a bookmark or a link sent to a colleague opens the same list.
  *
- *   ?q=أحمد&sort=-date&status=paid&status=credit&date=this_week
+ *   ?q=أحمد&sort=-date&status=paid&status=returned&date=this_week
  *   ?date=2026-12-01..2026-12-06            a custom range
  *   ?date=2026-12-01..                      from a day, open-ended
  *
