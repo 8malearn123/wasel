@@ -17,6 +17,7 @@ import {
 } from './fixtures.ts';
 import { ANON, SERVICE, asUser, setupTestDb, type Caller, type TestDb } from './harness.ts';
 import { category, imei, item, phone, receive, receiveDevices } from './inventory-fixtures.ts';
+import { sell, till, vatShop } from './sales-fixtures.ts';
 import type { Json } from '../../src/backend/rpc-error.ts';
 
 const db = setupTestDb();
@@ -36,13 +37,28 @@ interface World {
   receiptId: string;
   adjustmentId: string;
   stocktakeId: string;
+  /** M2: branch 1's drawer, its counted shift, a sale's invoice and a parked cart. */
+  registerId: string;
+  shiftId: string;
+  documentId: string;
+  cartId: string;
   /** The second branch, with a device and documents of its own. */
-  branch2: { id: string; unitId: string; imei: string; receiptId: string; receiptNo: string; adjustmentId: string; stocktakeId: string };
+  branch2: {
+    id: string;
+    unitId: string;
+    imei: string;
+    receiptId: string;
+    receiptNo: string;
+    adjustmentId: string;
+    stocktakeId: string;
+    shiftId: string;
+    documentId: string;
+  };
 }
 
-/** A shop with a row in every shop table. */
+/** A shop with a row in every shop table: registered for VAT, for ZATCA's. */
 async function populatedShop(d: TestDb): Promise<World> {
-  const shop = await newShop(d);
+  const shop = await vatShop(d);
   const manager = await addMember(d, shop, 'manager', { pin: '2468' });
   const cashier = await addMember(d, shop, 'cashier');
   const inactive = await addMember(d, shop, 'accountant', { active: false });
@@ -102,6 +118,7 @@ async function populatedShop(d: TestDb): Promise<World> {
   // The second branch: devices received, opening stock imported, an
   // adjustment, and an open stocktake with a count and a scan.
   const branch2 = await addBranch(d, shop, 'B02');
+  await d.sql(`update app.issuing_units set egs_status = 'simulated' where shop_id = $1`, [shop.shopId]);
   const there = { branch_id: branch2 };
   const devices2 = await receiveDevices(d, shop, variantId, 2, { branch: branch2 });
   await command(d, shop.owner, 'import_batch', shop.shopId, {
@@ -117,15 +134,39 @@ async function populatedShop(d: TestDb): Promise<World> {
     ...there, stocktake_id: stocktake2.data.stocktake_id,
     counts: [{ variant_id: chargerId, qty: 2 }], scans: [{ imei: devices2.imeis[0] ?? '' }],
   });
+  // M2, in each branch: a shift with its float, a sale of a device and a
+  // charger, a cash movement, a parked cart and the receipt sent; counted.
+  const m2 = async (branch: string, unitId: string) => {
+    const at = { branch_id: branch };
+    const t = await till(d, shop, { branch, float: 10000 });
+    const sale = await sell(d, shop, t, [{ unit_id: unitId, qty: 1 }, { variant_id: chargerId, qty: 1 }]);
+    await command(d, shop.owner, 'record_cash_movement', shop.shopId, {
+      ...at, shift_id: t.shiftId, type: 'paid_out', amount: 500, reason: 'مياه',
+    });
+    const cart = await command<{ parked_cart_id: string }>(d, shop.owner, 'park_cart', shop.shopId, {
+      ...at, lines: [{ variant_id: chargerId, qty: 1 }],
+    });
+    await command(d, shop.owner, 'send_receipt', shop.shopId, {
+      ...at, document_id: sale.data.document.id, channel: 'whatsapp', phone: '0551234567',
+    });
+    await command(d, shop.owner, 'submit_shift_count', shop.shopId, {
+      ...at, shift_id: t.shiftId, counts: [{ tender: 'cash', counted: 0 }],
+    });
+    return { registerId: t.registerId, shiftId: t.shiftId, documentId: sale.data.document.id, cartId: cart.data.parked_cart_id };
+  };
+  const sold1 = await m2(shop.branchId, devices.unitIds[1] ?? '');
+  const sold2 = await m2(branch2, devices2.unitIds[0] ?? '');
   return {
     shop, manager, cashier, inactive, customRoleId: role.data.role_id,
     categoryId, productId: iphone.productId, variantId, chargerId, unitId: devices.unitIds[0] ?? '',
     receiptId: devices.receipt.receipt_id, adjustmentId: adjustment.data.adjustment_id,
     stocktakeId: stocktake.data.stocktake_id,
+    ...sold1,
     branch2: {
       id: branch2, unitId: devices2.unitIds[1] ?? '', imei: devices2.imeis[1] ?? '',
       receiptId: devices2.receipt.receipt_id, receiptNo: devices2.receipt.receipt_no,
       adjustmentId: adjustment2.data.adjustment_id, stocktakeId: stocktake2.data.stocktake_id,
+      shiftId: sold2.shiftId, documentId: sold2.documentId,
     },
   };
 }
@@ -152,9 +193,14 @@ async function visible(as: Caller, table: string, shopId: string): Promise<numbe
   return row?.n ?? -1;
 }
 
+/** Tables only the server's services read: no API role has a grant. */
+const SERVICE_ONLY = ['outbox'];
+
 async function matrix(as: Caller): Promise<Record<string, { own: number; other: number }>> {
   const out: Record<string, { own: number; other: number }> = {};
-  for (const t of shopTables) out[t] = { own: await visible(as, t, a.shop.shopId), other: await visible(as, t, b.shop.shopId) };
+  for (const t of shopTables.filter((x) => !SERVICE_ONLY.includes(x))) {
+    out[t] = { own: await visible(as, t, a.shop.shopId), other: await visible(as, t, b.shop.shopId) };
+  }
   return out;
 }
 
@@ -170,8 +216,19 @@ describe('row level security', () => {
         'unit_imeis', 'unit_costs', 'unit_events', 'stock_movements', 'stock_movement_costs', 'stock_levels',
         'goods_receipts', 'goods_receipt_lines', 'stocktakes', 'stocktake_lines', 'stocktake_counts', 'stocktake_scans',
         'stock_adjustments', 'import_batches',
+        // M2
+        'shifts', 'shift_counts', 'cash_movements', 'sales', 'parked_carts', 'tax_documents', 'tax_document_lines',
+        'line_costs', 'payments', 'unit_sales', 'zatca_documents', 'outbox', 'messages', 'daily_stats',
       ]),
     );
+  });
+
+  it("the outbox is the services' alone: no member reads it", async () => {
+    for (const caller of [a.shop.owner, a.manager.caller, a.cashier.caller]) {
+      await expect(db().sqlAs(caller, 'select 1 from app.outbox limit 1')).rejects.toMatchObject({ code: '42501' });
+    }
+    const [row] = await db().sql<{ n: number }>('select count(*)::int as n from app.outbox where shop_id = $1', [a.shop.shopId]);
+    expect(row?.n).toBeGreaterThan(0);
   });
 
   it('the owner sees every row of the shop and none of another', async () => {
@@ -187,7 +244,7 @@ describe('row level security', () => {
       perm === 'audit'
         ? t === 'audit_events'
         : perm === 'cost'
-          ? ['variant_costs', 'unit_costs', 'stock_movement_costs'].includes(t)
+          ? ['variant_costs', 'unit_costs', 'stock_movement_costs', 'line_costs'].includes(t)
           : ['billing_events', 'subscription_invoices'].includes(t);
     for (const [member, hidden] of [
       [a.manager, ['billing']],
@@ -284,6 +341,9 @@ describe('branches', () => {
   const DOCUMENTS = [
     'audit_events', 'goods_receipt_lines', 'goods_receipts', 'import_batches', 'stock_adjustments',
     'stock_movement_costs', 'stock_movements', 'stocktake_counts', 'stocktake_lines', 'stocktake_scans', 'stocktakes',
+    // M2 (D32)
+    'cash_movements', 'daily_stats', 'line_costs', 'messages', 'parked_carts', 'payments', 'sales', 'shift_counts',
+    'shifts', 'tax_document_lines', 'tax_documents', 'unit_sales', 'zatca_documents',
   ];
   let branchTables: string[];
   let limitedManager: Member;
@@ -405,6 +465,24 @@ describe('branches', () => {
     });
     expect(found.data.results).toEqual([expect.objectContaining({ type: 'unit', id: a.branch2.unitId, branch_id: a.branch2.id })]);
     expect((await list('list_units', { q: a.branch2.imei })).map((u) => u.id)).toEqual([a.branch2.unitId]);
+
+    // M2 (D32): the sales ledger and the shifts of branch 1 only.
+    for (const params of [{}, mine]) {
+      const docs = await list('list_sales_documents', params);
+      expect(docs.map((d) => d.id)).toEqual([a.documentId]);
+    }
+    await expectError(query(db(), as, 'list_sales_documents', shopId, theirs), 'branch_not_allowed');
+    await expectError(query(db(), as, 'get_document', shopId, { document_id: a.branch2.documentId }), 'not_found', {
+      entity: 'document',
+    });
+    await expectError(query(db(), as, 'get_shift', shopId, { shift_id: a.branch2.shiftId }), 'not_found', { entity: 'shift' });
+    await expectError(
+      command(db(), as, 'submit_shift_count', shopId, { shift_id: a.branch2.shiftId, counts: [{ tender: 'cash', counted: 0 }] }),
+      'branch_not_allowed',
+    );
+    expect((await query(db(), a.manager.caller, 'get_document', shopId, { document_id: a.branch2.documentId })).data).toBeTruthy();
+    const today = await query<{ open_shifts: { id: string }[] }>(db(), as, 'get_today', shopId, { all_branches: true });
+    expect(today.data.open_shifts.map((x) => x.id)).toEqual([a.shiftId]);
   });
 });
 
@@ -485,6 +563,26 @@ describe('ids from another shop', () => {
       ['start_stocktake', 'command', { scope: { kind: 'variants', ids: [b.chargerId] } }, 'variant'],
       ['record_stocktake_counts', 'command', { stocktake_id: b.stocktakeId, counts: [] }, 'stocktake'],
       ['cancel_stocktake', 'command', { stocktake_id: b.stocktakeId, reason: 'x' }, 'stocktake'],
+      // M2
+      ['get_document', 'query', { document_id: b.documentId }, 'document'],
+      ['get_shift', 'query', { shift_id: b.shiftId }, 'shift'],
+      ['price_cart', 'query', { branch_id: a.shop.branchId, lines: [{ variant_id: b.chargerId, qty: 1 }] }, 'variant'],
+      ['get_pos_context', 'query', { branch_id: a.shop.branchId, register_id: b.registerId }, 'register'],
+      ['save_register', 'command', { register_id: b.registerId, name: 'x' }, 'register'],
+      ['open_shift', 'command', { register_id: b.registerId, opening_counted: 0 }, 'register'],
+      ['record_cash_movement', 'command', { shift_id: b.shiftId, type: 'paid_in', amount: 1, reason: 'x' }, 'shift'],
+      ['park_cart', 'command', { lines: [{ variant_id: b.chargerId, qty: 1 }] }, 'variant'],
+      ['discard_parked_cart', 'command', { parked_cart_id: b.cartId }, 'parked_cart'],
+      ['complete_sale', 'command', {
+        register_id: b.registerId, lines: [{ variant_id: a.chargerId, qty: 1 }], payments: [], invoice: { subtype: 'simplified' },
+      }, 'register'],
+      ['complete_sale', 'command', {
+        register_id: a.registerId, lines: [{ variant_id: b.chargerId, qty: 1 }], payments: [], invoice: { subtype: 'simplified' },
+      }, 'variant'],
+      ['send_receipt', 'command', { document_id: b.documentId, channel: 'whatsapp', phone: '0551234567' }, 'document'],
+      ['submit_shift_count', 'command', { shift_id: b.shiftId, counts: [{ tender: 'cash', counted: 0 }] }, 'shift'],
+      ['request_shift_recount', 'command', { shift_id: b.shiftId, reason: 'x' }, 'shift'],
+      ['close_shift', 'command', { shift_id: b.shiftId, float_kept: 0 }, 'shift'],
     ];
     for (const [name, kind, params, entity] of cases) {
       const call =
