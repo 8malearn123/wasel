@@ -209,7 +209,8 @@ create table app.attachments (
   shop_id uuid not null references app.shops (id),
   kind text not null check (kind in ('photo', 'evidence', 'signature', 'document', 'logo')),
   entity_type text not null
-    check (entity_type in ('product', 'unit', 'repair_ticket', 'trade_in', 'stock_adjustment', 'expense', 'shop')),
+    check (entity_type in (
+      'product', 'unit', 'repair_ticket', 'trade_in', 'stock_adjustment', 'cash_movement', 'expense', 'shop')),
   entity_id uuid,
   storage_path text not null,
   sha256 text not null check (sha256 ~ '^[0-9a-f]{64}$'),

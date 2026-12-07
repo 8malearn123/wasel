@@ -773,7 +773,7 @@ begin
   if ctx.replay is not null then return ctx.replay; end if;
   perform private.require_writable();
   v_entity_type := private.get_enum(p, 'entity_type', true,
-    array['product', 'unit', 'repair_ticket', 'trade_in', 'stock_adjustment', 'expense', 'shop']);
+    array['product', 'unit', 'repair_ticket', 'trade_in', 'stock_adjustment', 'cash_movement', 'expense', 'shop']);
   if lower(coalesce(p ->> 'kind', '')) in (
     'id_document', 'id', 'id_card', 'id_image', 'identity', 'national_id', 'iqama', 'passport'
   ) then
@@ -794,6 +794,11 @@ begin
     when 'stock_adjustment' then
       perform private.require_feature('inventory');
       perform private.require_perm('inventory.adjust');
+    when 'cash_movement' then
+      -- The receipt of a paid-out (M2). shift.cash_move has a limit, checked
+      -- by record_cash_movement on the amount; here any grant of it will do.
+      perform private.require_feature('pos');
+      perform private.require_any_perm(array['shift.cash_move']);
     when 'repair_ticket' then
       -- The handover signature serves deliver_repair and
       -- close_repair_unrepaired, which work after the add-on ends («تصفية»).
