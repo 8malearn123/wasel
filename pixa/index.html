@@ -4,15 +4,28 @@
     <meta charset="UTF-8" />
     <!-- viewport-fit=cover: the iPhone's safe-area insets reach the CSS (base.css), so sheets and toasts clear the home indicator. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- The browser's own surfaces before the CSS loads: the canvas, and the toolbar in the page's surface color (src/design/theme.ts). -->
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F1F1F5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141319" media="(prefers-color-scheme: dark)" />
+    <!-- PIXA's only inline script: a Content-Security-Policy allows it by its hash (src/design/README.md). -->
     <script>
-      // The language of an earlier visit (src/i18n/store.ts), set before the first paint.
+      // The language (src/i18n/store.ts) and theme (src/design/theme.ts) of an earlier visit, set before the first paint.
       try {
         if (localStorage.getItem('pixa2:lang') === 'en') {
           document.documentElement.lang = 'en';
           document.documentElement.dir = 'ltr';
         }
+        const theme = localStorage.getItem('pixa2:theme');
+        if (theme === 'light' || theme === 'dark') {
+          document.documentElement.setAttribute('data-theme', theme);
+          document.querySelector('meta[name="color-scheme"]').content = theme;
+          for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+            meta.content = theme === 'dark' ? '#141319' : '#F1F1F5';
+          }
+        }
       } catch {
-        // Storage is blocked: PIXA opens in Arabic.
+        // Storage is blocked: PIXA opens in Arabic, in the system's theme.
       }
     </script>
     <link rel="icon" type="image/png" href="/brand/favicon-64.png" />

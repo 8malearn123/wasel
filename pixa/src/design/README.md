@@ -53,8 +53,21 @@ Navy stays the darkest layer, so money surfaces still read as «the navy».
 
 - The theme follows the system until chosen. `setThemeChoice('dark')` sets
   `data-theme="dark"` on `<html>` and keeps it in localStorage
-  (`pixa2:theme`); `'system'` removes both. `main.tsx` applies the stored
-  choice before the first render.
+  (`pixa2:theme`); `'system'` removes both. The browser's own surfaces turn
+  with it: `color-scheme` (the canvas) and `theme-color` (the toolbar, in the
+  page's `surface`).
+- **Before the first paint**, index.html's one inline script applies a stored
+  choice (and the language), so a dark choice on a light system never shows
+  a light frame. It repeats `THEME_STORAGE_KEY` and `themeColors` from
+  `theme.ts`; `scripts/boot-script.test.ts` fails when they disagree.
+  `main.tsx` applies the choice again, in case the script did not run.
+- **CSP:** a Content-Security-Policy without `'unsafe-inline'` blocks that
+  script unless it lists its hash: `script-src 'self' 'sha256-…'`, the
+  SHA-256 of the script's text exactly as served in `dist/v2/index.html`
+  (`openssl dgst -sha256 -binary | openssl base64`). Any edit to the script
+  changes the hash, so the policy must change with it. If it is blocked, the
+  page still works: the theme and language apply when `main.tsx` runs, a
+  frame late.
 - Components never need `dark:`: the tokens switch by themselves. The `dark:`
   variant exists (it follows `data-theme`, then the system) for the rare
   exception, like the two logo files on the home page.

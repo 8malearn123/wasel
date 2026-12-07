@@ -8,7 +8,9 @@ import './index.css';
 const container = document.getElementById('root');
 if (!container) throw new Error('PIXA: #root is missing from index.html');
 
-// A theme chosen in an earlier visit, before the first paint of the app.
+// A theme chosen in an earlier visit. index.html's script has set it before
+// the first paint; this repeats it in case a Content-Security-Policy blocked
+// that script.
 applyThemeChoice(readThemeChoice());
 
 // The language of an earlier visit, its catalog loaded, so the first render
