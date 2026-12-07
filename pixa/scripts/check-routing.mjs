@@ -4,7 +4,8 @@
  *
  * Serves the repo's dist/ with ../vercel.json compiled by @vercel/routing-utils,
  * the package Vercel itself uses to compile vercel.json, in Vercel's order:
- * header rules, then the filesystem, then the rewrites in order, then 404.
+ * redirects, header rules, then the filesystem, then the rewrites in order,
+ * then 404.
  * Then it requests the URLs both apps depend on.
  *
  *   node scripts/check-routing.mjs                      run the checks
@@ -213,13 +214,17 @@ function assertBuilt() {
   }
 }
 
-/** @param {string} origin @param {string} urlPath @param {'GET' | 'HEAD'} [method] HEAD for large files */
+/**
+ * One request, its redirect not followed: a URL that should be served must not move.
+ * @param {string} origin @param {string} urlPath @param {'GET' | 'HEAD'} [method] HEAD for large files
+ */
 async function get(origin, urlPath, method = 'GET') {
-  const response = await fetch(origin + urlPath, { method });
+  const response = await fetch(origin + urlPath, { method, redirect: 'manual' });
   return {
     status: response.status,
     type: response.headers.get('content-type') ?? '',
     cache: response.headers.get('cache-control') ?? '',
+    location: response.headers.get('location') ?? '',
     body: await response.text(),
   };
 }
@@ -256,10 +261,13 @@ async function runChecks() {
       const r = await get(server.origin, url);
       check(`${url} serves v1's index.html`, r.status === 200 && r.body === v1Html, `status ${r.status}`);
     }
-    for (const url of ['/v2', '/v2/', '/v2/pos/a/b']) {
+    for (const url of ['/v2/', '/v2/pos/a/b']) {
       const r = await get(server.origin, url);
       check(`${url} serves v2's index.html`, r.status === 200 && r.body === v2Html, `status ${r.status}`);
     }
+    // The bare address is outside the service worker's scope (/v2/), so it moves there for good.
+    const bare = await get(server.origin, '/v2');
+    check('/v2 redirects for good (308) to /v2/', bare.status === 308 && bare.location === '/v2/', `status ${bare.status}, location "${bare.location}"`);
 
     const assets = [
       { app: 'v1', url: firstAsset(v1Html, /src="(\/assets\/[^"]+\.js)"/), type: /^application\/javascript/ },

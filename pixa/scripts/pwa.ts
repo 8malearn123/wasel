@@ -1,4 +1,4 @@
-import type { Plugin } from 'vite';
+import type { Plugin, Rolldown } from 'vite';
 import { VitePWA, type ManifestOptions } from 'vite-plugin-pwa';
 import type { ManifestEntry, RuntimeCaching } from 'workbox-build';
 import { palette } from '../src/design/tokens.ts';
@@ -17,6 +17,8 @@ import { ar } from '../src/i18n/catalogs/ar.ts';
  *   loads (PGlite's file systems), WebAssembly, `.data`, the snapshot,
  *   anything under `/v2/demo/`. They are cached on first use, cache-first,
  *   and only when the demo asks for them (`isPrecached`).
+ * - Nor are the dev pages' (`/v2/dev/*`, `devOnlyFiles`): cached on first use
+ *   like the demo's.
  * - Navigations under `/v2/` fall back to the precached `index.html`
  *   offline, as Vercel's rewrite does online.
  * - Requests to other origins are not cached at all.
@@ -43,42 +45,96 @@ const DEMO_NAMES = /(?:^|[._-])(?:pglite|postgres|initdb|snapshot|worker)(?:[._-
 /**
  * Whether a file of dist/v2 belongs in the precache: the app shell, not the
  * demo's weight. `url` as Workbox lists it (`assets/index-abc.js`), or with
- * `/v2/` in front; `workerFiles`, the files a web worker brought to the
- * build (`workerOutputs`), as paths in dist/v2.
+ * `/v2/` in front; `leftOut`, files of the bundle left out whatever their
+ * names (`leftOutOfPrecache`), as paths in dist/v2.
  */
-export function isPrecached(url: string, workerFiles: ReadonlySet<string> = new Set()): boolean {
+export function isPrecached(url: string, leftOut: ReadonlySet<string> = new Set()): boolean {
   const path = (url.split(/[?#]/)[0] ?? '').replace(/^\/?(?:v2\/)?/, '');
-  if (path.startsWith('demo/') || workerFiles.has(path)) return false;
+  if (path.startsWith('demo/') || leftOut.has(path)) return false;
   if (HEAVY_EXTENSIONS.some((extension) => path.toLowerCase().endsWith(extension))) return false;
   const name = path.split('/').at(-1) ?? '';
   return !DEMO_NAMES.test(name);
 }
 
 /** Workbox's last say on the precache list: what globbing and the plugin add both pass through it. */
-export function precacheFilter(workerFiles: ReadonlySet<string> = new Set()) {
+export function precacheFilter(leftOut: ReadonlySet<string> = new Set()) {
   return <T extends ManifestEntry>(entries: T[]): { manifest: T[]; warnings: string[] } => ({
-    manifest: entries.filter((entry) => isPrecached(entry.url, workerFiles)),
+    manifest: entries.filter((entry) => isPrecached(entry.url, leftOut)),
     warnings: [],
   });
 }
 
 /**
- * Collects, into `files`, the JavaScript a web worker brought to the build:
- * the database worker and the chunks only it loads, whatever their names
- * (`opfs-ahp-…js`, PGlite's file systems). Vite adds a worker's output to
- * the app's bundle as assets, where the app's own code is chunks. Read by
- * the precache filter once the bundle is written.
+ * The JavaScript a web worker brought to the build: the database worker and
+ * the chunks only it loads, whatever their names (`opfs-ahp-…js`, PGlite's
+ * file systems). Vite adds a worker's output to the app's bundle as assets,
+ * where the app's own code is chunks.
  */
-export function workerOutputs(files: Set<string>): Plugin {
+export function workerFiles(bundle: Rolldown.OutputBundle): string[] {
+  return Object.values(bundle).flatMap((output) => (output.type === 'asset' && output.fileName.endsWith('.js') ? [output.fileName] : []));
+}
+
+/** Where the dev pages live (`/v2/dev/*`: the design gallery, the demo's page). */
+const DEV_PAGES = /\/src\/app\/dev\//;
+
+/**
+ * What only the dev pages load: the chunks their lazy entries reach, less
+ * those the app reaches without passing through them, with the CSS and
+ * assets only those chunks import. A lazy entry is a dev page when its
+ * module lives in src/app/dev/. What of src/app/dev/ the app itself needs
+ * (the fixtures) it imports statically, so it is never such an entry.
+ */
+export function devOnlyFiles(bundle: Rolldown.OutputBundle): string[] {
+  const chunks = new Map<string, Rolldown.OutputChunk>();
+  for (const output of Object.values(bundle)) if (output.type === 'chunk') chunks.set(output.fileName, output);
+  const isDevPage = (chunk: Rolldown.OutputChunk) => chunk.isDynamicEntry && DEV_PAGES.test(chunk.facadeModuleId ?? '');
+
+  /** The chunks reachable from `roots`, by static and dynamic imports, not entering `stopAt`. */
+  function reach(roots: readonly Rolldown.OutputChunk[], stopAt: (chunk: Rolldown.OutputChunk) => boolean): Set<string> {
+    const seen = new Set<string>();
+    const queue = [...roots];
+    for (let chunk = queue.pop(); chunk !== undefined; chunk = queue.pop()) {
+      if (seen.has(chunk.fileName)) continue;
+      seen.add(chunk.fileName);
+      for (const next of [...chunk.imports, ...chunk.dynamicImports]) {
+        const found = chunks.get(next);
+        if (found !== undefined && !stopAt(found)) queue.push(found);
+      }
+    }
+    return seen;
+  }
+
+  const all = [...chunks.values()];
+  const app = reach(
+    all.filter((chunk) => chunk.isEntry),
+    isDevPage,
+  );
+  const devChunks = [...reach(all.filter(isDevPage), () => false)].filter((file) => !app.has(file));
+  /** What the given chunks import besides code: their CSS and assets. */
+  const importedBy = (files: Iterable<string>) =>
+    new Set(
+      [...files].flatMap((file) => {
+        const metadata = chunks.get(file)?.viteMetadata;
+        return [...(metadata?.importedCss ?? []), ...(metadata?.importedAssets ?? [])];
+      }),
+    );
+  const appImports = importedBy(app);
+  return [...devChunks, ...[...importedBy(devChunks)].filter((file) => !appImports.has(file))];
+}
+
+/**
+ * Collects, into `files`, what the precache leaves out whatever its name: a
+ * worker's files and the dev pages'. Read by the precache filter once the
+ * bundle is written.
+ */
+export function leftOutOfPrecache(files: Set<string>): Plugin {
   return {
-    name: 'pixa:worker-outputs',
+    name: 'pixa:left-out-of-precache',
     apply: 'build',
     enforce: 'post',
     generateBundle(_options, bundle) {
       files.clear();
-      for (const output of Object.values(bundle)) {
-        if (output.type === 'asset' && output.fileName.endsWith('.js')) files.add(output.fileName);
-      }
+      for (const file of [...workerFiles(bundle), ...devOnlyFiles(bundle)]) files.add(file);
     },
   };
 }
@@ -119,7 +175,11 @@ export const runtimeCaching: RuntimeCaching[] = [
   },
 ];
 
-/** The web app manifest: the app's names from the Arabic catalog, its icons from public/brand. */
+/**
+ * The web app manifest: the app's names from the Arabic catalog, its icons
+ * from public/brand. The rounded icons for every use but one: Android's mask
+ * takes the square one, navy to its edges, the mark inside its safe circle.
+ */
 export const manifest: Partial<ManifestOptions> = {
   id: PWA_BASE,
   name: ar.shell.app.name,
@@ -139,15 +199,16 @@ export const manifest: Partial<ManifestOptions> = {
     { src: `${PWA_BASE}brand/app-icon-180.png`, sizes: '180x180', type: 'image/png', purpose: 'any' },
     { src: `${PWA_BASE}brand/app-icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
     { src: `${PWA_BASE}brand/app-icon-1024.png`, sizes: '1024x1024', type: 'image/png', purpose: 'any' },
+    { src: `${PWA_BASE}brand/app-icon-square-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ],
 };
 
 export function pwa(): Plugin[] {
-  const workerFiles = new Set<string>();
-  return [workerOutputs(workerFiles), ...pwaPlugin(workerFiles)];
+  const leftOut = new Set<string>();
+  return [leftOutOfPrecache(leftOut), ...pwaPlugin(leftOut)];
 }
 
-function pwaPlugin(workerFiles: ReadonlySet<string>): Plugin[] {
+function pwaPlugin(leftOut: ReadonlySet<string>): Plugin[] {
   return VitePWA({
     strategies: 'generateSW',
     registerType: 'prompt',
@@ -162,7 +223,7 @@ function pwaPlugin(workerFiles: ReadonlySet<string>): Plugin[] {
     workbox: {
       cacheId: 'pixa2',
       globPatterns: PRECACHE_GLOBS,
-      manifestTransforms: [precacheFilter(workerFiles)],
+      manifestTransforms: [precacheFilter(leftOut)],
       navigateFallback: 'index.html',
       navigateFallbackAllowlist: [/^\/v2\//],
       navigateFallbackDenylist: [/^\/v2\/(?:assets|demo)\//],

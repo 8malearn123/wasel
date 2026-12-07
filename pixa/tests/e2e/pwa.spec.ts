@@ -22,6 +22,14 @@ test('the manifest installs /v2/ under its own scope, named from the catalog', a
     dir: 'rtl',
     name: 'PIXA',
   });
+
+  // The home screen's icons: square, navy to the edges, for Android's mask and for iOS.
+  expect(manifest.icons).toContainEqual({ src: '/v2/brand/app-icon-square-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' });
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/v2/brand/app-icon-square-180.png');
+  for (const icon of ['/v2/brand/app-icon-square-512.png', '/v2/brand/app-icon-square-180.png']) {
+    const file = await request.get(icon);
+    expect([file.status(), file.headers()['content-type']], icon).toEqual([200, 'image/png']);
+  }
 });
 
 test('the service worker keeps to /v2/, precaches the shell but not the demo, and opens /v2/ offline', async ({ page, context, baseURL }) => {
@@ -47,6 +55,9 @@ test('the service worker keeps to /v2/, precaches the shell but not the demo, an
   // Nothing of the demo's: its files, WebAssembly, the database worker and PGlite's file systems.
   const demo = /^\/v2\/demo\/|\.(?:wasm|data)$|\/(?:leader\.worker|opfs-ahp|memfs2opfs|nodefs)-/;
   expect(cached.paths.filter((path) => demo.test(path))).toEqual([]);
+  // Nor the dev pages' (/v2/dev/*): the gallery, its demos, the demo's page.
+  const dev = /\/(?:gallery-page|foundations|lists-demo|surfaces-demo|demo-page)-/;
+  expect(cached.paths.filter((path) => dev.test(path))).toEqual([]);
 
   // The next load is the worker's; then, offline, any address under /v2/ still opens.
   await page.reload();

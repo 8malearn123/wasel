@@ -36,6 +36,14 @@ test('/v2/ opens where the owner starts, with no console errors and no failed re
   expect(problems).toEqual([]);
 });
 
+test('/v2 without its slash moves to /v2/, inside the service worker’s scope', async ({ page }) => {
+  const response = await page.goto('/v2');
+
+  expect(response?.request().redirectedFrom()?.url()).toMatch(/\/v2$/);
+  await expect(page).toHaveURL(/\/v2\/today$/);
+  await expect(page.getByRole('heading', { level: 1, name: START })).toBeVisible();
+});
+
 test('a deep link renders the in-app 404 page, inside the frame', async ({ page }) => {
   const problems = watchForProblems(page);
   const response = await page.goto('/v2/x/y');
