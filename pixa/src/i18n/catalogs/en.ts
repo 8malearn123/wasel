@@ -1117,6 +1117,8 @@ export const en: Catalog = {
       conditionGrade: '{condition}, grade {grade}',
       in: 'At {branch}',
       price: 'Selling price',
+      listedPrice: 'Listed price',
+      soldPriceOn: 'What it sold for is on its invoice',
       cost: 'Cost',
       costOfNew: 'Its option’s average cost',
       costOfOwn: 'What this device cost',

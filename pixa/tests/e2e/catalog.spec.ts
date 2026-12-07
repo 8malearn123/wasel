@@ -13,7 +13,7 @@ import {
   USED_IPHONE,
   WRONG_CHECK,
 } from './catalog-support';
-import { actAs, blockingViolations, OPENING, queryDemo, runDemoTool, watchForErrors } from './support';
+import { actAs, blockingViolations, OPENING, queryDemo, runDemoTool, smallTargets, watchForErrors } from './support';
 
 /*
  * M1's catalog and devices on the demo (docs/design/ia.md, «المخزون»): one
@@ -129,6 +129,9 @@ test.describe('the catalog and the devices', () => {
       await expect(life.getByText('بِيع في فرع العليا')).toBeVisible();
       await expect(life.getByText(/^الفاتورة /)).toBeVisible();
       await expect(life.getByText('لم يُبع بعد')).toHaveCount(0);
+      // Sold, perhaps for less: its price is the one it was listed at, and the invoice has the rest.
+      await expect(page.getByText('السعر المعروض', { exact: true })).toBeVisible();
+      await expect(page.getByText('سعر بيعه في فاتورته')).toBeVisible();
       await expect(page.getByRole('button', { name: 'صحّح الـIMEI' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'عدّل الجهاز' })).toHaveCount(0);
     });
@@ -138,6 +141,7 @@ test.describe('the catalog and the devices', () => {
     await test.step('its page: the price and its own cost, its numbers, its receipt in its life', async () => {
       await expect(title(page, /iPhone 13/)).toBeVisible();
       await expect(page.getByText(/^مستعمل، الدرجة \u2068?B\u2069?$/)).toBeVisible();
+      await expect(page.getByText('سعر البيع', { exact: true })).toBeVisible();
       await expect(page.getByText('تكلفة هذا الجهاز بعينه')).toBeVisible();
       const life = page.getByRole('region', { name: 'سيرة الجهاز' });
       await expect(life.getByText('استُلم في فرع العليا')).toBeVisible();
@@ -356,23 +360,6 @@ test.describe('the catalog and the devices', () => {
     await expect(rowsOf(page, 'الأجهزة').nth(2)).toBeInViewport();
   });
 });
-
-/** Every control on screen smaller than 44px either way (as tests/e2e/frame.spec.ts counts them). */
-function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const controls = document.querySelectorAll<HTMLElement>(
-      'a[href], button, input:not([type="hidden"]):not(.sr-only):not([aria-hidden="true"]), select, [role="option"], [role="menuitem"]',
-    );
-    return [...controls]
-      .filter((control) => control.getClientRects().length > 0 && !control.classList.contains('sr-only'))
-      .map((control) => ({ control, box: control.getBoundingClientRect() }))
-      .filter(({ box }) => box.height < 44 || box.width < 44)
-      .map(
-        ({ control, box }) =>
-          `${control.tagName.toLowerCase()} «${control.getAttribute('aria-label') ?? control.textContent?.trim() ?? ''}» ${Math.round(box.width)}×${Math.round(box.height)}`,
-      );
-  });
-}
 
 for (const size of [
   { width: 390, height: 844 },

@@ -153,14 +153,25 @@ function UnitPage({ detail, back }: { detail: UnitDetail; back: { to: string; la
   );
 }
 
-/** The device's price on the money surface, and its cost for cost.view (D9: a new one at its option's average). */
+/**
+ * The device's price on the money surface, and its cost for cost.view (D9: a
+ * new one at its option's average). Once it has left the shop the price is
+ * the one it was listed at: a sold one may have gone for less, and what it
+ * sold for is on its invoice, not in get_unit.
+ */
 function UnitMoney({ unit, showCost }: { unit: UnitDetail['unit']; showCost: boolean }) {
   const { t } = useI18n();
   const cost = showCost ? unit.cost : null;
+  const gone = GONE.has(unit.status);
   return (
     <MoneySurface as="div">
       <dl className="flex flex-col gap-4">
-        <StatTile size="lg" label={t('inventory.unit.price')} value={<Money halalas={unit.price} decimals="always" />} />
+        <StatTile
+          size="lg"
+          label={gone ? t('inventory.unit.listedPrice') : t('inventory.unit.price')}
+          value={<Money halalas={unit.price} decimals="always" />}
+          detail={unit.status === 'sold' ? t('inventory.unit.soldPriceOn') : undefined}
+        />
         {cost !== null ? (
           <StatTile
             label={t('inventory.unit.cost')}

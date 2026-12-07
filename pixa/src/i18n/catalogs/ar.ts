@@ -1476,6 +1476,10 @@ export const ar = {
       conditionGrade: '{condition}، الدرجة {grade}',
       in: 'في {branch}',
       price: 'سعر البيع',
+      /** The price of a device that has left the shop: what it was listed at. */
+      listedPrice: 'السعر المعروض',
+      /** Under a sold device's listed price: it may have sold for less. */
+      soldPriceOn: 'سعر بيعه في فاتورته',
       cost: 'التكلفة',
       /** Under the cost of a new device: its option's average (D9). */
       costOfNew: 'متوسط تكلفة خياره',
