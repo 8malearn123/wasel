@@ -3,8 +3,9 @@
 -- 1.15, 3.8, 3.9 and section 4 M1). The endpoints are in the next files.
 --
 -- Every row carries shop_id and points to its parents by (id, shop_id), so
--- no row can reach into another shop (invariant 13). Costs live in their own
--- tables, readable with cost.view only (invariant 12). The ledgers
+-- no row can reach into another shop (invariant 13). A document's rows also
+-- carry its branch_id, read by the branch's members only (2.3). Costs live in
+-- their own tables, readable with cost.view only (invariant 12). The ledgers
 -- (stock_movements, unit_events) are append-only; stock_levels and
 -- variant_costs are projections that the commands keep in step with them.
 
@@ -253,7 +254,7 @@ create table app.stock_movements (
   reason text check (reason ~ '^[a-z_]{1,40}$'),
   member_id uuid,
   at timestamptz not null default private.clock_now(),
-  unique (id, shop_id),
+  unique (id, shop_id, branch_id),
   foreign key (variant_id, shop_id) references app.variants (id, shop_id),
   foreign key (branch_id, shop_id) references app.branches (id, shop_id),
   foreign key (unit_id, shop_id) references app.device_units (id, shop_id),
@@ -269,8 +270,9 @@ create index stock_movements_unit on app.stock_movements (unit_id) where unit_id
 create table app.stock_movement_costs (
   movement_id uuid primary key,
   shop_id uuid not null,
+  branch_id uuid not null,
   unit_cost bigint not null check (unit_cost >= 0),
-  foreign key (movement_id, shop_id) references app.stock_movements (id, shop_id)
+  foreign key (movement_id, shop_id, branch_id) references app.stock_movements (id, shop_id, branch_id)
 );
 create index stock_movement_costs_shop on app.stock_movement_costs (shop_id);
 
@@ -295,6 +297,9 @@ create index stock_levels_shop on app.stock_levels (shop_id, branch_id);
 -- Documents: goods receipts, stock adjustments, stocktakes, imports. The
 -- commands write a document's movements before its row: its number is taken
 -- last (1.11), so its id is made first and the movements point to it.
+-- A document's lines carry its branch_id, which the foreign keys hold equal
+-- to the document's: row level security shows them to the branch's members
+-- (2.3), as it does the stock movements.
 -- ---------------------------------------------------------------------------
 create table app.goods_receipts (
   id uuid primary key,
@@ -309,7 +314,7 @@ create table app.goods_receipts (
   note text check (char_length(note) <= 500),
   member_id uuid not null,
   at timestamptz not null default private.clock_now(),
-  unique (id, shop_id),
+  unique (id, shop_id, branch_id),
   unique (shop_id, receipt_no),
   foreign key (branch_id, shop_id) references app.branches (id, shop_id),
   foreign key (member_id, shop_id) references app.memberships (id, shop_id)
@@ -322,12 +327,13 @@ create table app.goods_receipt_lines (
   id uuid primary key,
   receipt_id uuid not null,
   shop_id uuid not null,
+  branch_id uuid not null,
   line_no int not null check (line_no >= 1),
   variant_id uuid not null,
   qty int not null check (qty >= 1),
   po_line_id uuid,
   unique (receipt_id, line_no),
-  foreign key (receipt_id, shop_id) references app.goods_receipts (id, shop_id),
+  foreign key (receipt_id, shop_id, branch_id) references app.goods_receipts (id, shop_id, branch_id),
   foreign key (variant_id, shop_id) references app.variants (id, shop_id)
 );
 create index goods_receipt_lines_shop on app.goods_receipt_lines (shop_id);
@@ -347,7 +353,7 @@ create table app.stocktakes (
   applied_at timestamptz,
   canceled_at timestamptz,
   cancel_reason text check (char_length(cancel_reason) between 1 and 500),
-  unique (id, shop_id),
+  unique (id, shop_id, branch_id),
   unique (shop_id, stocktake_no),
   foreign key (branch_id, shop_id) references app.branches (id, shop_id),
   foreign key (started_by, shop_id) references app.memberships (id, shop_id),
@@ -365,6 +371,7 @@ create table app.stocktake_lines (
   id uuid primary key default gen_random_uuid(),
   stocktake_id uuid not null,
   shop_id uuid not null,
+  branch_id uuid not null,
   variant_id uuid not null,
   snapshot_expected int not null check (snapshot_expected >= 0),
   expected int check (expected >= 0),
@@ -373,8 +380,8 @@ create table app.stocktake_lines (
   missing_unit_ids uuid[] not null default '{}',
   found_unit_ids uuid[] not null default '{}',
   unique (stocktake_id, variant_id),
-  unique (id, shop_id),
-  foreign key (stocktake_id, shop_id) references app.stocktakes (id, shop_id),
+  unique (id, shop_id, branch_id),
+  foreign key (stocktake_id, shop_id, branch_id) references app.stocktakes (id, shop_id, branch_id),
   foreign key (variant_id, shop_id) references app.variants (id, shop_id),
   check ((expected is null) = (counted is null) and (counted is null) = (variance is null)),
   check (variance is null or variance = counted - expected)
@@ -387,10 +394,11 @@ create table app.stocktake_counts (
   line_id uuid not null,
   member_id uuid not null,
   shop_id uuid not null,
+  branch_id uuid not null,
   qty int not null check (qty between 0 and 1000000),
   at timestamptz not null default private.clock_now(),
   primary key (line_id, member_id),
-  foreign key (line_id, shop_id) references app.stocktake_lines (id, shop_id),
+  foreign key (line_id, shop_id, branch_id) references app.stocktake_lines (id, shop_id, branch_id),
   foreign key (member_id, shop_id) references app.memberships (id, shop_id)
 );
 create index stocktake_counts_shop on app.stocktake_counts (shop_id);
@@ -401,12 +409,13 @@ create table app.stocktake_scans (
   id uuid primary key default gen_random_uuid(),
   stocktake_id uuid not null,
   shop_id uuid not null,
+  branch_id uuid not null,
   imei text check (imei ~ '^[0-9]{15}$'),
   serial_no text check (serial_no ~ '^\S{1,64}$'),
   unit_id uuid,
   member_id uuid not null,
   at timestamptz not null default private.clock_now(),
-  foreign key (stocktake_id, shop_id) references app.stocktakes (id, shop_id),
+  foreign key (stocktake_id, shop_id, branch_id) references app.stocktakes (id, shop_id, branch_id),
   foreign key (unit_id, shop_id) references app.device_units (id, shop_id),
   foreign key (member_id, shop_id) references app.memberships (id, shop_id),
   check ((imei is null) <> (serial_no is null))
@@ -433,13 +442,14 @@ create table app.stock_adjustments (
   unique (shop_id, adjustment_no),
   unique (stocktake_id),
   foreign key (branch_id, shop_id) references app.branches (id, shop_id),
-  foreign key (stocktake_id, shop_id) references app.stocktakes (id, shop_id),
+  foreign key (stocktake_id, shop_id, branch_id) references app.stocktakes (id, shop_id, branch_id),
   foreign key (member_id, shop_id) references app.memberships (id, shop_id),
   check ((reason = 'stocktake') = (stocktake_id is not null))
 );
 create index stock_adjustments_shop on app.stock_adjustments (shop_id, at desc);
 
--- import_batch in commit mode: what one file made.
+-- import_batch in commit mode: what one file made. branch_id: the branch of
+-- an opening stock import (and its receipt's); none for the catalog's.
 create table app.import_batches (
   id uuid primary key default gen_random_uuid(),
   shop_id uuid not null references app.shops (id),
@@ -451,8 +461,10 @@ create table app.import_batches (
   member_id uuid not null,
   at timestamptz not null default private.clock_now(),
   foreign key (branch_id, shop_id) references app.branches (id, shop_id),
-  foreign key (receipt_id, shop_id) references app.goods_receipts (id, shop_id),
-  foreign key (member_id, shop_id) references app.memberships (id, shop_id)
+  foreign key (receipt_id, shop_id, branch_id) references app.goods_receipts (id, shop_id, branch_id),
+  foreign key (member_id, shop_id) references app.memberships (id, shop_id),
+  check ((branch_id is not null) = (kind = 'opening_stock')),
+  check (receipt_id is null or branch_id is not null)
 );
 create index import_batches_shop on app.import_batches (shop_id, at desc);
 
@@ -467,9 +479,11 @@ select private.make_append_only('app.stock_adjustments');
 select private.make_append_only('app.import_batches');
 
 -- ---------------------------------------------------------------------------
--- Row level security. Members read their shop's rows; costs need cost.view
--- (invariant 12), so they come back null to everyone else, also through the
--- SECURITY INVOKER queries.
+-- Row level security. Members read their shop's catalog, stock levels and
+-- devices with their history in every branch; its documents (receipts,
+-- adjustments, stocktakes, stock movements, imports) only in their own
+-- branches (2.3). Costs need cost.view (invariant 12), so they come back null
+-- to everyone else. The SECURITY INVOKER queries read under these rules.
 -- ---------------------------------------------------------------------------
 alter table app.categories enable row level security;
 alter table app.products enable row level security;
@@ -509,32 +523,45 @@ create policy member_read on app.unit_imeis for select to authenticated
   using (shop_id = any ((select private.my_shop_ids())::uuid[]));
 create policy member_read on app.unit_events for select to authenticated
   using (shop_id = any ((select private.my_shop_ids())::uuid[]));
-create policy member_read on app.stock_movements for select to authenticated
-  using (shop_id = any ((select private.my_shop_ids())::uuid[]));
 create policy member_read on app.stock_levels for select to authenticated
-  using (shop_id = any ((select private.my_shop_ids())::uuid[]));
-create policy member_read on app.goods_receipts for select to authenticated
-  using (shop_id = any ((select private.my_shop_ids())::uuid[]));
-create policy member_read on app.goods_receipt_lines for select to authenticated
-  using (shop_id = any ((select private.my_shop_ids())::uuid[]));
-create policy member_read on app.stocktakes for select to authenticated
-  using (shop_id = any ((select private.my_shop_ids())::uuid[]));
-create policy member_read on app.stocktake_lines for select to authenticated
-  using (shop_id = any ((select private.my_shop_ids())::uuid[]));
-create policy member_read on app.stocktake_counts for select to authenticated
-  using (shop_id = any ((select private.my_shop_ids())::uuid[]));
-create policy member_read on app.stocktake_scans for select to authenticated
-  using (shop_id = any ((select private.my_shop_ids())::uuid[]));
-create policy member_read on app.stock_adjustments for select to authenticated
-  using (shop_id = any ((select private.my_shop_ids())::uuid[]));
-create policy member_read on app.import_batches for select to authenticated
   using (shop_id = any ((select private.my_shop_ids())::uuid[]));
 create policy cost_read on app.variant_costs for select to authenticated
   using (shop_id = any ((select private.shops_with_perm('cost.view'))::uuid[]));
 create policy cost_read on app.unit_costs for select to authenticated
   using (shop_id = any ((select private.shops_with_perm('cost.view'))::uuid[]));
+
+-- The documents: in the member's branches.
+create policy member_read on app.stock_movements for select to authenticated
+  using (shop_id = any ((select private.my_shop_ids())::uuid[])
+         and branch_id = any ((select private.my_branch_ids())::uuid[]));
 create policy cost_read on app.stock_movement_costs for select to authenticated
-  using (shop_id = any ((select private.shops_with_perm('cost.view'))::uuid[]));
+  using (shop_id = any ((select private.shops_with_perm('cost.view'))::uuid[])
+         and branch_id = any ((select private.my_branch_ids())::uuid[]));
+create policy member_read on app.goods_receipts for select to authenticated
+  using (shop_id = any ((select private.my_shop_ids())::uuid[])
+         and branch_id = any ((select private.my_branch_ids())::uuid[]));
+create policy member_read on app.goods_receipt_lines for select to authenticated
+  using (shop_id = any ((select private.my_shop_ids())::uuid[])
+         and branch_id = any ((select private.my_branch_ids())::uuid[]));
+create policy member_read on app.stocktakes for select to authenticated
+  using (shop_id = any ((select private.my_shop_ids())::uuid[])
+         and branch_id = any ((select private.my_branch_ids())::uuid[]));
+create policy member_read on app.stocktake_lines for select to authenticated
+  using (shop_id = any ((select private.my_shop_ids())::uuid[])
+         and branch_id = any ((select private.my_branch_ids())::uuid[]));
+create policy member_read on app.stocktake_counts for select to authenticated
+  using (shop_id = any ((select private.my_shop_ids())::uuid[])
+         and branch_id = any ((select private.my_branch_ids())::uuid[]));
+create policy member_read on app.stocktake_scans for select to authenticated
+  using (shop_id = any ((select private.my_shop_ids())::uuid[])
+         and branch_id = any ((select private.my_branch_ids())::uuid[]));
+create policy member_read on app.stock_adjustments for select to authenticated
+  using (shop_id = any ((select private.my_shop_ids())::uuid[])
+         and branch_id = any ((select private.my_branch_ids())::uuid[]));
+-- A catalog import has no branch: the shop's.
+create policy member_read on app.import_batches for select to authenticated
+  using (shop_id = any ((select private.my_shop_ids())::uuid[])
+         and (branch_id is null or branch_id = any ((select private.my_branch_ids())::uuid[])));
 
 grant select on
   app.categories, app.products, app.product_tac_codes, app.variants, app.variant_costs, app.price_history,
@@ -703,12 +730,17 @@ $$;
 
 -- A document's number, for the ledgers that point to documents by type and
 -- id (stock_movements, unit_events). Each module adds its documents here.
+-- SECURITY DEFINER: a device's history is shop-wide (2.3), so it names
+-- documents of branches the caller cannot open; it gets their number, only
+-- in the caller's shops.
 create function private.document_no(p_type text, p_id uuid) returns text
-language sql stable set search_path = ''
+language sql stable security definer set search_path = ''
 as $$
   select case p_type
-    when 'goods_receipt' then (select r.receipt_no from app.goods_receipts r where r.id = p_id)
-    when 'stock_adjustment' then (select a.adjustment_no from app.stock_adjustments a where a.id = p_id)
+    when 'goods_receipt' then (
+      select r.receipt_no from app.goods_receipts r where r.id = p_id and r.shop_id = any (private.my_shop_ids()))
+    when 'stock_adjustment' then (
+      select a.adjustment_no from app.stock_adjustments a where a.id = p_id and a.shop_id = any (private.my_shop_ids()))
   end
 $$;
 
@@ -842,9 +874,9 @@ begin
     cross join lateral jsonb_to_record(m.value) as x(
            id uuid, branch_id uuid, variant_id uuid, unit_id uuid, bucket text, qty int, doc_line_id uuid, reason text)
    order by m.ord;
-  insert into app.stock_movement_costs (movement_id, shop_id, unit_cost)
-  select x.id, p_shop, x.unit_cost
-    from jsonb_to_recordset(v_moves) as x(id uuid, unit_cost bigint)
+  insert into app.stock_movement_costs (movement_id, shop_id, branch_id, unit_cost)
+  select x.id, p_shop, x.branch_id, x.unit_cost
+    from jsonb_to_recordset(v_moves) as x(id uuid, branch_id uuid, unit_cost bigint)
    where x.unit_cost is not null;
   return jsonb_array_length(p_moves);
 end
@@ -1091,9 +1123,9 @@ begin
   v_no := private.next_inventory_no(p_shop, 'goods_receipt');
   insert into app.goods_receipts (id, shop_id, branch_id, receipt_no, kind, supplier_ref, note, member_id)
   values (v_receipt, p_shop, p_branch, v_no, p_kind, p_supplier_ref, p_note, private.ctx_member());
-  insert into app.goods_receipt_lines (id, receipt_id, shop_id, line_no, variant_id, qty)
-  select (l.value ->> 'line_id')::uuid, v_receipt, p_shop, (l.value ->> 'line_no')::int, (l.value ->> 'variant_id')::uuid,
-         (l.value ->> 'qty')::int
+  insert into app.goods_receipt_lines (id, receipt_id, shop_id, branch_id, line_no, variant_id, qty)
+  select (l.value ->> 'line_id')::uuid, v_receipt, p_shop, p_branch, (l.value ->> 'line_no')::int,
+         (l.value ->> 'variant_id')::uuid, (l.value ->> 'qty')::int
     from jsonb_array_elements(p_lines) l;
 
   return jsonb_build_object(

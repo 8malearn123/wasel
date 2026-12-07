@@ -199,8 +199,8 @@ begin
             when v_kind <> 'all' then jsonb_build_object('ids', to_jsonb(v_uuids))
             else '{}'::jsonb end,
           v_blind, v_note, ctx.member_id);
-  insert into app.stocktake_lines (stocktake_id, shop_id, variant_id, snapshot_expected)
-  select v_id, ctx.shop_id, x.id, coalesce(l.on_hand, 0)
+  insert into app.stocktake_lines (stocktake_id, shop_id, branch_id, variant_id, snapshot_expected)
+  select v_id, ctx.shop_id, ctx.branch_id, x.id, coalesce(l.on_hand, 0)
     from unnest(v_variants) as x(id)
     left join app.stock_levels l on l.variant_id = x.id and l.branch_id = ctx.branch_id;
 
@@ -323,12 +323,12 @@ begin
       'imei', v_imei, 'serial_no', v_serial, 'unit_id', v_unit));
   end loop;
 
-  insert into app.stocktake_counts (line_id, member_id, shop_id, qty)
-  select x.line_id, ctx.member_id, ctx.shop_id, x.qty
+  insert into app.stocktake_counts (line_id, member_id, shop_id, branch_id, qty)
+  select x.line_id, ctx.member_id, ctx.shop_id, s.branch_id, x.qty
     from jsonb_to_recordset(v_count_rows) as x(line_id uuid, qty int)
   on conflict (line_id, member_id) do update set qty = excluded.qty, at = private.clock_now();
-  insert into app.stocktake_scans (stocktake_id, shop_id, imei, serial_no, unit_id, member_id)
-  select s.id, ctx.shop_id, x.imei, x.serial_no, x.unit_id, ctx.member_id
+  insert into app.stocktake_scans (stocktake_id, shop_id, branch_id, imei, serial_no, unit_id, member_id)
+  select s.id, ctx.shop_id, s.branch_id, x.imei, x.serial_no, x.unit_id, ctx.member_id
     from jsonb_array_elements(v_scan_rows) with ordinality as e(value, ord)
     cross join lateral jsonb_to_record(e.value) as x(imei text, serial_no text, unit_id uuid)
    order by e.ord
@@ -1113,9 +1113,10 @@ begin
   v_data := jsonb_build_object('valid', jsonb_array_length(v_rows) - v_invalid, 'invalid', v_result -> 'invalid');
   if v_mode = 'commit' then
     v_data := v_data || jsonb_build_object('created', v_result -> 'created');
+    -- A catalog import is the shop's; opening stock its branch's (2.3).
     insert into app.import_batches (shop_id, branch_id, kind, rows, created, receipt_id, member_id)
-    values (ctx.shop_id, ctx.branch_id, v_kind, jsonb_array_length(v_rows), v_result -> 'created',
-            (v_result -> 'created' ->> 'receipt_id')::uuid, ctx.member_id)
+    values (ctx.shop_id, case when v_kind = 'opening_stock' then ctx.branch_id end, v_kind, jsonb_array_length(v_rows),
+            v_result -> 'created', (v_result -> 'created' ->> 'receipt_id')::uuid, ctx.member_id)
     returning id into v_batch;
   end if;
 

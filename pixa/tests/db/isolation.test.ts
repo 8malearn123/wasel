@@ -1,6 +1,7 @@
-// Invariant 1: a shop's data is its own. Row level security on every table
+// Invariant 13: a shop's data is its own. Row level security on every table
 // with a shop_id, read as each kind of caller, and the same through the
-// endpoints that take an id from the caller.
+// endpoints that take an id from the caller. Inside the shop, a branch's
+// documents are its members' (2.3).
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   addBranch,
@@ -26,14 +27,17 @@ interface World {
   cashier: Member;
   inactive: Member;
   customRoleId: string;
-  /** M1: the catalog, a device, its receipt and an open stocktake. */
+  /** M1: the catalog, a device, its receipt, an adjustment and an open stocktake. */
   categoryId: string;
   productId: string;
   variantId: string;
   chargerId: string;
   unitId: string;
   receiptId: string;
+  adjustmentId: string;
   stocktakeId: string;
+  /** The second branch, with a device and documents of its own. */
+  branch2: { id: string; unitId: string; imei: string; receiptId: string; receiptNo: string; adjustmentId: string; stocktakeId: string };
 }
 
 /** A shop with a row in every shop table. */
@@ -82,7 +86,7 @@ async function populatedShop(d: TestDb): Promise<World> {
   const devices = await receiveDevices(d, shop, variantId, 2);
   await receive(d, shop, [{ variant_id: chargerId, qty: 10, unit_cost: 1500 }]);
   const own = { branch_id: shop.branchId };
-  await command(d, shop.owner, 'adjust_stock', shop.shopId, {
+  const adjustment = await command<{ adjustment_id: string }>(d, shop.owner, 'adjust_stock', shop.shopId, {
     ...own, reason: 'damaged', lines: [{ variant_id: chargerId, qty_delta: -1 }],
   });
   const stocktake = await command<{ stocktake_id: string }>(d, shop.owner, 'start_stocktake', shop.shopId, {
@@ -95,10 +99,34 @@ async function populatedShop(d: TestDb): Promise<World> {
   await command(d, shop.owner, 'import_batch', shop.shopId, {
     ...own, kind: 'products', mode: 'commit', rows: [{ kind: 'accessory', name: 'كفر', price: 1000 }],
   });
+  // The second branch: devices received, opening stock imported, an
+  // adjustment, and an open stocktake with a count and a scan.
+  const branch2 = await addBranch(d, shop, 'B02');
+  const there = { branch_id: branch2 };
+  const devices2 = await receiveDevices(d, shop, variantId, 2, { branch: branch2 });
+  await command(d, shop.owner, 'import_batch', shop.shopId, {
+    ...there, kind: 'opening_stock', mode: 'commit', rows: [{ variant_id: chargerId, qty: 3, unit_cost: 1500 }],
+  });
+  const adjustment2 = await command<{ adjustment_id: string }>(d, shop.owner, 'adjust_stock', shop.shopId, {
+    ...there, reason: 'damaged', lines: [{ variant_id: chargerId, qty_delta: -1 }],
+  });
+  const stocktake2 = await command<{ stocktake_id: string }>(d, shop.owner, 'start_stocktake', shop.shopId, {
+    ...there, scope: { kind: 'all' },
+  });
+  await command(d, shop.owner, 'record_stocktake_counts', shop.shopId, {
+    ...there, stocktake_id: stocktake2.data.stocktake_id,
+    counts: [{ variant_id: chargerId, qty: 2 }], scans: [{ imei: devices2.imeis[0] ?? '' }],
+  });
   return {
     shop, manager, cashier, inactive, customRoleId: role.data.role_id,
     categoryId, productId: iphone.productId, variantId, chargerId, unitId: devices.unitIds[0] ?? '',
-    receiptId: devices.receipt.receipt_id, stocktakeId: stocktake.data.stocktake_id,
+    receiptId: devices.receipt.receipt_id, adjustmentId: adjustment.data.adjustment_id,
+    stocktakeId: stocktake.data.stocktake_id,
+    branch2: {
+      id: branch2, unitId: devices2.unitIds[1] ?? '', imei: devices2.imeis[1] ?? '',
+      receiptId: devices2.receipt.receipt_id, receiptNo: devices2.receipt.receipt_no,
+      adjustmentId: adjustment2.data.adjustment_id, stocktakeId: stocktake2.data.stocktake_id,
+    },
   };
 }
 
@@ -249,6 +277,137 @@ describe('row level security', () => {
   });
 });
 
+// A member limited to some branches reads the documents of their branches
+// only, and the shop's lookups in every branch (contracts 2.3).
+describe('branches', () => {
+  /** Read in the member's branches. Every other table with a branch_id reads the same in every branch. */
+  const DOCUMENTS = [
+    'audit_events', 'goods_receipt_lines', 'goods_receipts', 'import_batches', 'stock_adjustments',
+    'stock_movement_costs', 'stock_movements', 'stocktake_counts', 'stocktake_lines', 'stocktake_scans', 'stocktakes',
+  ];
+  let branchTables: string[];
+  let limitedManager: Member;
+
+  beforeAll(async () => {
+    const rows = await db().sql<{ t: string }>(`
+      select c.relname as t from pg_class c
+        join pg_attribute x on x.attrelid = c.oid and x.attname = 'branch_id' and not x.attisdropped
+       where c.relnamespace = 'app'::regnamespace and c.relkind in ('r', 'p')
+       order by 1`);
+    branchTables = rows.map((r) => r.t);
+    limitedManager = await addMember(db(), a.shop, 'manager', { branches: [a.shop.branchId] });
+  });
+
+  /** What the caller sees of each table with a branch_id: rows in branch 1, in none, in branch 2. */
+  async function byBranch(as: Caller): Promise<Record<string, number>> {
+    const out: Record<string, number> = {};
+    for (const t of branchTables) {
+      for (const [name, branch] of [['B01', a.shop.branchId], ['none', null], ['B02', a.branch2.id]] as const) {
+        const [row] = await db().sqlAs<{ n: number }>(
+          as,
+          `select count(*)::int as n from app.${t} where shop_id = $1 and branch_id is not distinct from $2::uuid`,
+          [a.shop.shopId, branch],
+        );
+        out[`${t} ${name}`] = row?.n ?? -1;
+      }
+    }
+    return out;
+  }
+
+  /** The member's view with their branches, and with all branches. */
+  async function limitedAndAll(member: Member): Promise<{ limited: Record<string, number>; all: Record<string, number> }> {
+    const limited = await byBranch(member.caller);
+    await db().sql('update app.memberships set all_branches = true where id = $1', [member.memberId]);
+    try {
+      return { limited, all: await byBranch(member.caller) };
+    } finally {
+      await db().sql('update app.memberships set all_branches = false where id = $1', [member.memberId]);
+    }
+  }
+
+  it("row level security: a member of branch 1 reads none of branch 2's documents, and all its stock and devices", async () => {
+    expect(branchTables).toEqual(expect.arrayContaining([...DOCUMENTS, 'stock_levels', 'device_units', 'unit_events']));
+    for (const member of [a.cashier, limitedManager]) {
+      const { limited, all } = await limitedAndAll(member);
+      const hidden = new Set(DOCUMENTS.map((t) => `${t} B02`));
+      expect(limited).toEqual(Object.fromEntries(Object.entries(all).map(([k, n]) => [k, hidden.has(k) ? 0 : n])));
+      if (member === limitedManager) {
+        // With all branches, the manager reads every document of branch 2;
+        // with branch 1, still the audit of commands of no branch.
+        expect(DOCUMENTS.filter((t) => !(all[`${t} B02`] ?? 0))).toEqual([]);
+        expect(limited['audit_events none']).toBeGreaterThan(0);
+      }
+      // Branch 2's stock, devices and their history; the catalog import, the shop's.
+      expect([limited['stock_levels B02'], limited['device_units B02'], limited['unit_events B02']]).not.toContain(0);
+      expect(limited['import_batches none']).toBeGreaterThan(0);
+    }
+  });
+
+  it("the queries: branch 2's documents neither without branch_id nor with it; its stock and devices yes", async () => {
+    const as = a.cashier.caller;
+    const shopId = a.shop.shopId;
+    const mine = { branch_id: a.shop.branchId };
+    const theirs = { branch_id: a.branch2.id };
+    type Row = { id: string; branch_id: string; on_hand?: number; document?: { id: string } };
+    const list = async (name: string, params: { [key: string]: Json } = {}) =>
+      (await query<{ items: Row[] }>(db(), as, name, shopId, params)).data.items;
+
+    for (const name of ['list_goods_receipts', 'list_stocktakes', 'list_stock_movements']) {
+      for (const params of [{}, mine]) {
+        const rows = await list(name, params);
+        expect(rows.length, name).toBeGreaterThan(0);
+        expect(rows.filter((r) => r.branch_id !== a.shop.branchId), name).toEqual([]);
+      }
+      await expectError(query(db(), as, name, shopId, theirs), 'branch_not_allowed');
+    }
+    // Adjustments are read through their movements.
+    const adjustments = (await list('list_stock_movements', { doc_type: 'stock_adjustment' })).map((m) => m.document?.id);
+    expect(adjustments).toContain(a.adjustmentId);
+    expect(adjustments).not.toContain(a.branch2.adjustmentId);
+    for (const params of [{}, mine]) {
+      await expectError(
+        query(db(), as, 'get_goods_receipt', shopId, { ...params, receipt_id: a.branch2.receiptId }),
+        'not_found',
+        { entity: 'goods_receipt' },
+      );
+      await expectError(
+        query(db(), as, 'get_stocktake', shopId, { ...params, stocktake_id: a.branch2.stocktakeId }),
+        'not_found',
+        { entity: 'stocktake' },
+      );
+    }
+    // A member of all branches opens them.
+    expect((await query(db(), a.manager.caller, 'get_goods_receipt', shopId, { receipt_id: a.branch2.receiptId })).data).toBeTruthy();
+    expect((await query(db(), a.manager.caller, 'get_stocktake', shopId, { stocktake_id: a.branch2.stocktakeId })).data).toBeTruthy();
+
+    // The stock of every branch, through all_branches.
+    const levels = await list('get_stock_levels', { all_branches: true });
+    expect(levels.filter((l) => l.branch_id === a.branch2.id && (l.on_hand ?? 0) > 0).length).toBeGreaterThan(0);
+    await expectError(query(db(), as, 'get_stock_levels', shopId, theirs), 'branch_not_allowed');
+
+    // A device of branch 2 by IMEI, with its history and its receipt's number.
+    const unit = await query<{
+      unit: { id: string; branch_id: string };
+      lifeline: { type: string; branch_id: string; document: { type: string; id: string; no: string | null } | null }[];
+    }>(db(), as, 'get_unit', shopId, { imei: a.branch2.imei });
+    expect(unit.data.unit).toMatchObject({ id: a.branch2.unitId, branch_id: a.branch2.id });
+    expect(unit.data.lifeline).toEqual([
+      expect.objectContaining({
+        type: 'received',
+        branch_id: a.branch2.id,
+        document: { type: 'goods_receipt', id: a.branch2.receiptId, no: a.branch2.receiptNo },
+      }),
+    ]);
+    const checked = await query<{ existing_unit: Json }>(db(), as, 'check_imei', shopId, { imei: a.branch2.imei });
+    expect(checked.data.existing_unit).toEqual({ id: a.branch2.unitId, status: 'in_stock', branch_id: a.branch2.id });
+    const found = await query<{ results: { id: string; branch_id: string | null }[] }>(db(), as, 'search_global', shopId, {
+      q: a.branch2.imei,
+    });
+    expect(found.data.results).toEqual([expect.objectContaining({ type: 'unit', id: a.branch2.unitId, branch_id: a.branch2.id })]);
+    expect((await list('list_units', { q: a.branch2.imei })).map((u) => u.id)).toEqual([a.branch2.unitId]);
+  });
+});
+
 describe('ids from another shop', () => {
   it('another shop: shop_not_member, for commands and queries', async () => {
     await expectError(query(db(), a.shop.owner, 'get_shop', b.shop.shopId), 'shop_not_member');
@@ -276,7 +435,7 @@ describe('ids from another shop', () => {
   });
 
   it("another shop's branch, a branch not assigned, and an inactive branch", async () => {
-    const second = await addBranch(db(), a.shop, 'B02');
+    const second = a.branch2.id;
     const closed = await addBranch(db(), a.shop, 'B03', { active: false });
     const params = { section: 'sales', version: 1, values: {} };
     await expectError(
