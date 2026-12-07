@@ -167,7 +167,8 @@ begin
                and v.archived_at is null and pr.archived_at is null
                and (lower(lbl.t) like v_like or lower(coalesce(pr.brand, '')) like v_like
                     or lower(coalesce(pr.model, '')) like v_like)
-               and not (u.imei1 = v_q or u.imei2 = v_q or upper(coalesce(u.serial_no, '')) = upper(v_q))
+               and v_q is distinct from u.imei1 and v_q is distinct from u.imei2
+               and upper(v_q) is distinct from upper(u.serial_no)
           ) y
          order by y.rank, y.label collate "und-x-icu", y.id
          limit v_limit
