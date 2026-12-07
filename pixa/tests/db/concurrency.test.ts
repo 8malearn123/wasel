@@ -9,7 +9,7 @@ import { toRpcError, type Json } from '../../src/backend/rpc-error.ts';
 import { probeSql, SLOW_HANDLER_LOCK } from './approval-frame.ts';
 import { addMember, DAY, newShop, pendingInvoice, plus, uuid, type Member, type Shop } from './fixtures.ts';
 import { average, imei, item, level, phone, receive, receiveDevices } from './inventory-fixtures.ts';
-import { shiftCash, till, unitStatus, type SaleResult, type Till } from './sales-fixtures.ts';
+import { shiftCash, till, unitStatus, vatShop, type SaleResult, type Till } from './sales-fixtures.ts';
 import { asUser, rawText, SERVICE, sessionFor, setupTestDb, type Caller } from './harness.ts';
 
 const target = inject('pixaDb');
@@ -741,6 +741,97 @@ describe.runIf(target.engine === 'pg17')('concurrency (Postgres 17)', () => {
     }
     expect(await level(db(), charger, shop.branchId)).toMatchObject({ on_hand: 5 });
     expect(await shiftCash(db(), t.shiftId)).toBe(10000);
+  });
+
+  it("a sale and update_shop_profile wait for each other on the shop's row, and the invoice agrees with itself", async () => {
+    const shop = await vatShop(db());
+    const charger = (await item(db(), shop, { price: 10000 })).variantIds[0] ?? '';
+    await receive(db(), shop, [{ variant_id: charger, qty: 5, unit_cost: 1500 }]);
+    const t = await till(db(), shop);
+    const profile = async (values: { [key: string]: Json }): Promise<Json> => {
+      const [row] = await db().sql<{ version: number }>('select version from app.shops where id = $1', [shop.shopId]);
+      return { idempotency_key: uuid(), shop_id: shop.shopId, version: row?.version ?? 0, ...values };
+    };
+    const issued = async (saleId: string) =>
+      (
+        await db().sql<{ vat_registered: boolean; vat_total: number; categories: string; zatca: number }>(
+          `select d.vat_registered, d.vat_total::int,
+                  (select string_agg(l.tax_category, ',' order by l.line_no) from app.tax_document_lines l
+                    where l.document_id = d.id) as categories,
+                  (select count(*)::int from app.zatca_documents z where z.document_id = d.id) as zatca
+             from app.tax_documents d where d.sale_id = $1`,
+          [saleId],
+        )
+      )[0];
+    const holder = await api.connect();
+    const seller = await api.connect();
+    try {
+      // The profile holds the shop: the sale waits, then sells as the shop now is.
+      await call(holder, 'update_shop_profile', await profile({ vat_registered: false }), shop.owner);
+      const sellerPid = await pidOf(seller);
+      const waiting = call<SaleResult>(seller, 'complete_sale', sale(shop, t, [{ variant_id: charger, qty: 1 }], cash(10000)), shop.owner);
+      await waitUntilBlocked(sellerPid);
+      await holder.query('commit');
+      const first = await waiting;
+      await seller.query('commit');
+      expect(await issued(first.data.sale_id)).toEqual({ vat_registered: false, vat_total: 0, categories: 'O', zatca: 0 });
+
+      // The sale holds the shop: the profile waits for it, and the sale issues as the shop was.
+      const holderPid = await pidOf(holder);
+      const second = await call<SaleResult>(seller, 'complete_sale', sale(shop, t, [{ variant_id: charger, qty: 1 }], cash(10000)), shop.owner);
+      const registering = call(holder, 'update_shop_profile', await profile({ vat_registered: true }), shop.owner);
+      await waitUntilBlocked(holderPid);
+      await seller.query('commit');
+      await registering;
+      await holder.query('commit');
+      expect(await issued(second.data.sale_id)).toEqual({ vat_registered: false, vat_total: 0, categories: 'O', zatca: 0 });
+      const third = await sell3();
+      expect(await issued(third)).toMatchObject({ vat_registered: true, categories: 'S', zatca: 1 });
+    } finally {
+      holder.release();
+      seller.release();
+    }
+
+    async function sell3(): Promise<string> {
+      const c = await api.connect();
+      try {
+        const res = await call<SaleResult>(c, 'complete_sale', sale(shop, t, [{ variant_id: charger, qty: 1 }], cash(10000)), shop.owner);
+        await c.query('commit');
+        return res.data.sale_id;
+      } finally {
+        c.release();
+      }
+    }
+  });
+
+  it('a cash sale giving change and a paid-out at once: the drawer never pays out cash it does not hold', async () => {
+    const shop = await newShop(db());
+    const charger = (await item(db(), shop, { price: 10000 })).variantIds[0] ?? '';
+    await receive(db(), shop, [{ variant_id: charger, qty: 5, unit_cost: 1500 }]);
+    const t = await till(db(), shop, { float: 10000 });
+    const ready = barrier(2);
+    const [sold, paidOut] = await Promise.all([
+      parallel<SaleResult>(
+        'complete_sale',
+        sale(shop, t, [{ variant_id: charger, qty: 1 }], [{ tender: 'cash', amount: 10000, tendered: 20000 }]),
+        shop.owner,
+        ready,
+      ),
+      parallel(
+        'record_cash_movement',
+        { idempotency_key: uuid(), shop_id: shop.shopId, branch_id: t.branch, shift_id: t.shiftId, type: 'paid_out', amount: 15000, reason: 'مورد' },
+        shop.owner,
+        ready,
+      ),
+    ]);
+    expect(sold.ok && sold.value.data.change).toBe(10000);
+    // Before the sale the drawer holds 100.00, after it 200.00: the paid-out of 150.00 passes only after it.
+    if (paidOut.ok) {
+      expect(await shiftCash(db(), t.shiftId)).toBe(5000);
+    } else {
+      expect(paidOut.key).toBe('cash_exceeds_drawer');
+      expect(await shiftCash(db(), t.shiftId)).toBe(20000);
+    }
   });
 
   it('paid-outs at once never take more than the drawer holds', async () => {

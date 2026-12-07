@@ -369,7 +369,8 @@ begin
   v_label := private.get_text(p, 'label', false, 120);
   v_note := private.get_text(p, 'note', false, 500);
   v_lines := private.cart_parse(p -> 'lines');
-  perform private.cart_resolve(ctx.shop_id, ctx.branch_id, v_lines, false);
+  perform private.cart_resolve(ctx.shop_id, ctx.branch_id, v_lines, false,
+                               (select s.vat_registered from app.shops s where s.id = ctx.shop_id));
 
   insert into app.parked_carts (id, shop_id, branch_id, lines, label, note, member_id)
   values (
@@ -431,13 +432,17 @@ $$;
 -- takes the stock out, and keeps the day's numbers. Takes an approval for a
 -- discount above the caller's limit or a changed price (1.6, the frame).
 --
--- Locks (1.11): the approver; the parked cart; the devices the cart names,
--- by id; the new devices it picks by variant (SKIP LOCKED, so two sales of
--- one model take two devices); the levels; the averages; the shift (FOR
--- SHARE: sales on one drawer run side by side, a count or a close waits for
--- them, and they for it); the day's numbers; the issuing unit's counter,
--- last. A device is sold by a conditional update (in_stock in this branch)
--- whose row count is checked, behind the unique index on its active sale.
+-- Locks (1.11): the approver; the shop's row (FOR KEY SHARE, so
+-- update_shop_profile, which takes it FOR UPDATE, waits for the sale or the
+-- sale for it: the registration, the VAT number and the issuing unit's
+-- state are read once and cannot change under it); the parked cart; the
+-- devices the cart names, by id; the new devices it picks by variant (SKIP
+-- LOCKED, so two sales of one model take two devices); the levels; the
+-- averages; the shift (FOR SHARE: sales on one drawer run side by side, a
+-- count or a close waits for them, and they for it); the day's numbers;
+-- the issuing unit's counter, last. A device is sold by a conditional
+-- update (in_stock in this branch) whose row count is checked, behind the
+-- unique index on its active sale.
 -- ---------------------------------------------------------------------------
 create function api.complete_sale(p jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = ''
@@ -503,7 +508,9 @@ begin
       'redeem_points', 'trade_in_ids', 'trade_in_surplus', 'payments', 'invoice', 'expected_amount_due',
       'approval', 'send_receipt']);
     v_branch := private.require_branch(ctx.branch_id);
-    select * into v_shop from app.shops s where s.id = ctx.shop_id;
+    -- The shop's row first (1.11): what it says about VAT holds for the whole
+    -- sale, and the profile waits for it rather than for its issuing unit.
+    select * into v_shop from app.shops s where s.id = ctx.shop_id for key share;
 
     -- The drawer: active, in this branch.
     v_id := private.get_uuid(p, 'register_id', true);
@@ -587,7 +594,7 @@ begin
         perform private.raise('issuing_unit_not_ready', jsonb_build_object(
           'branch', v_unit.code, 'egs_status', v_unit.egs_status));
       end if;
-      v_profile := private.shop_profile(ctx.shop_id);
+      v_profile := private.shop_profile(ctx.shop_id); -- the row held above
       if not (v_profile ->> 'complete')::boolean then
         perform private.raise('shop_profile_incomplete', jsonb_build_object('missing', v_profile -> 'missing'));
       end if;
@@ -611,7 +618,8 @@ begin
      where e.value ->> 'unit_id' is not null;
     perform 1 from app.device_units x where x.id = any (v_named) and x.shop_id = ctx.shop_id order by x.id for no key update;
     for v_line in
-      select e.value from jsonb_array_elements(private.cart_resolve(ctx.shop_id, v_branch, v_parsed, true) -> 'lines') e
+      select e.value
+        from jsonb_array_elements(private.cart_resolve(ctx.shop_id, v_branch, v_parsed, true, v_shop.vat_registered) -> 'lines') e
        order by (e.value ->> 'line_no')::int
     loop
       -- A new sealed device sold by its model: the oldest one here.
@@ -755,7 +763,7 @@ begin
     d.document_no := v_no;
     d.icv := v_icv;
     d.issued_at := v_now;
-    d.seller_snapshot := private.seller_snapshot(ctx.shop_id, v_branch);
+    d.seller_snapshot := private.seller_snapshot(v_shop, v_branch);
     d.buyer_snapshot := v_buyer;
     d.doc_discount_reason := case when (v_priced ->> 'doc_discount')::bigint > 0 then v_doc_discount ->> 'reason' end;
     d.prices_include_vat := v_incl;

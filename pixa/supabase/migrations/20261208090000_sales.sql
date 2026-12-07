@@ -836,12 +836,15 @@ $$;
 -- has pick = true and no unit yet (complete_sale picks it). What is not the
 -- shop's raises; what is not available here raises when p_strict, and is
 -- returned in errors [{ line_no, key, details }] otherwise (price_cart).
--- As the caller: price_cart reads under row level security.
-create function private.cart_resolve(p_shop uuid, p_branch uuid, p_lines jsonb, p_strict boolean) returns jsonb
+-- p_vat is the shop's registration as the caller read it: complete_sale
+-- reads it once, from the shop's row it holds (1.11), so the invoice and
+-- its lines agree on it. As the caller: price_cart reads under row level
+-- security.
+create function private.cart_resolve(p_shop uuid, p_branch uuid, p_lines jsonb, p_strict boolean, p_vat boolean)
+returns jsonb
 language plpgsql stable set search_path = ''
 as $$
 declare
-  v_vat boolean;
   r record;
   u app.device_units;
   v app.variants;
@@ -862,7 +865,6 @@ declare
   v_named uuid[];
   v_bp int;
 begin
-  select s.vat_registered into v_vat from app.shops s where s.id = p_shop;
   -- The devices the cart names are not there for its other lines to pick.
   select coalesce(array_agg((e.value ->> 'unit_id')::uuid), '{}') into v_named
     from jsonb_array_elements(p_lines) e
@@ -952,7 +954,7 @@ begin
     v_bp := case when r.discount ->> 'kind' = 'percent' then (r.discount ->> 'value')::int
                  when v_ldisc > 0 then div(v_ldisc::numeric * 10000 + v_gross - 1, v_gross)::int
                  else 0 end;
-    v_cat := case when v_vat then v.tax_category else 'O' end;
+    v_cat := case when p_vat then v.tax_category else 'O' end;
     v_label := private.variant_label(x.name, v.storage, v.color, v.region);
     v_out := v_out || jsonb_build_array(jsonb_build_object(
       'line_no', r.line_no, 'variant_id', v.id, 'unit_id', u.id, 'pick', x.tracking = 'serialized' and u.id is null,
@@ -1125,17 +1127,16 @@ $$;
 
 -- The seller as the document captures it at issue (BG-4): the legal name,
 -- the registration numbers, and the branch's national address (else the
--- shop's).
-create function private.seller_snapshot(p_shop uuid, p_branch uuid) returns jsonb
+-- shop's). From the shop's row as the sale holds it (1.11).
+create function private.seller_snapshot(s app.shops, p_branch uuid) returns jsonb
 language sql stable set search_path = ''
 as $$
   select jsonb_build_object(
     'name', coalesce(s.legal_name, s.trade_name), 'trade_name', s.trade_name, 'vat_number', s.vat_number,
     'cr_number', s.cr_number, 'phone', s.phone, 'address', coalesce(b.address, s.address),
     'branch', jsonb_build_object('id', b.id, 'code', b.code, 'name', b.name))
-    from app.shops s
-    join app.branches b on b.id = p_branch and b.shop_id = s.id
-   where s.id = p_shop
+    from app.branches b
+   where b.id = p_branch and b.shop_id = s.id
 $$;
 
 -- BT-81 from the tenders: cash 10, card 48, bank transfer 42, others 1.
@@ -1647,7 +1648,7 @@ grant execute on function
   private.shift_needs_review(uuid),
   private.read_line_discount(jsonb, text, text),
   private.cart_parse(jsonb),
-  private.cart_resolve(uuid, uuid, jsonb, boolean),
+  private.cart_resolve(uuid, uuid, jsonb, boolean, boolean),
   private.cart_price(jsonb, jsonb, boolean),
   private.approvals_needed(uuid, int, int),
   private.pos_limits(uuid),

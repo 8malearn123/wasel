@@ -65,7 +65,8 @@ begin
     perform private.raise('customer_required', jsonb_build_object('field', 'trade_in_ids'));
   end if;
 
-  v_resolved := private.cart_resolve(ctx.shop_id, v_branch, private.cart_parse(p -> 'lines'), false);
+  v_resolved := private.cart_resolve(ctx.shop_id, v_branch, private.cart_parse(p -> 'lines'), false,
+                                     (select s.vat_registered from app.shops s where s.id = ctx.shop_id));
   v_priced := private.cart_price(
     v_resolved -> 'lines', private.read_line_discount(p, 'doc_discount'),
     coalesce((private.shop_setting(ctx.shop_id, 'sales', 'prices_include_vat'))::boolean, true));
