@@ -366,6 +366,90 @@ for (const size of SIZES) {
   });
 }
 
+/*
+ * The sidebar from 1024px (ia.md): its head (the mark, the branch, search)
+ * and the account always in sight; the sections between them scroll where
+ * the screen is too short for them, with a line at each edge they pass under.
+ */
+const SIDEBAR_SIZES = [
+  { width: 1024, height: 768 },
+  { width: 1180, height: 820 },
+  // A shop's laptop, once the browser's bars are counted.
+  { width: 1366, height: 657 },
+  { width: 1440, height: 900 },
+] as const;
+
+const SIDEBAR_CASES = [
+  { who: 'the owner with one branch', query: 'as=owner', branches: 1, scrollsAt: [1366] },
+  { who: 'the owner with two branches', query: 'as=owner&branches=2', branches: 2, scrollsAt: [1024, 1366] },
+  { who: 'the manager with two branches', query: 'as=manager&branches=2', branches: 2, scrollsAt: [1366] },
+] as const;
+
+/** A line that is not drawn. */
+const NO_LINE = 'rgba(0, 0, 0, 0)';
+
+for (const size of SIDEBAR_SIZES) {
+  test.describe(`the sidebar at ${size.width}×${size.height}`, () => {
+    test.use({ viewport: size });
+
+    for (const { who, query, branches, scrollsAt } of SIDEBAR_CASES) {
+      const scrolls = (scrollsAt as readonly number[]).includes(size.width);
+      test(`${who}: the head and the account in sight, the sections ${scrolls ? 'scrolling between them' : 'all shown'}`, async ({ page }) => {
+        const errors = watchForErrors(page);
+        await page.goto(`/v2/?${query}`);
+        await expect(title(page, 'اليوم')).toBeVisible();
+        const sidebar = page.getByRole('banner');
+        const head = sidebar.locator('[data-slot="sidebar-head"]');
+        const foot = sidebar.locator('[data-slot="sidebar-account"]');
+        const list = sections(page);
+        const last = list.getByRole('link', { name: 'الإعدادات', exact: true });
+
+        // Nothing scrolled yet: the head and the account are whole on screen.
+        await expect(head.getByRole('link', { name: 'PIXA' })).toBeInViewport({ ratio: 1 });
+        if (branches > 1) await expect(head.getByRole('button', { name: /^الفرع: / })).toBeInViewport({ ratio: 1 });
+        await expect(head.getByRole('button', { name: /ابحث/ })).toBeInViewport({ ratio: 1 });
+        await expect(foot.getByRole('button')).toBeInViewport({ ratio: 1 });
+        await expect(head).toHaveCSS('border-bottom-color', NO_LINE);
+
+        if (scrolls) {
+          // The last sections wait below a line over the account...
+          await expect(last).not.toBeInViewport({ ratio: 1 });
+          await expect(foot).not.toHaveCSS('border-top-color', NO_LINE);
+          // ...and scrolling the list brings them up under a line below the head, the account staying put.
+          await list.evaluate((nav) => nav.scrollTo({ top: nav.scrollHeight }));
+          await expect(last).toBeInViewport({ ratio: 1 });
+          await expect(head).not.toHaveCSS('border-bottom-color', NO_LINE);
+          await expect(foot).toHaveCSS('border-top-color', NO_LINE);
+          await expect(foot.getByRole('button')).toBeInViewport({ ratio: 1 });
+        } else {
+          await expect(last).toBeInViewport({ ratio: 1 });
+          await expect(foot).toHaveCSS('border-top-color', NO_LINE);
+        }
+        expect(await smallTargets(page)).toEqual([]);
+        expect(errors).toEqual([]);
+      });
+    }
+
+    if (size.height < 700) {
+      test('a section reached by search is brought into sight in the list', async ({ page }) => {
+        await page.goto('/v2/?as=owner&branches=2');
+        await expect(title(page, 'اليوم')).toBeVisible();
+        const settings = sections(page).getByRole('link', { name: 'الإعدادات', exact: true });
+        await expect(settings).not.toBeInViewport({ ratio: 1 });
+
+        await page.keyboard.press('ControlOrMeta+KeyK');
+        const search = page.getByRole('dialog', { name: 'ابحث في PIXA' });
+        await search.getByRole('combobox').fill('الإعدادات');
+        await expect(search.getByRole('option').first()).toHaveAccessibleName('الإعدادات');
+        await page.keyboard.press('Enter');
+        await expect(title(page, 'المحل')).toBeVisible();
+        await expect(settings).toHaveAttribute('aria-current', 'page');
+        await expect(settings).toBeInViewport({ ratio: 1 });
+      });
+    }
+  });
+}
+
 test('a screen the role does not include, opened by its address, says so and leads back', async ({ page }) => {
   const errors = watchForErrors(page);
   await page.goto('/v2/?as=cashier');

@@ -201,7 +201,8 @@
  * The frame's bars (plan 2.5). The tab bar is fixed at the bottom below lg:
  * its row is --frame-tab-bar tall, over the home indicator and clear of the
  * notch in landscape. A screen's last line scrolls above it, and a bar at the
- * top of the screen stays under the status bar of the installed app.
+ * top of the screen stays under the status bar of the installed app. From lg
+ * the sidebar runs from under the status bar to over the home indicator.
  */
 @utility h-tab-bar {
   height: var(--frame-tab-bar);
@@ -218,6 +219,10 @@
 
 @utility safe-area-top {
   padding-top: var(--safe-top);
+}
+
+@utility safe-area-bottom {
+  padding-bottom: var(--safe-bottom);
 }
 
 /*

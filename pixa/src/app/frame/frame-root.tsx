@@ -72,7 +72,6 @@ function FrameShell() {
   const location = useLocation();
   const navigationType = useNavigationType();
   const wide = useBreakpoint('lg');
-  const full = useBreakpoint('xl');
   const fullscreen = screen?.layout === 'fullscreen';
 
   const [search, setSearch] = useState<SearchState | null>(null);
@@ -143,7 +142,7 @@ function FrameShell() {
         <>
           <SkipLink label={t('frame.skipToContent')} />
           <div className="flex min-h-dvh">
-            {wide ? <Sidebar compact={!full} /> : null}
+            {wide ? <Sidebar /> : null}
             <div className="flex min-w-0 flex-1 flex-col">
               {wide ? null : <TopBar />}
               <main id="main" tabIndex={-1} className={cn('flex-1 outline-none', wide ? 'pb-12' : 'tab-bar-clearance')}>

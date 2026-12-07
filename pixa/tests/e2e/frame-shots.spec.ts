@@ -4,8 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
 /**
  * Screenshots of the frame for review (plan 2.5): each role's start, search,
  * the branch switcher and read-only mode at the plan's widths, in light and
- * dark; «المزيد» and «مسح» where the tab bar has them. Off unless
- * PIXA_SHOTS_DIR says where to write them:
+ * dark; «المزيد» and «مسح» where the tab bar has them; the sidebar with two
+ * branches, and scrolled, where it has the room. Off unless PIXA_SHOTS_DIR
+ * says where to write them:
  *
  *   PIXA_SHOTS_DIR=/tmp/shots npx playwright test tests/e2e/frame-shots.spec.ts --project=chromium
  */
@@ -13,10 +14,14 @@ const shotsDir = process.env.PIXA_SHOTS_DIR;
 const sizes = [
   { width: 390, height: 844 },
   { width: 834, height: 1112 },
+  { width: 1024, height: 768 },
   { width: 1180, height: 820 },
+  // A shop's laptop, once the browser's bars are counted.
+  { width: 1366, height: 657 },
   { width: 1440, height: 900 },
 ] as const;
 const phones = sizes.filter(({ width }) => width < 1024);
+const sidebars = sizes.filter(({ width }) => width >= 1024);
 const themes = ['light', 'dark'] as const;
 const roles = ['owner', 'manager', 'cashier', 'technician', 'accountant', 'custom'] as const;
 
@@ -74,6 +79,27 @@ const states: { slug: string; query: string; widths: readonly (typeof sizes)[num
     open: async (page) => {
       await page.getByRole('navigation', { name: 'الأقسام' }).getByRole('button', { name: 'المزيد' }).click();
       await expect(page.getByRole('dialog', { name: 'المزيد' })).toBeVisible();
+    },
+  },
+  {
+    slug: 'sidebar-owner-two-branches',
+    query: 'as=owner&branches=2',
+    widths: sidebars,
+    open: async () => {},
+  },
+  {
+    slug: 'sidebar-manager-two-branches',
+    query: 'as=manager&branches=2',
+    widths: sidebars,
+    open: async () => {},
+  },
+  {
+    // The list at its end: the line under the head, none over the account.
+    slug: 'sidebar-scrolled',
+    query: 'as=owner&branches=2',
+    widths: sidebars,
+    open: async (page) => {
+      await page.getByRole('navigation', { name: 'الأقسام' }).evaluate((nav) => nav.scrollTo({ top: nav.scrollHeight }));
     },
   },
   {

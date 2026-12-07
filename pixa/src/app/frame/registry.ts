@@ -89,7 +89,7 @@ export interface ScreenDef {
   path: string;
   /** Its one name (ia.md rule 2): the menu, the title, the tab's title and search. */
   title: KeyWithoutParams;
-  /** Where the name does not fit: the compact sidebar and the tab bar. */
+  /** Where the name does not fit: the tab bar. */
   shortTitle?: KeyWithoutParams;
   section: SectionKey;
   kind: ScreenKind;

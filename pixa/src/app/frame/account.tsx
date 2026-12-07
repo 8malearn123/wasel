@@ -11,7 +11,6 @@ import {
 } from '@/design';
 import { activeMembership, isSystemRole } from '@/domain/session';
 import { useT } from '@/i18n';
-import { cn } from '@/lib/utils';
 import { useFrameSession, useFrameSignOut } from '../session';
 import { useLanguageSwitch } from '../use-language-switch';
 import { useLayoutRole } from './frame-hooks';
@@ -45,27 +44,19 @@ function Avatar({ name }: { name: string }) {
  * The account, at the foot of the sidebar: who is signed in and their role;
  * its menu switches the language and signs out (where there is a sign-in).
  */
-export function AccountMenu({ compact }: { compact: boolean }) {
+export function AccountMenu() {
   const t = useT();
   const who = useWho();
   const language = useLanguageSwitch();
   const signOut = useFrameSignOut();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={compact ? who.name : undefined}
-        className={cn(
-          'flex cursor-pointer items-center gap-3 rounded-12 text-start transition-colors hover:bg-ink/5',
-          compact ? 'size-14 justify-center' : 'min-h-14 w-full px-2',
-        )}
-      >
+      <DropdownMenuTrigger className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-12 px-2 text-start transition-colors hover:bg-ink/5">
         <Avatar name={who.name} />
-        {compact ? null : (
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate text-15 font-semibold text-ink">{who.name}</span>
-            <span className="truncate text-13 text-ink-2">{who.role}</span>
-          </span>
-        )}
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-15 font-semibold text-ink">{who.name}</span>
+          <span className="truncate text-13 text-ink-2">{who.role}</span>
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start">
         <DropdownMenuGroup>

@@ -65,9 +65,9 @@ export const ar = {
   },
 
   /**
-   * Shorter names, where a section's full name does not fit: the compact
-   * sidebar (1024–1279px, an icon over its name) and the tab bar. Only the
-   * names that need one; the rest use `nav` as they are.
+   * Shorter names, where a section's full name does not fit: the tab bar
+   * below 1024px, an icon over its name. Only the names that need one; the
+   * rest use `nav` as they are.
    */
   navShort: {
     store: 'المتجر',
