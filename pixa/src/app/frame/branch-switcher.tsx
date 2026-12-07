@@ -77,7 +77,8 @@ export function BranchSwitcher({ compact = false, className }: { compact?: boole
           <DropdownMenuLabel>{t('frame.branch.choose')}</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={branch.id} onValueChange={onChoose}>
             {branches.map((candidate) => (
-              <DropdownMenuRadioItem key={candidate.id} value={candidate.id} disabled={!candidate.operable}>
+              // One choice, then the menu has done its work; the toast says where the member is now.
+              <DropdownMenuRadioItem key={candidate.id} value={candidate.id} disabled={!candidate.operable} closeOnClick>
                 <span className="flex items-center gap-2">
                   {candidate.name}
                   {candidate.operable ? null : <StatusBadge tone="wait">{t('frame.branch.paused')}</StatusBadge>}
