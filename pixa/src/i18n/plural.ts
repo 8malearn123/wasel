@@ -1,5 +1,6 @@
 import type { Language } from './languages';
-import { LOCALES } from './locale';
+// With its extension, as the Arabic catalog imports this file: vite.config.ts loads both.
+import { LOCALES } from './locale.ts';
 
 /** CLDR's plural categories. Arabic uses all six; English uses one and other. */
 export const PLURAL_CATEGORIES = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;

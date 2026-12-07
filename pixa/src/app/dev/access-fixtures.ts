@@ -16,7 +16,7 @@ export type Persona = 'owner' | 'cashier';
 export type ShopState = 'full' | 'repairs_ended' | 'read_only';
 
 /** The features of contracts 2.1, and the add-on that sells each (null: the plan). */
-const featureAddons: Readonly<Record<string, string | null>> = {
+export const featureAddons: Readonly<Record<string, string | null>> = {
   pos: null,
   inventory: null,
   trade_in: null,
@@ -39,7 +39,7 @@ const featureAddons: Readonly<Record<string, string | null>> = {
 };
 
 /** Every permission of contracts 2.3. The owner holds them all, and get_session lists them so. */
-const permissionKeys = [
+export const permissionKeys = [
   'shop.settings',
   'team.manage',
   'roles.manage',
@@ -102,11 +102,11 @@ const permissionKeys = [
   'messages.send',
 ] as const;
 
-const allow = (key: string, limit: number | null = null): SessionPermission => ({ key, mode: 'allow', limit });
-const withApproval = (key: string): SessionPermission => ({ key, mode: 'approval', limit: null });
+export const allow = (key: string, limit: number | null = null): SessionPermission => ({ key, mode: 'allow', limit });
+export const withApproval = (key: string): SessionPermission => ({ key, mode: 'approval', limit: null });
 
 /** The built-in cashier of contracts 2.3: ✓ allowed, ◐ with approval, ✓≤ up to a limit. */
-const cashierPermissions: readonly SessionPermission[] = [
+export const cashierPermissions: readonly SessionPermission[] = [
   allow('catalog.view'),
   allow('inventory.view'),
   withApproval('inventory.receive'),
@@ -132,8 +132,61 @@ const cashierPermissions: readonly SessionPermission[] = [
   allow('messages.send'),
 ];
 
+/** The owner-only permissions of contracts 2.3: no other role, built-in or custom, holds them. */
+export const ownerOnlyPermissions: ReadonlySet<string> = new Set([
+  'team.manage',
+  'roles.manage',
+  'billing.manage',
+  'branches.manage',
+]);
+
+/** The built-in manager of contracts 2.3: everything but the owner's own keys, data export and the accountant's ledger. */
+export const managerPermissions: readonly SessionPermission[] = permissionKeys
+  .filter(
+    (key) =>
+      !ownerOnlyPermissions.has(key) &&
+      key !== 'data.export' &&
+      key !== 'accounting.view' &&
+      key !== 'accounting.manage',
+  )
+  .map((key) => allow(key));
+
+/** The built-in technician of contracts 2.3. */
+export const technicianPermissions: readonly SessionPermission[] = [
+  'catalog.view',
+  'inventory.view',
+  'customers.view',
+  'customers.manage',
+  'trade_in.create',
+  'repairs.view',
+  'repairs.intake',
+  'repairs.diagnose',
+  'repairs.work',
+  'repairs.qc',
+  'messages.send',
+].map((key) => allow(key));
+
+/** The built-in accountant of contracts 2.3. */
+export const accountantPermissions: readonly SessionPermission[] = [
+  'audit.view',
+  'data.export',
+  'catalog.view',
+  'inventory.view',
+  'cost.view',
+  'sales.view_all',
+  'customers.view',
+  'suppliers.view',
+  'purchasing.bill',
+  'purchasing.pay',
+  'reports.view',
+  'reports.vat',
+  'accounting.view',
+  'accounting.manage',
+  'expenses.manage',
+].map((key) => allow(key));
+
 /** Prices of contracts 2.2, monthly, before VAT, in halalas. Credits are sold in packs. */
-const prices: Readonly<Record<string, number | null>> = {
+export const prices: Readonly<Record<string, number | null>> = {
   extra_branch: 9_900,
   repairs: 4_900,
   online_store: 7_900,

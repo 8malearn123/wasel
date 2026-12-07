@@ -15,7 +15,7 @@ export { LOCALES, SHOP_TIME_ZONE } from './locale';
 // Messages
 export { createTranslator } from './translate';
 export { errorText, type ErrorText } from './errors';
-export type { Catalog, MessageKey, MessageParams, ParamValue, Translate } from './types';
+export type { Catalog, KeyWithoutParams, MessageKey, MessageParams, ParamValue, Translate } from './types';
 
 // Formatting
 export { createFormat, type Format } from './format';

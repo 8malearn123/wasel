@@ -1,6 +1,5 @@
 import { createBrowserRouter, type RouteObject } from 'react-router';
-import { HomePage } from './home-page';
-import { NotFoundPage } from './not-found-page';
+import { frameRoute } from './frame/routes';
 import { RouteErrorPage } from './route-error-page';
 import { RouteLoading } from './route-loading';
 
@@ -11,7 +10,8 @@ export const routes: RouteObject[] = [
     // Shown while a lazy route's code loads on the first visit.
     hydrateFallbackElement: <RouteLoading />,
     children: [
-      { index: true, element: <HomePage /> },
+      // The app: every screen of the registry in the frame (plan 2.5), and «الصفحة غير موجودة» for the rest.
+      frameRoute,
       {
         // The design system's gallery (plan 2.4): a page per part, each in its own chunk.
         path: 'dev/ui',
@@ -63,7 +63,6 @@ export const routes: RouteObject[] = [
           return { Component: DemoPage };
         },
       },
-      { path: '*', element: <NotFoundPage /> },
     ],
   },
 ];

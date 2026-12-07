@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { pwa } from './scripts/pwa.ts';
 
 // PIXA v2 is served at /v2 of the same Vercel deployment as v1 (which keeps /).
 // It builds into the repo's dist/v2 after v1 has built dist/ (see the root
@@ -11,7 +12,8 @@ export default defineConfig({
   // Only VITE_PIXA_* reaches the bundle. v1's VITE_SUPABASE_* (Vercel project
   // env, root .env) must never leak into v2.
   envPrefix: 'VITE_PIXA_',
-  plugins: [react(), tailwindcss()],
+  // The installable app and its service worker, scoped to /v2/ (scripts/pwa.ts).
+  plugins: [react(), tailwindcss(), pwa()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

@@ -1,5 +1,6 @@
-import { pluralAr } from '../plural';
-import { errorsAr } from './errors.ar.generated';
+// With their extensions: vite.config.ts reads this catalog for the web app manifest (scripts/pwa.ts).
+import { pluralAr } from '../plural.ts';
+import { errorsAr } from './errors.ar.generated.ts';
 
 /**
  * The Arabic catalog, and the source of every key. English (en.ts) must have
@@ -17,8 +18,11 @@ import { errorsAr } from './errors.ar.generated';
  */
 export const ar = {
   shell: {
-    home: {
-      title: 'PIXA — النسخة الجديدة قيد البناء',
+    /** The app's own name, where the system shows it: the installed app (the web manifest) and the tab's title. */
+    app: {
+      name: 'PIXA',
+      shortName: 'PIXA',
+      description: 'نقطة البيع والمخزون والصيانة لمحلات الجوالات',
     },
     notFound: {
       title: 'الصفحة غير موجودة',
@@ -58,6 +62,15 @@ export const ar = {
     more: 'المزيد',
     account: 'الحساب',
     signOut: 'سجّل الخروج',
+  },
+
+  /**
+   * Shorter names, where a section's full name does not fit: the compact
+   * sidebar (1024–1279px, an icon over its name) and the tab bar. Only the
+   * names that need one; the rest use `nav` as they are.
+   */
+  navShort: {
+    store: 'المتجر',
   },
 
   /** The screens inside each section (one tab level at most), and the pages reached by search or scan. */
@@ -119,6 +132,100 @@ export const ar = {
       invoice: 'الفاتورة',
       customer: 'العميل',
       ticket: 'التذكرة',
+    },
+  },
+
+  /**
+   * The frame (plan 2.5): the navigation, search, scanning, the branch, and
+   * the page around every screen. Screen and section names are `nav` and
+   * `screens`, never written again here.
+   */
+  frame: {
+    /** The browser tab's title: «المخزون · PIXA». */
+    documentTitle: '{screen} · PIXA',
+    /** The first thing the keyboard reaches: past the navigation, to the screen. */
+    skipToContent: 'انتقل إلى المحتوى',
+    /** The navigation, as screen readers name it: the sidebar and the tab bar. */
+    sections: 'الأقسام',
+    /** A section or tab of an add-on the shop does not have, as read to the owner beside its «+» (ia.md rule 4). */
+    notAdded: '{section}، إضافة غير مفعّلة',
+    search: {
+      /** The button that opens search (⌘K). */
+      open: 'ابحث',
+      title: 'ابحث في PIXA',
+      /** The field, as read: what can be found. */
+      label: 'ابحث عن شاشة أو جهاز أو فاتورة أو عميل',
+      placeholder: 'اسم شاشة، أو IMEI، أو رقم فاتورة، أو جوال',
+      /** The two groups of results. */
+      screens: 'الشاشات',
+      records: 'السجلات',
+      /** A screen inside a section, as read: «الجرد، في المخزون». */
+      inSection: '{screen}، في {section}',
+      empty: 'لا شيء يطابق «{query}»',
+      emptyFix: 'جرّب كلمة أخرى، أو اكتب الرقم كاملًا.',
+      /** `search_global` failed (offline, say): what happened, and how to fix it. */
+      failed: 'تعذّر البحث في السجلات',
+      failedFix: 'تأكد من الاتصال، ثم ابحث مرة أخرى.',
+      /** What each record is, by `search_global`'s `type`. */
+      types: {
+        unit: 'جهاز',
+        document: 'مستند',
+        customer: 'عميل',
+        product: 'صنف',
+        repair: 'تذكرة صيانة',
+        order: 'طلب من المتجر',
+      },
+    },
+    /** «مسح» on a phone: the camera, and the number typed by hand. */
+    scan: {
+      description: 'امسح باركود الجهاز أو الصنف أو الفاتورة، أو اكتب الرقم.',
+      /** Over the viewfinder. */
+      aim: 'وجّه الكاميرا إلى الباركود',
+      starting: 'جارٍ تشغيل الكاميرا',
+      /** The field under the camera. */
+      manual: 'اكتب الرقم',
+      denied: 'لم يُسمح باستخدام الكاميرا',
+      deniedFix: 'اسمح بها من إعدادات المتصفح، أو اكتب الرقم.',
+      unavailable: 'لا توجد كاميرا متاحة',
+      unavailableFix: 'اكتب الرقم، أو امسحه بالقارئ.',
+      /** The camera reader did not load (offline, say). */
+      failed: 'تعذّر تشغيل قارئ الكاميرا',
+      failedFix: 'تأكد من الاتصال ثم افتح «مسح» مرة أخرى، أو اكتب الرقم.',
+    },
+    branch: {
+      /** The switcher's button, as read: «الفرع: فرع العليا». */
+      current: 'الفرع: {branch}',
+      /** Its menu. */
+      choose: 'اختر الفرع',
+      /** After a switch. */
+      switched: 'صرت في «{branch}»',
+      /** A branch beyond the shop's branches quota: its data reads, its commands wait (contracts 1.9). */
+      paused: 'متوقف',
+    },
+    /** Full-screen selling's one way out. */
+    sell: {
+      exit: 'اخرج من البيع',
+    },
+    /** A screen the member's role does not include, reached by its link. */
+    forbidden: {
+      title: 'لا تستطيع فتح «{screen}»',
+      description: 'صلاحيات دورك لا تشمل هذه الشاشة. اطلبها من المالك إن كنت تحتاجها.',
+      back: 'ارجع إلى «{screen}»',
+    },
+    /** A screen not built yet. */
+    placeholder: {
+      title: '«{screen}» قيد البناء',
+      description: 'تصل هذه الشاشة في مرحلة قادمة من PIXA.',
+    },
+    /** A new version is installed and waiting (the service worker). */
+    update: {
+      ready: 'نسخة جديدة من PIXA جاهزة',
+      action: 'حدّث',
+    },
+    /** Signed in, but not a member of any shop yet. */
+    noShop: {
+      title: 'لم تنضم إلى محل بعد',
+      description: 'اطلب من مالك المحل أن يضيفك إلى فريقه.',
     },
   },
 

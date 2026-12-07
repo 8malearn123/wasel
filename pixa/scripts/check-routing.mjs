@@ -281,6 +281,25 @@ async function runChecks() {
     const favicon = await get(server.origin, '/v2/brand/favicon-64.png');
     check('/v2/brand/favicon-64.png is served', favicon.status === 200 && favicon.type === 'image/png', `status ${favicon.status}`);
 
+    // The installable app (scripts/pwa.ts): its service worker and manifest are files, not
+    // the app's HTML, and the worker is never cached for a year, or updates would not reach it.
+    const sw = await get(server.origin, '/v2/sw.js');
+    check('/v2/sw.js is the service worker', sw.status === 200 && /^application\/javascript/.test(sw.type) && sw.body !== v2Html, `status ${sw.status}, ${sw.type}`);
+    check('/v2/sw.js is not cached for a year', sw.cache !== IMMUTABLE, `cache-control "${sw.cache}"`);
+    const manifest = await get(server.origin, '/v2/manifest.webmanifest');
+    /** @type {{ scope?: unknown, start_url?: unknown }} */
+    let parsed = {};
+    try {
+      parsed = JSON.parse(manifest.body);
+    } catch {
+      // Not JSON: the check below fails with what was served.
+    }
+    check(
+      '/v2/manifest.webmanifest is the manifest, scoped to /v2/',
+      manifest.status === 200 && manifest.type.startsWith('application/manifest+json') && parsed.scope === '/v2/' && parsed.start_url === '/v2/',
+      `status ${manifest.status}, ${manifest.type}, scope ${String(parsed.scope)}`,
+    );
+
     for (const url of ['/v2/assets/does-not-exist.js', '/v2/demo/missing.bin']) {
       const r = await get(server.origin, url);
       check(`${url} is a 404, not HTML`, r.status === 404 && !r.type.startsWith('text/html'), `status ${r.status}, ${r.type}`);

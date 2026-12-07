@@ -84,6 +84,12 @@
     color: var(--color-panel);
   }
 
+  /* The frame moves focus to a screen's title after navigating, for screen
+     readers (plan 2.5): the title is not a control, so it draws no ring. */
+  h1[tabindex="-1"]:focus {
+    outline: none;
+  }
+
   /* «Reduce motion»: transitions and animations stop, the spinner included. */
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -189,6 +195,29 @@
   padding-top: var(--safe-top);
   padding-bottom: var(--safe-bottom);
   padding-inline-end: var(--safe-end);
+}
+
+/*
+ * The frame's bars (plan 2.5). The tab bar is fixed at the bottom below lg:
+ * its row is --frame-tab-bar tall, over the home indicator and clear of the
+ * notch in landscape. A screen's last line scrolls above it, and a bar at the
+ * top of the screen stays under the status bar of the installed app.
+ */
+@utility h-tab-bar {
+  height: var(--frame-tab-bar);
+}
+
+@utility safe-area-tab-bar {
+  padding-bottom: var(--safe-bottom);
+  padding-inline: var(--safe-start) var(--safe-end);
+}
+
+@utility tab-bar-clearance {
+  padding-bottom: calc(var(--frame-tab-bar) + var(--spacing) * 6);
+}
+
+@utility safe-area-top {
+  padding-top: var(--safe-top);
 }
 
 /*
