@@ -42,7 +42,7 @@ test.describe('the ledger from md: a grid', () => {
     await page.keyboard.press('Tab');
     await expect(selectAll).toBeFocused();
     await page.keyboard.press('Tab');
-    expect(await holdsFocus(grid)).toBe(false);
+    await expect.poll(() => holdsFocus(grid)).toBe(false);
     await page.keyboard.press('Shift+Tab');
     await expect(selectAll).toBeFocused();
 

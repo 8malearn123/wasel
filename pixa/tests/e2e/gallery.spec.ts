@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { blockingViolations, galleryPages, openGallery, surfaceColor, watchForErrors } from './support';
+import { blockingViolations, galleryPages, holdsFocus, openGallery, surfaceColor, watchForErrors } from './support';
 
 for (const { path, name } of galleryPages) {
   for (const theme of ['light', 'dark'] as const) {
@@ -70,7 +70,8 @@ test('the dialog takes focus, closes on Escape and gives focus back', async ({ p
   const dialog = page.getByRole('dialog', { name: 'أقفل وردية فهد؟' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'أغلق' })).toBeVisible();
-  expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  // Base UI moves focus into the dialog on the next frame, so wait for it.
+  await expect.poll(() => holdsFocus(dialog)).toBe(true);
 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
