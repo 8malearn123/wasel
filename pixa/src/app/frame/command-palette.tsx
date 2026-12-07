@@ -29,8 +29,10 @@ import {
   SheetHeader,
   SheetTitle,
   Spinner,
+  StatusBadge,
   useAccess,
   useBreakpoint,
+  type StatusTone,
 } from '@/design';
 import { isGlobalSearchType, type GlobalSearchType } from '@/domain/session';
 import { useT } from '@/i18n';
@@ -40,7 +42,7 @@ import { useNavLabel } from './frame-hooks';
 import { isVisible, sectionLink, sidebarLinks, screenState, addonPath, type NavLink } from './nav';
 import { PlusMark } from './nav-parts';
 import { screens } from './registry';
-import { recordPath, searchEntries, type SearchEntry } from './search';
+import { recordPath, recordStatus, searchEntries, type SearchEntry } from './search';
 
 export interface CommandPaletteProps {
   open: boolean;
@@ -127,6 +129,8 @@ interface Option {
   /** The name it is read by, when its text is not enough. */
   label: string | undefined;
   plus: boolean;
+  /** A record's status, named: «متوفر». */
+  status: { text: string; tone: StatusTone } | null;
   end: string | null;
 }
 
@@ -197,6 +201,7 @@ function PaletteBody({ initialQuery, onChoose, input, close }: PaletteBodyProps)
         detail: inSection,
         label: labelOf(link, title) ?? (inSection === null ? undefined : t('frame.search.inSection', { screen: title, section: inSection })),
         plus: link.plus !== null,
+        status: null,
         end: null,
       };
     });
@@ -207,6 +212,7 @@ function PaletteBody({ initialQuery, onChoose, input, close }: PaletteBodyProps)
       records.results.flatMap((result) => {
         const to = recordPath(result);
         if (to === null || !isGlobalSearchType(result.type)) return [];
+        const status = recordStatus(result);
         return [
           {
             id: `record-${result.type}-${result.id}`,
@@ -216,6 +222,7 @@ function PaletteBody({ initialQuery, onChoose, input, close }: PaletteBodyProps)
             detail: result.subtitle,
             label: undefined,
             plus: false,
+            status: status === null ? null : { text: t(status.key), tone: status.tone },
             end: t(`frame.search.types.${result.type}`),
           },
         ];
@@ -288,6 +295,11 @@ function PaletteBody({ initialQuery, onChoose, input, close }: PaletteBodyProps)
                 {option.detail === null ? null : <span className="truncate text-13 text-ink-2">{option.detail}</span>}
               </span>
               {option.plus ? <PlusMark /> : null}
+              {option.status === null ? null : (
+                <StatusBadge tone={option.status.tone} className="shrink-0">
+                  {option.status.text}
+                </StatusBadge>
+              )}
               {option.end === null ? null : <span className="shrink-0 text-13 text-ink-2">{option.end}</span>}
             </div>
           );

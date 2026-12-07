@@ -39,8 +39,8 @@ describe('PixaError', () => {
   it('names the entity, and writes numbers with the language’s separators', () => {
     const missing = new PixaError(new RpcError('not_found', 'P0001', { entity: 'repair_ticket', id: 'x' }, false));
     expect(missing.describe('en').message).toBe('We could not find the repair ticket.');
-    const cash = new PixaError(new RpcError('cash_exceeds_drawer', 'P0001', { cash: 12_500 }, false));
-    expect(cash.describe('en').message).toBe('The cash in the drawer, 12,500, is not enough.');
+    const rows = new PixaError(new RpcError('import_rows_invalid', 'P0001', { count: 12_500 }, false));
+    expect(rows.describe('en').message).toBe('Invalid rows: 12,500. Nothing was saved.');
   });
 
   it('reads a key the catalog lacks, as from a newer server, as internal_error', () => {

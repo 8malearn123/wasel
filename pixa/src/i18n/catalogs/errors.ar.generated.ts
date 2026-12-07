@@ -81,8 +81,8 @@ export const errorsAr = {
     hint: 'أضف صنفًا بالمسح أو البحث.',
   },
   cash_exceeds_drawer: {
-    message: 'النقد في الدرج {cash} لا يكفي.',
-    hint: 'استرد بطريقة أخرى، أو ورّد نقدًا للدرج.',
+    message: 'النقد في الدرج لا يكفي لهذا المبلغ.',
+    hint: 'قلّل المبلغ أو ادفعه بطريقة أخرى، أو ورّد نقدًا للدرج.',
   },
   catalog_item_in_use: {
     message: 'عليه مخزون أو مستندات مفتوحة.',
@@ -478,7 +478,7 @@ export const errorsAr = {
     hint: 'صحّح الحقل المشار إليه وأعد المحاولة.',
   },
   variance_requires_review: {
-    message: 'في العدّ فرق {variance}.',
+    message: 'يقفل المدير هذه الوردية بعد مراجعة عدّها.',
     hint: 'اطلب من المدير مراجعته أو إعادة العدّ.',
   },
   vat_number_invalid: {

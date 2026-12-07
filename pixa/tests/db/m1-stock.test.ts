@@ -384,6 +384,45 @@ describe('adjust_stock', () => {
       'not_found',
       { entity: 'attachment' },
     );
+
+    // A branch's adjustment and its files are its branch's (2.3): a member of
+    // branch 1 attaches nothing to branch 2's, files only their own uploads,
+    // and reads none of branch 2's files.
+    const second = await addBranch(db(), shop, 'B02');
+    await receive(db(), shop, [{ variant_id: v, qty: 5, unit_cost: 1500 }], { branch: second });
+    const theirs = await command<{ adjustment_id: string }>(db(), shop.owner, 'adjust_stock', shop.shopId, {
+      branch_id: second, reason: 'damaged', lines: [{ variant_id: v, qty_delta: -1 }], attachment_ids: [await evidence(db(), shop)],
+    });
+    const here = await addMember(db(), shop, 'manager', { branches: [shop.branchId] });
+    await expectError(
+      command(db(), here.caller, 'create_attachment', shop.shopId, {
+        kind: 'photo', entity_type: 'stock_adjustment', entity_id: theirs.data.adjustment_id,
+        storage_path: `${shop.shopId}/evidence/b02.jpg`, sha256: 'f'.repeat(64), mime: 'image/jpeg', bytes: 512,
+      }),
+      'branch_not_allowed',
+      { branch_id: second },
+    );
+    const owners = await evidence(db(), shop);
+    await expectError(
+      command(db(), here.caller, 'adjust_stock', shop.shopId, {
+        branch_id: shop.branchId, reason: 'stolen', lines: [{ variant_id: v, qty_delta: -1 }], attachment_ids: [owners],
+      }),
+      'not_found',
+      { entity: 'attachment', id: owners },
+    );
+    const [filed] = await db().sql<{ branch_id: string }>(
+      `select branch_id from app.attachments where entity_type = 'stock_adjustment' and entity_id = $1`,
+      [theirs.data.adjustment_id],
+    );
+    expect(filed?.branch_id).toBe(second);
+    const [mine] = await db().sql<{ branch_id: string }>('select branch_id from app.attachments where id = $1', [file]);
+    expect(mine?.branch_id).toBe(shop.branchId);
+    const [read] = await db().sqlAs<{ n: number }>(
+      here.caller,
+      `select count(*)::int as n from app.attachments where entity_type = 'stock_adjustment' and entity_id = $1`,
+      [theirs.data.adjustment_id],
+    );
+    expect(read?.n).toBe(0);
   });
 
   it('devices: faulty and cleared, written off and found, in their branch', async () => {
@@ -652,11 +691,20 @@ describe('reads', () => {
     const v = (await phone(db(), shop)).variantIds[0] ?? '';
     await item(db(), shop, { barcode: '6281000000017' });
     const { imeis, unitIds } = await receiveDevices(db(), shop, v, 1);
-    type Results = { results: { type: string; id: string; title: string }[] };
+    type Results = { results: { type: string; id: string; title: string; subtitle: string; status: string | null }[] };
     const byImei = await query<Results>(db(), shop.owner, 'search_global', shop.shopId, { q: (imeis[0] ?? '').slice(-6) });
-    expect(byImei.data.results).toEqual([expect.objectContaining({ type: 'unit', id: unitIds[0] })]);
+    // subtitle is for people, never a code: the IMEI and the branch. status is the code, for the app to name.
+    expect(byImei.data.results).toEqual([
+      expect.objectContaining({
+        type: 'unit',
+        id: unitIds[0],
+        subtitle: `${imeis[0] ?? ''} · الفرع الرئيسي`,
+        status: 'in_stock',
+        branch_id: shop.branchId,
+      }),
+    ]);
     const byName = await query<Results>(db(), shop.owner, 'search_global', shop.shopId, { q: 'iphone' });
-    expect(byName.data.results.map((r) => [r.type, r.title])).toEqual([['product', 'iPhone 15']]);
+    expect(byName.data.results.map((r) => [r.type, r.title, r.subtitle, r.status])).toEqual([['product', 'iPhone 15', 'Apple', null]]);
     const byBarcode = await query<Results>(db(), shop.owner, 'search_global', shop.shopId, { q: '6281000000017', types: ['product'] });
     expect(byBarcode.data.results.map((r) => r.title)).toEqual(['شاحن 20 واط']);
     const none = await query<Results>(db(), shop.owner, 'search_global', shop.shopId, { q: 'iphone', types: ['customer'] });

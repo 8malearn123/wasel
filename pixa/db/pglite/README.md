@@ -10,7 +10,7 @@ PGlite-only SQL. Never run on Supabase.
   works because of this file fails there.
 - `demo.sql`: the demo (contracts, the demo section; D21, D25). Its state
   (`private.demo_state`, the clock's `base_offset`), its five personas, its
-  seed (`private.demo_install(scenario)`, `private.demo_boot()`) and its four
+  seed (`private.demo_install(scenario, at)`, `private.demo_boot()`) and its four
   tools (`api.demo_reset`, `demo_toggle_addon`, `demo_set_clock`,
   `demo_simulate_payment`). It runs after the migrations, and only in the demo
   snapshot and `tests/db/demo.test.ts`: it is not a migration, so production

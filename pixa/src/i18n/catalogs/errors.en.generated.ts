@@ -83,8 +83,8 @@ export const errorsEn: Catalog['errors'] = {
     hint: 'Add an item by scanning or searching.',
   },
   cash_exceeds_drawer: {
-    message: 'The cash in the drawer, {cash}, is not enough.',
-    hint: 'Refund another way, or add cash to the drawer.',
+    message: 'The drawer does not hold enough cash for this amount.',
+    hint: 'Lower the amount or pay it another way, or pay cash into the drawer.',
   },
   catalog_item_in_use: {
     message: 'It has stock or open documents.',
@@ -480,7 +480,7 @@ export const errorsEn: Catalog['errors'] = {
     hint: 'Correct the highlighted field and try again.',
   },
   variance_requires_review: {
-    message: 'The count has a variance of {variance}.',
+    message: 'The manager closes this shift after reviewing its count.',
     hint: 'Ask the manager to review it or recount.',
   },
   vat_number_invalid: {

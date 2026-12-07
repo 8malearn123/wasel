@@ -1,5 +1,7 @@
-import { normalizeQuery } from '@/design';
+import { normalizeQuery, type StatusTone } from '@/design';
 import { isGlobalSearchType, type GlobalSearchResult, type GlobalSearchType } from '@/domain/session';
+import { isUnitStatus, isZatcaStatus, type UnitStatus, type ZatcaStatus } from '@/domain/statuses';
+import type { KeyWithoutParams } from '@/i18n';
 
 /**
  * Where a record found by `api.search_global` opens (ia.md, «صفحات ليست في
@@ -18,6 +20,53 @@ export function recordPath(result: GlobalSearchResult): string | null {
     order: '/store/orders',
   };
   return paths[result.type];
+}
+
+/** A record's status as its badge shows it: the catalog's name for the code, and its tone. */
+export interface RecordStatus {
+  key: KeyWithoutParams;
+  tone: StatusTone;
+}
+
+const unitTones: Readonly<Record<UnitStatus, StatusTone>> = {
+  in_stock: 'ok',
+  reserved: 'wait',
+  sold: 'neutral',
+  in_repair: 'wait',
+  in_transfer: 'wait',
+  faulty: 'bad',
+  returned_to_supplier: 'wait',
+  written_off: 'neutral',
+};
+
+const zatcaTones: Readonly<Record<Exclude<ZatcaStatus, 'not_applicable'>, StatusTone>> = {
+  queued: 'wait',
+  signed: 'wait',
+  simulated: 'neutral',
+  reported: 'ok',
+  reported_with_warnings: 'wait',
+  cleared: 'ok',
+  cleared_with_warnings: 'wait',
+  reported_without_clearance: 'ok',
+  rejected: 'bad',
+};
+
+/**
+ * The badge of a record found by `api.search_global`: a device's status, a
+ * document's at ZATCA. None where the type has no status, for a shop not
+ * registered for VAT (nothing at ZATCA to show), and for a code this version
+ * does not know: never the code itself.
+ */
+export function recordStatus(result: GlobalSearchResult): RecordStatus | null {
+  const status = result.status ?? null;
+  if (status === null) return null;
+  if (result.type === 'unit' && isUnitStatus(status)) {
+    return { key: `statuses.unit.${status}`, tone: unitTones[status] };
+  }
+  if (result.type === 'document' && isZatcaStatus(status) && status !== 'not_applicable') {
+    return { key: `statuses.zatca.${status}`, tone: zatcaTones[status] };
+  }
+  return null;
 }
 
 /*

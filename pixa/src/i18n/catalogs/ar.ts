@@ -546,6 +546,39 @@ export const ar = {
   },
 
   /**
+   * A status as its badge says it, by the database's codes (src/domain/statuses.ts).
+   * The code itself never shows.
+   */
+  statuses: {
+    /** A device (contracts 3.9). */
+    unit: {
+      in_stock: 'متوفر',
+      reserved: 'محجوز',
+      sold: 'مباع',
+      in_repair: 'في الصيانة',
+      in_transfer: 'قيد التحويل',
+      faulty: 'معيب',
+      returned_to_supplier: 'عند المورد',
+      written_off: 'مشطوب',
+    },
+    /** A tax document at ZATCA, its last attempt (contracts 3.1). */
+    zatca: {
+      queued: 'بانتظار التوقيع',
+      signed: 'تم التوقيع',
+      /** The demo's: signed and stamped by a stand-in, not sent. */
+      simulated: 'محاكاة',
+      reported: 'تم الإبلاغ',
+      reported_with_warnings: 'تم الإبلاغ مع تحذيرات',
+      cleared: 'تم الاعتماد',
+      cleared_with_warnings: 'تم الاعتماد مع تحذيرات',
+      reported_without_clearance: 'تم الإبلاغ دون اعتماد',
+      rejected: 'تم الرفض',
+      /** A shop not registered for VAT. */
+      not_applicable: 'بلا فوترة إلكترونية',
+    },
+  },
+
+  /**
    * The demo (contracts, the demo section): its database in this browser, and
    * the tools that switch the role, move the clock and start over. Shown at
    * /v2/dev/demo for now.

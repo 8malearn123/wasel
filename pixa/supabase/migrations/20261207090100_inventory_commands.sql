@@ -324,8 +324,9 @@ begin
 end
 $$;
 
--- Attachments for an adjustment: the shop's, filed under stock_adjustment
--- and not yet used by another one (not_found).
+-- Attachments for an adjustment: the caller's own uploads, filed under
+-- stock_adjustment and not yet used by another one (not_found). The command
+-- files them with the adjustment's branch (2.3).
 create function private.read_adjustment_attachments(p_shop uuid, p jsonb, p_key text, p_path text default '')
 returns uuid[]
 language plpgsql stable security definer set search_path = ''
@@ -339,7 +340,7 @@ begin
    where not exists (
      select 1 from app.attachments a
       where a.id = x.id and a.shop_id = p_shop and a.entity_type = 'stock_adjustment' and a.entity_id is null
-        and a.kind in ('evidence', 'photo', 'document'))
+        and a.kind in ('evidence', 'photo', 'document') and a.created_by = private.ctx_member())
    limit 1;
   if v_bad is not null then
     perform private.raise('not_found', jsonb_build_object('entity', 'attachment', 'id', v_bad, 'field', p_path || p_key));
@@ -1407,7 +1408,7 @@ begin
   v_no := private.next_inventory_no(ctx.shop_id, 'stock_adjustment');
   insert into app.stock_adjustments (id, shop_id, branch_id, adjustment_no, reason, note, member_id)
   values (v_adjustment, ctx.shop_id, ctx.branch_id, v_no, v_reason, v_note, ctx.member_id);
-  update app.attachments a set entity_id = v_adjustment where a.id = any (v_attachments);
+  update app.attachments a set entity_id = v_adjustment, branch_id = ctx.branch_id where a.id = any (v_attachments);
 
   return private.finish_command(
     ctx,

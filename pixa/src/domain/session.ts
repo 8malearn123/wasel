@@ -55,7 +55,14 @@ export interface GlobalSearchResult {
   type: string;
   id: string;
   title: string;
+  /** For people, as it is: a device's IMEI and branch, say. Never a code. */
   subtitle: string;
+  /**
+   * The record's status code, for the app to name (./statuses.ts): a device's
+   * `UnitStatus`, a document's `zatca_status`. Null, or missing, where its
+   * type has none.
+   */
+  status?: string | null;
   branch_id: string | null;
 }
 

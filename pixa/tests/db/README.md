@@ -32,6 +32,11 @@ Both must pass before a merge (D20, D27).
 - `demo.test.ts` runs on PGlite only: it applies `db/pglite/demo.sql` to its
   own copy, as the demo snapshot does. Production has no demo, and
   `catalog.test.ts` checks that on both engines.
+- `m2-invariants.test.ts` runs on PGlite only: each probe breaks a sale's
+  data behind the commands' back, with triggers and foreign keys off
+  (`session_replication_role`, a superuser's setting), in a transaction it
+  rolls back, and shows the check of `private.invariants_m2()` that sees it.
+  A check without a probe fails the file.
 - `catalog.test.ts` checks the database against `docs/contracts.md`: the
   endpoint index (section 6), the error catalog (2.4), grants, row level
   security, the read-only allow-list, and the approval frame of every command
