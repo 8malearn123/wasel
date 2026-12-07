@@ -49,7 +49,7 @@ api.<name>(p jsonb) returns jsonb
 | قراءة مدققة (`export_`، `reveal_`) | `security definer`، يفحص الصلاحية بنفسه، ولا يكتب إلا `audit_events` | `authenticated` | لا يوجد، لأن رده بيانات شخصية أو سر لا يُحفظ في `private.idempotency` |
 | عام (`public_`) | `security definer`، يعيد أعمدة آمنة محددة بالاسم، بحد للمعدل | `anon` و`authenticated` | إلزامي في أوامره |
 | خدمة | `security definer` | `service_role` فقط | رقم الحدث الخارجي (`event_id`) أو رقم المحاولة، لا مفتاح |
-| ديمو (`demo_`) | `security definer`، يرفض العمل خارج قاعدة الديمو | `authenticated` في قاعدة الديمو | إلزامي |
+| ديمو (`demo_`) | `security definer`، في ملف الديمو `pixa/db/pglite/demo.sql` لا في الهجرات، فلا وجود لها على الخادم | `authenticated` في قاعدة الديمو | إلزامي |
 
 **القراءة المدققة** تعمل في وضع القراءة كالاستعلام، وتُعاد بلا خطر لأنها لا تغيّر شيئًا. كل نداء يكتب سطر تدقيق جديدًا، فيفتحها المحوّل في معاملة كتابة لا `read only`.
 
@@ -59,7 +59,7 @@ api.<name>(p jsonb) returns jsonb
 - الدوال المساعدة في مخطط `private` غير المكشوف.
 - **استثناء القراءة للزائر:** الزائر بلا هوية تحكمها قواعد الوصول، فاستعلاماته `security definer` تختار أعمدتها بالاسم، ولا تعيد تكلفة ولا بيانات عميل آخر.
 
-**المعاملة:** كل نداء معاملة واحدة، تُلغى كلها عند أي خطأ. محوّل PGlite يفعل مثل PostgREST: يضبط الدور والـclaims محليًا، ويفتح الاستعلامات في معاملة `read only`.
+**المعاملة:** كل نداء معاملة واحدة، تُلغى كلها عند أي خطأ. محوّل PGlite يفعل مثل PostgREST: يضبط الدور والـclaims محليًا، ويفتح كل دالة `stable` أو `immutable` في معاملة `read only`. الحكم بتقلّب الدالة لا بنوعها، كما يحكم PostgREST في نداء `POST`.
 
 ### 1.2 الغلاف
 
@@ -122,7 +122,6 @@ raise exception using
 
 **الجدول:** `private.idempotency(shop_id, key, command, actor_user_id, request_hash, response, created_at)`، ومفتاحه `(shop_id, key)`.
 - **النطاق:** `shop_id` هو المحل. والأمر الذي لا محل له بعد (`create_shop`) وأدوات الديمو نطاقها المعرّف الصفري `00000000-0000-0000-0000-000000000000`.
-- **الفاعل في أدوات الديمو** هو الزائر لا الشخصية، فتبديل الشخصية بين محاولتين لا يجعل الإعادة `idempotency_conflict`.
 
 **القواعد:**
 1. **البصمة:** `request_hash = sha256(convert_to((p - 'idempotency_key')::text, 'UTF8'))`. الـjsonb يرتب المفاتيح، فالبصمة لا تتأثر بترتيبها في الطلب.
@@ -138,17 +137,18 @@ raise exception using
    - مفتاح جديد لكل فعل جديد من المستخدم فقط.
 
 **ترتيب الفحوص في كل أمر:**
-1. الدخول والعضوية.
+1. الدخول والعضوية، وأن الفرع المطلوب من فروع المحل.
 2. البحث عن المفتاح. إن وُجد، يُعاد رده.
-3. وضع الاشتراك (`subscription_read_only`).
-4. الميزة (`feature_not_entitled`).
-5. الصلاحية (`permission_denied`) والموافقة.
-6. التحقق من المدخلات.
-7. الأقفال.
-8. الكتابة.
-9. حفظ الرد.
+3. الفرع: مسند إلى العضو، وفعّال، وضمن الحصة.
+4. وضع الاشتراك (`subscription_read_only`).
+5. الميزة (`feature_not_entitled`).
+6. الصلاحية (`permission_denied`) والموافقة.
+7. التحقق من المدخلات.
+8. الأقفال.
+9. الكتابة.
+10. حفظ الرد.
 
-الإعادة تسبق فحوص الاشتراك والصلاحية عمدًا: الأمر الذي نجح حقيقة وقعت، فيُعاد رده حتى لو تغيّر الاشتراك أو الصلاحية بين المحاولتين.
+الإعادة تسبق فحوص الفرع والاشتراك والصلاحية عمدًا: الأمر الذي نجح حقيقة وقعت، فيُعاد رده حتى لو أُوقف الفرع أو خرج من الحصة، أو تغيّر الاشتراك أو الصلاحية بين المحاولتين. أما فرع محل آخر فيُرفض قبل المفتاح. والأمر الذي يقبل موافقة يقفل الموافِق قبل الخطوة الأولى (1.6).
 
 **ما لا يأخذ مفتاحًا:**
 - **القراءة المدققة:** لا تغيّر شيئًا، فلا تحتاج حماية من التكرار. ورده لا يُحفظ.
@@ -184,6 +184,8 @@ end $$;
 - `approval`: يحتاج موافقة.
 - غياب الصف: ممنوع.
 - بعض الصلاحيات لها حد `limit`، مثل أعلى خصم بلا موافقة. ما فوق الحد يحتاج موافقة.
+- **`approval` على المفاتيح التي يطلب أمرٌ موافقتها فقط:** ◐ و✓≤ في 2.3، وهي `app.permissions.approvable`. الدور الذي يضعه على غيرها يُرفض بـ`validation_failed` (القاعدة `not_supported`)، لأنه لا أمر يطلب الموافقة هناك.
+- **الحد يحتاج المبلغ دائمًا:** `require_perm` بلا مبلغ لصلاحية لها حد، أو بمبلغ لصلاحية بلا حد، خطأ داخلي لا مرور.
 
 **المدخل:** الأوامر التي تقبل موافقة تأخذ حقلًا اختياريًا:
 
@@ -199,14 +201,28 @@ type Approval = { approver_member_id: uuid, pin: string /* 4..8 digits */ }
 
 **الرمز الخاطئ خطأ محفوظ (D26):** الخطأ العادي يلغي المعاملة كلها، ومعها عدّاد المحاولات، فلا يُقفل الرمز أبدًا. لذلك:
 - `private.verify_approval` يرفع الرمز الخاطئ بـSQLSTATE `PXA01` لا `P0001`.
-- الأمر الذي يقبل موافقة يلتقطه في كتلته الخارجية بـ`exception when sqlstate 'PXA01'`، بعد أن أُلغي عمله كله ومعه صف المفتاح، ويعيد `private.approval_failed(detail)`.
+- الأمر الذي يقبل موافقة يلتقطه في كتلة تحيط بعمله كله بـ`exception when sqlstate 'PXA01'`، بعد أن أُلغي عمله ومعه صف المفتاح، ويعيد `private.approval_failed(detail)`.
 - `approval_failed` يزيد `pin_failed_attempts`، ويقفل الرمز عند الخامسة، ثم يعيد جسم الخطأ نفسه (`{ code, message, details, hint }`) بعد أن يضبط `response.status = 400`. فتُحفظ المعاملة بالعدّاد وحده، ويصل الخطأ إلى العميل كأي خطأ. PostgREST يحوّل `response.status` إلى حالة HTTP، ومحوّل PGlite يقرؤه بعد النداء ويفعل مثله.
 - إعادة المحاولة بالمفتاح نفسه ورمز صحيح تنجح، والرمز الصحيح يصفّر العدّاد.
 
+**قفل الموافِق أولًا:** القفل المأخوذ داخل الكتلة يُفك حين تُلغى. فلو قُفل الموافِق هناك لقرأت الرموز الخاطئة المتوازية العدّاد قبل أن يُحفظ أي منها، ولمسح رمزٌ صحيح قفلًا وُضع للتو. لذلك:
+- `private.lock_approver(p)` أول جملة في الأمر، في مستواه الأعلى قبل الكتلة. يقفل صف عضوية الموافِق (`for no key update`) حتى نهاية المعاملة، فتمر محاولات الموافِق الواحد واحدة بعد أخرى، ولا يُفحص إلا 5 رموز قبل القفل.
+- يقفل عضوًا في محل المتصل فقط، وحين يكون المدخل سليم الشكل. وما سواه يرفضه تحقق الأمر نفسه.
+- يسجل الموافِق الذي قفله، و`verify_approval` يرفض غيره بخطأ داخلي. فالأمر الذي نسي الإطار يفشل في أول اختبار له، واختبار الكتالوج يفحص كل نقطة تمرر موافقة: الإطار كاملًا، ولا `when others` داخله.
+
 ```sql
-exception when sqlstate 'PXA01' then
-  get stacked diagnostics v_detail = pg_exception_detail;
-  return private.approval_failed(v_detail);
+begin
+  perform private.lock_approver(p);
+  begin
+    ctx := private.begin_command('give_discount', p);
+    if ctx.replay is not null then return ctx.replay; end if;
+    -- … require_perm('pos.discount', v_amount, p -> 'approval') …
+    return private.finish_command(ctx, r);
+  exception when sqlstate 'PXA01' then
+    get stacked diagnostics v_detail = pg_exception_detail;
+    return private.approval_failed(v_detail);
+  end;
+end
 ```
 
 **الأثر:** صف في `approvals` يكتبه `finish_command` (1.5)، ويشير إليه `audit_events.approval_ids`. فيه:
@@ -280,9 +296,9 @@ amount_due      = total_with_vat - prepaid_amount + payable_rounding  -- BT-115
 ### 1.8 الوقت
 
 - **المصدر الوحيد للوقت:** `private.clock_now()`، وتعيد `now()` مضافًا إليه إزاحة `private.clock.offset_by`، أو `private.clock.frozen_at` إن ضُبط.
-- `private.clock` صف واحد فيه `offset_by` (`offset` كلمة محجوزة في SQL)، و`frozen_at`، و`base_offset` (إزاحة الديمو الأساسية، أدناه).
+- `private.clock` صف واحد فيه `offset_by` (`offset` كلمة محجوزة في SQL)، و`frozen_at`. ولقاعدة الديمو عمود ثالث `base_offset` يضيفه ملف الديمو (أدناه).
 - `now()` و`current_timestamp` و`clock_timestamp()` و`localtimestamp` ممنوعة خارجها، وفحص الكتالوج في CI يرفضها.
-- الإزاحة والتجميد يضبطهما `api.demo_set_clock` في الديمو، و`private.set_clock(frozen_at, offset)` في الاختبارات. ولا يملكهما أحد على الخادم.
+- الإزاحة والتجميد يضبطهما `api.demo_set_clock` في الديمو، و`private.set_clock(frozen_at, offset)` في الاختبارات (`pixa/tests/db/setup/helpers.sql`، يطبَّق بعد الهجرات في الاختبارات وحدها). ولا يملكهما أحد على الخادم: لا دالة في الهجرات تغيّرهما، والإزاحة فيه صفر.
 - **ساعة الديمو (D25):** اللقطة تُبذر وقت البناء، والزائر يفتحها بعد أيام. لذلك يستدعي القائد `private.demo_boot()` في كل فتح، قبل أن يتحول إلى `authenticator`:
   - في أول فتح لنسخة اللقطة ترجع الساعة إلى لحظة البذر (`seeded_at`)، بإضافة الفرق إلى `offset_by` و`base_offset` معًا. فيبدأ الديمو حيث تبدأ بياناته: التجربة في يومها الرابع، ومبيعات اليوم اليوم.
   - الفتحات التالية لا تغيّر شيئًا، والساعة تمضي من هناك.
@@ -342,7 +358,8 @@ private.entitled(shop, feature) =
     - `cancel_order`، و`create_return`.
     - `receive_transfer`.
     - ولا بيع جديد، ولا عربون جديد، ولا تذكرة جديدة.
-  - أدوات الديمو.
+  - **`create_attachment` لغرض واحد:** توقيع العميل عند تسليم جهاز الصيانة أو إغلاقه بلا إصلاح (`kind = 'signature'` على `repair_ticket`)، لأن `deliver_repair` و`close_repair_unrepaired` يحتاجانه. الأمر يفحص الغرض بنفسه، وغيره يُرفض بـ`subscription_read_only`.
+- أدوات الديمو لا تمر بهذا الفحص أصلًا (قسم الديمو).
 - **افتراض:** طلبات أصحاب البيانات بموجب نظام حماية البيانات (`export_customer_data` و`anonymize_customer`) تُعامل معاملة التصدير، لأنها التزام نظامي.
 - الاستعلامات تعمل في الوضعين.
 
@@ -457,6 +474,11 @@ private.entitled(shop, feature) =
 6. الكوبون.
 7. سلسلة وحدة الإصدار، آخرًا.
 
+**قبل هذه كلها:**
+- **الموافِق:** `lock_approver` يقفل صف عضويته أول شيء في الأمر (1.6)، ولا يقفل الأمر بعده عضوية أخرى.
+- **إنشاء المحل:** `create_shop` يأخذ قفلًا استشاريًا باسم المستخدم (`pg_advisory_xact_lock`) قبل أن يعدّ محلاته (D28)، فلا يتجاوز طلبان متزامنان منه الحد.
+- **أحداث الفوترة:** `billing_apply` يقفل صف الاشتراك أولًا، ثم الفاتورة، ثم سلسلة فواتير المنصة آخرًا (3.10).
+
 **الجهاز يُباع مرة (الثابت 1):**
 - تحديث مشروط:
   ```sql
@@ -565,7 +587,9 @@ type ZatcaStatus = 'queued'|'signed'|'simulated'|'reported'|'reported_with_warni
 type ShopProfile = {
   id: uuid, trade_name: string, legal_name: string | null, vat_registered: boolean,
   vat_number: string | null, cr_number: string | null, address: Address | null,
-  phone: string | null, email: string | null, logo_url: string | null, timezone: string,
+  phone: string | null, email: string | null, timezone: string,
+  logo_url: string | null,               // the logo's storage_path (<shop_id>/…, create_attachment), not a URL:
+                                         // the app asks Storage for a signed one
   complete: boolean, missing: string[],  // what blocks real issuing (1.10)
   version: int                           // update_shop_profile asks for it
 }
@@ -605,7 +629,7 @@ type Variant = {
 | المحاسبة | `accounts`، `account_mappings`، `journal_entries`، `journal_lines`، `expenses`، `period_locks` |
 | المتجر | `store_settings`، `store_listings`، `orders`، `order_lines`، `stock_reservations`، `shipments`، `carriers`، `store_payment_events` |
 | الولاء والتسويق | `loyalty_programs`، `loyalty_ledger`، `coupons`، `coupon_redemptions`، `promotions`، `campaigns`، `campaign_recipients`، `messages` |
-| داخلي | `private.idempotency`، `private.clock`، `private.error_catalog`، `private.rate_limits`، `private.demo_state` |
+| داخلي | `private.idempotency`، `private.clock`، `private.error_catalog`، `private.rate_limits`، و`private.demo_state` في قاعدة الديمو وحدها |
 
 **الدفاتر** تُضاف إليها صفوف ولا تُعدَّل:
 - `stock_movements`، و`unit_events`، و`payments`، و`cash_movements`.
@@ -712,6 +736,8 @@ type Variant = {
 - ◐ يحتاج موافقة (القسم 1.6).
 - ✓≤ مسموح حتى الحد، وما فوقه يحتاج موافقة.
 - — ممنوع.
+
+**المفاتيح التي تقبل الموافقة** هي التي فيها ◐ أو ✓≤ في دور ما: `inventory.receive`، و`pos.discount`، و`pos.price_override`، و`shift.cash_move`، و`returns.create`، و`trade_in.accept`. أوامرها وحدها تطلب موافقة، فالدور المخصص لا يضع `approval` على غيرها (1.6)، و`get_permission_catalog` يعلّمها بـ`supports_approval`. وكل مفتاح له حد يقبل الموافقة.
 
 | المفتاح | ما يسمح به | الميزة | مدير | كاشير | فني | محاسب |
 |---|---|---|---|---|---|---|
@@ -822,7 +848,6 @@ type Variant = {
 | `idempotency_conflict` | أُرسل هذا الطلب من قبل ببيانات مختلفة. | ابدأ الإجراء من جديد. |
 | `amount_out_of_range` | المبلغ خارج الحد المسموح. | تأكد من المبلغ. الحد 100,000 ر.س للوحدة. |
 | `rate_limited` | محاولات كثيرة في وقت قصير. | انتظر دقيقة ثم أعد المحاولة. |
-| `demo_only` | هذا الإجراء متاح في الديمو فقط. | — |
 | `retry_conflict` | تزامن الطلب مع عملية أخرى. (الواجهة) | أعد المحاولة، ولن تتكرر العملية. |
 | `timeout` | تأخر الخادم في الرد. (الواجهة) | إعادة الإرسال آمنة، ولن تتكرر العملية. |
 | `network_unavailable` | لا اتصال بالإنترنت. (الواجهة) | سنعيد الإرسال تلقائيًا عند عودة الاتصال. |
@@ -942,6 +967,7 @@ type Variant = {
 | `payment_method_required` | لا توجد بطاقة محفوظة. | أضف بطاقة من «الاشتراك». |
 | `subscription_not_active` | الفرع الإضافي يحتاج اشتراكًا مدفوعًا. | اشترك في الباقة من «الاشتراك»، ثم أضف الفرع. |
 | `billing_event_invalid` | حدث الفوترة غير صالح. (خدمة) | — |
+| `billing_event_early` | وصل حدث الفوترة قبل الحدث الذي يسبقه. (خدمة) | أعد إرساله بعد وصول الدفع. |
 
 #### المتجر
 
@@ -1400,6 +1426,11 @@ stateDiagram-v2
 
 **الباقة نفسها** على الآلة ذاتها: `cancel_subscription` و`resume_subscription` بدل أوامر الإضافة. انتهاؤها يضع المحل في وضع القراءة (1.9).
 
+**ترتيب أحداث الفوترة:** المزود قد يرسل الأحداث بغير ترتيب وقوعها، ويعيد إرسالها. `billing_apply` يقفل صف اشتراك المحل أولًا، فأحداث المحل الواحد تمر واحدًا بعد آخر، ثم:
+- **لا تعود نهاية إلى الوراء:** دفعٌ متأخر لدورة أقدم يُصدر فاتورته، ولا يغيّر `current_period_end` ولا دورة الإضافة إن كانت أحدث منه. و`grace_ends_at` تأخذ الأبعد (`greatest`) دائمًا.
+- **الاسترداد قبل الدفع:** يُرفض بـ`billing_event_early` ولا يُسجَّل، فتعيد خدمة الفوترة إرساله بعد وصول الدفع. ولا يُحفظ ليُطبَّق لاحقًا، لأن الخدمة تملك طابور الإعادة.
+- **الحدث المكرر:** رقمه نفسه للمحل والفاتورة نفسيهما يعيد `duplicate: true` بلا أثر. ورقمه نفسه لمحل أو فاتورة أخرى خطأ من المزود: `billing_event_invalid` بالسبب `duplicate_event`.
+
 ---
 
 ## 4. النقاط
@@ -1426,14 +1457,15 @@ in:  { trade_name: string, legal_name?: string, vat_registered: boolean,
        branch: { name: string, code?: string /* default 'B01' */, address?: Address } }
 out: { shop_id: uuid, branch_id: uuid, member_id: uuid, trial_ends_at: ts }
 ```
-- **الأخطاء:** `vat_number_invalid`، `cr_number_invalid`، `national_address_invalid`، `phone_invalid`، `branch_code_taken` (`WEB` محجوز لوحدة المتجر).
+- **الأخطاء:** `vat_number_invalid`، `cr_number_invalid`، `national_address_invalid`، `phone_invalid`، `branch_code_taken` (`WEB` محجوز لوحدة المتجر)، `quota_exceeded` (`{ quota: 'unpaid_shops', limit: 3 }`، D28).
+- **حدود الإنشاء (D28):** يملك المستخدم 3 محلات بلا دفع ناجح على الأكثر. المحل الذي له فاتورة اشتراك `paid` لا يُعدّ، والعضوية في محل غيره لا تُعدّ. ويُعدّ تحت قفل استشاري باسم المستخدم، فلا يتجاوز الحدَّ طلبان متزامنان (1.11).
 - **الآثار:**
   - المحل: `shops`، و`branches` (الترتيب 1)، و`issuing_units` (وحدة الفرع برمزه، `B01` افتراضيًا، و`WEB`)، و`registers` (درج واحد)، و`doc_counters`، و`shop_settings` بالقيم الافتراضية.
   - الأدوار: `roles` و`role_permissions`، نسخة للمحل من الأدوار النظامية الخمسة بمفاتيحها (2.3). لا تُعدَّل (`system_role_readonly`).
   - العضوية: `memberships` (مالك، كل الفروع).
   - الاشتراك: `shop_subscription` و`shop_addons` (`trialing`، انظر 3.10).
-  - رصيد التجربة: 50 رصيدًا في `message_credit_ledger` بالسبب `trial_grant`، من `addons.trial_credits` لإضافة الرسائل ([`pricing.md`](pricing.md)، والقسم 5).
-  - في الديمو: أول محل يصير محل الديمو، ومالكه الشخصية النشطة (سيناريو `empty` يبدأ بلا محل). المحل الثاني لا يأخذ مكانه.
+  - رصيد التجربة: 50 رصيدًا في `message_credit_ledger` بالسبب `trial_grant`، من `addons.trial_credits` لإضافة الرسائل ([`pricing.md`](pricing.md)، والقسم 5). لأول محل يملكه المستخدم فقط (D28).
+  - في الديمو: ملف الديمو يضيف بمشغّل (trigger) الشخصيات الأربع إلى كل محل تنشئه شخصية المالك، وأول محل يصير محل الديمو (سيناريو `empty` يبدأ بلا محل). المحل الثاني لا يأخذ مكانه.
 
 #### `api.update_shop_profile` · أمر · idempotent
 يعدّل بيانات المحل النظامية التي تظهر على الفاتورة.
@@ -1481,7 +1513,7 @@ in:  { name: string, copy_from_role_id?: uuid,
 out: { role_id: uuid }
 ```
 - **الأخطاء:** `role_name_taken` (أسماء الأدوار النظامية محجوزة أيضًا)، `role_permission_forbidden`.
-- **الشروط:** مع `copy_from_role_id` يبدأ الدور بصلاحيات ذلك الدور، ثم تضيف `permissions` مفاتيح أو تغيّر وضعها وحدها. ودور المالك لا يُنسخ (`validation_failed`، القاعدة `owner_role`).
+- **الشروط:** مع `copy_from_role_id` يبدأ الدور بصلاحيات ذلك الدور، ثم تضيف `permissions` مفاتيح أو تغيّر وضعها وحدها. ودور المالك لا يُنسخ (`validation_failed`، القاعدة `owner_role`). و`approval` على مفتاح لا يقبل الموافقة يُرفض (`validation_failed`، القاعدة `not_supported`، 2.3)، ومثله `limit` على مفتاح بلا حد.
 - **الآثار:** `roles`، `role_permissions`.
 
 #### `api.update_role` · أمر · idempotent
@@ -1514,7 +1546,7 @@ in:  { kind: 'photo'|'evidence'|'signature'|'document'|'logo',
        entity_id?: uuid, storage_path: string, sha256: string, mime: string, bytes: int /* <= 10 MB */ }
 out: { attachment_id: uuid }
 ```
-- **الأخطاء:** `id_image_forbidden` (النوع `id_document` غير موجود أصلًا، وكل محاولة لوسم ملف بأنه هوية تُرفض).
+- **الأخطاء:** `id_image_forbidden` (النوع `id_document` غير موجود أصلًا، وكل محاولة لوسم ملف بأنه هوية تُرفض)، و`validation_failed` (`storage_path` بالقاعدة `format`)، و`subscription_read_only` (في وضع القراءة، لغير توقيع التسليم).
 - **الصلاحية والميزة بحسب الكيان:**
 
   | `entity_type` | الميزة | الصلاحية |
@@ -1522,11 +1554,12 @@ out: { attachment_id: uuid }
   | `shop` | الباقة | `shop.settings` |
   | `product`، `unit` | `inventory` | `catalog.manage` |
   | `stock_adjustment` | `inventory` | `inventory.adjust` |
-  | `repair_ticket` | `repairs` | `repairs.intake` |
+  | `repair_ticket` | `repairs`، وللتوقيع يكفي أنه استحقها يومًا («تصفية») | `repairs.intake` |
   | `trade_in` | `trade_in` | `trade_in.create` |
   | `expense` | `accounting` | `expenses.manage` |
 
-- **الشروط:** `entity_id` كيان من المحل نفسه (الثابت 13)، وإلا `not_found`. كيانات الوحدات التي لم تُبنَ بعد لا يوجد منها شيء، فتعيد `not_found` حتى تصل وحدتها. و`storage_path` نسبي بلا `..`.
+- **الشروط:** `entity_id` كيان من المحل نفسه (الثابت 13)، وإلا `not_found`. كيانات الوحدات التي لم تُبنَ بعد لا يوجد منها شيء، فتعيد `not_found` حتى تصل وحدتها. و`storage_path` في مجلد المحل: يبدأ بـ`<shop_id>/`، ثم مقاطع من الحروف اللاتينية والأرقام و`.` و`_` و`-`، يبدأ كل منها بحرف أو رقم، وحتى 300 حرف. فلا مخطط، ولا `..`، ولا `\`، ولا `%`، ولا `:`، ولا مجلد محل آخر، لأن المسار يعود للأعضاء (`logo_url`) ويُسلَّم لواجهة التخزين. والجدول يفرض القاعدة نفسها (`attachments_path`)، فلا يتخطاها أمر لاحق يضيف مرفقًا.
+- **وضع القراءة (1.9):** يُقبل توقيع العميل على تذكرة صيانة وحده (`kind = 'signature'`، `entity_type = 'repair_ticket'`)، لأن التسليم والإغلاق يحتاجانه.
 - **الآثار:** `attachments`. في الديمو يُحفظ الملف في IndexedDB.
 
 #### `api.get_session` · استعلام · بلا أثر
@@ -1541,11 +1574,11 @@ out: { user: { id: uuid, name: string, phone: string | null },
          features: { key: string, entitled: boolean, addon_key: string | null,
                      state: 'trialing'|'active'|'past_due'|'lapsed'|'canceled'|'base'|'none' }[],
          shop_mode: 'full'|'read_only', trial_ends_at: ts | null, grace_ends_at: ts | null,
-         branches: { id: uuid, name: string, code: string, operable: boolean }[] },
-       is_demo: boolean, persona?: 'owner'|'manager'|'cashier'|'technician'|'accountant' }
+         branches: { id: uuid, name: string, code: string, operable: boolean }[] } }
 ```
 - **`state`:** `base` لميزات الباقة ولإضافة الرسائل (استهلاك بلا اشتراك، تتبع الباقة). و`none` لإضافة ليس لها صف في المحل. وغيرهما `effective_status` (1.9).
-- **المحل النشط:** المطلوب بـ`shop_id`، وإلا محل الديمو، وإلا المحل الوحيد للمستخدم. ولا `active` إن لم يتعيّن محل.
+- **المحل النشط:** المطلوب بـ`shop_id`، وإلا المحل الوحيد للمستخدم. ولا `active` إن لم يتعيّن محل.
+- **`user.name`:** من بيانات الدخول، وإلا الاسم الذي يعرفه به المحل. وفي الديمو كل شخصية مستخدم مستقل، فالجلسة جلسة الشخصية النشطة (قسم الديمو).
 - **`memberships[].role`:** مفتاح الدور النظامي، أو اسم الدور المخصص.
 
 #### `api.get_shop` · استعلام · بلا أثر
@@ -1577,6 +1610,7 @@ out: { roles: { id: uuid, key: 'manager'|'cashier'|'technician'|'accountant' | n
 in:  {}
 out: { permissions: { key: string, module: string, name_ar: string, name_en: string,
                       feature: string | null, owner_only: boolean, supports_limit: boolean,
+                      supports_approval: boolean /* may take 'approval' (2.3, 1.6) */,
                       limit_unit: 'bp'|'money'|null /* the limit's unit, as in 2.3 */ }[] }
 ```
 
@@ -3459,14 +3493,15 @@ in:  { event_id: string /* provider event id */, provider: 'moyasar'|'demo',
 out: { applied: boolean, duplicate: boolean,
        subscription: { status: string, current_period_end: ts | null, shop_mode: 'full'|'read_only' } }
 ```
-- **الأخطاء:** `billing_event_invalid` (محل أو فاتورة غير معروفة، أو مبلغ لا يطابق الفاتورة، أو رقم حدث وصل لمحل آخر).
+- **الأخطاء:** `billing_event_invalid` (محل أو فاتورة غير معروفة، أو مبلغ لا يطابق الفاتورة، أو رقم حدث وصل لمحل أو فاتورة أخرى: السبب `duplicate_event`)، و`billing_event_early` (استرداد قبل دفعه، يُعاد إرساله بعده).
+- **ترتيب الأحداث:** القسم 3.10. لا تعود دورة ولا مهلة إلى الوراء بحدث متأخر.
 - **الشروط:**
   - `(provider, event_id)` فريد في `billing_events`. الحدث المكرر يعيد `duplicate: true` بلا أثر.
   - الحدث الذي لا يناسب حالة الفاتورة، كنجاح ثانٍ لفاتورة مدفوعة، يُسجَّل ويعود بـ`applied: false`.
   - يُقفل صف `shop_subscription` أولًا، فحدثان متزامنان لمحل واحد يمران بالترتيب.
 - **الآثار:**
   - `billing_events` (الحدث كاملًا، إلا مرجع البطاقة فيُكتب `"[kept]"`).
-  - النجاح: `subscription_invoices` (`paid`، برقم من سلسلة فواتير المنصة `PIXA-000001`)، وتقدّم الدورة في `shop_subscription` و`shop_addons` مع `grace_ends_at`، وتطبيق `pending_quantity`، و`message_credit_ledger` لباقات الرسائل.
+  - النجاح: `subscription_invoices` (`paid`، برقم من سلسلة فواتير المنصة `PIXA-000001`)، وتقدّم الدورة في `shop_subscription` و`shop_addons` مع `grace_ends_at` إن كانت دورة الفاتورة أحدث، وتطبيق `pending_quantity`، و`message_credit_ledger` لباقات الرسائل. مجاميع الفاتورة من `private.price_lines`: ضريبة المجموع لا مجموع ضرائب السطور (المتجه `exclusive_halala_lines`).
   - **البائع في فاتورة الاشتراك:** `private.platform_seller()`، وفيه اسم PIXA وحده حتى تُعرف بيانات الشركة النظامية (المرحلة 5). بلا رقم ضريبي لا يُولَّد QR.
   - الاسترداد: `refunded`، ويُسحب من رصيد الرسائل ما بقي منه، فلا ينزل تحت الصفر.
   - الفشل: `past_due`. وتنبيه المالك برابط الدفع في `outbox` يُضاف مع الصندوق الصادر (M2).
@@ -4103,31 +4138,26 @@ out: { status: string, credits_refunded: int }
 ### الديمو
 
 **المبادئ:**
-- قاعدة الديمو PGlite في المتصفح. كل نقطة `demo_` ترفض العمل خارجها بـ`demo_only`، بفحص `private.demo_state.is_demo`.
-- أدوات الديمو مسموحة في وضع القراءة، ولا تحتاج ميزة ولا صلاحية.
+- قاعدة الديمو PGlite في المتصفح، تُبنى من الهجرات ثم ملف الديمو `pixa/db/pglite/demo.sql` (D21). الملف ليس هجرة ولا يصل إلى الخادم، فلا أدوات ديمو في الإنتاج، ولا حالة ديمو، ولا طريقة ليعمل أحد باسم غير صاحب التوكن. واختبار الكتالوج يتحقق من غيابها على المحركين.
+- **الشخصيات مستخدمون:** خمسة مستخدمين بمعرّفات ثابتة `de000000-0000-4000-8000-00000000000N` (`private.demo_persona_user`)، كل منهم عضو في محل الديمو بالدور النظامي الذي باسمه: المالك «عبدالله» (1، رمزه 1357)، والمدير «نورة» (2، كل الفروع، رمزها 2580)، والكاشير «فهد» (3)، والفني «ماجد» (4)، والمحاسب «ريم» (5، كل الفروع). الكاشير والفني في الفرع الأول. الأسماء والرموز عامة لأنه ديمو.
+- **تبديل الشخصية في المنفذ لا في القاعدة:** لا دخول في الديمو. محوّل PGlite يرسل معرّف الشخصية النشطة في `sub` كما يرسل PostgREST صاحب التوكن، ويحفظها في المتصفح ويبلّغ بها التبويبات. فكل ما في القاعدة (العضوية، والصلاحيات، والموافقة، والتدقيق، ومفتاح التكرار) يعمل كما على الخادم.
+- **المحل:** ملف الديمو يضيف بمشغّل (trigger) الشخصيات الأربع إلى كل محل تنشئه شخصية المالك، وأول محل لها هو محل الديمو (`private.demo_state.shop_id`). ووحدات إصدار الديمو `simulated` بمشغّل آخر.
+- **أدوات الديمو** لأي شخصية، وغيرها يُرفض بـ`shop_not_member`. لا تحتاج ميزة ولا صلاحية، ولا تمر بفحص وضع القراءة. نطاق مفتاحها المعرّف الصفري (1.4)، وتُسجَّل في محل الديمو باسم عضوية الشخصية فيه.
 
 #### `api.demo_reset` · ديمو
 يعيد القاعدة إلى بذرة السيناريو.
-- **من:** مستخدم الديمو
+- **من:** أي شخصية
 ```ts
 in:  { scenario?: 'standard'|'empty'|'busy' /* default standard */ }
-out: { reset_at: ts, shop_id: uuid, persona: 'owner' }
+out: { reset_at: ts, shop_id: uuid | null /* null in 'empty' */, persona: 'owner' }
 ```
-- **الآثار:** تُمحى المحلات كلها ومفاتيح التكرار وسلسلة فواتير المنصة، وتُصفَّر `private.clock` (`offset_by` و`base_offset` معًا)، ثم يُبذر السيناريو من جديد عبر الأوامر نفسها على الساعة الحقيقية. و`private.demo_state` بالمحل الجديد ومالكه شخصيةً.
-- يُسجَّل الأمر في محل الديمو الجديد باسم مالكه، لأن المحل القديم وعضويته مُحيا.
-
-#### `api.demo_switch_persona` · ديمو
-يبدّل الدور الذي يعمل به الزائر، ليرى ما يراه كل دور.
-- **من:** مستخدم الديمو
-```ts
-in:  { persona: 'owner'|'manager'|'cashier'|'technician'|'accountant', branch_id?: uuid }
-out: { member_id: uuid, persona: string }
-```
-- **الآثار:** `private.demo_state` (العضوية النشطة). الواجهة تعيد قراءة `get_session`.
+- **الآثار:** تُمحى المحلات كلها ومفاتيح التكرار وسلسلة فواتير المنصة، وتُصفَّر `private.clock` (`offset_by` و`base_offset` معًا)، ثم يُبذر السيناريو من جديد عبر الأوامر نفسها على الساعة الحقيقية. و`private.demo_state` بالمحل الجديد.
+- `persona: 'owner'`: الديمو يبدأ من جديد بشخصية المالك، والمنفذ يبدّل إليها.
+- يُسجَّل الأمر في محل الديمو الجديد باسم عضوية الشخصية فيه، لأن المحل القديم وعضويته مُحيا.
 
 #### `api.demo_toggle_addon` · ديمو
 يضبط حالة إضافة أو الباقة مباشرة، ليرى الزائر أثرها: فتح الشاشات وإغلاقها، والمهلة، ووضع القراءة.
-- **من:** مستخدم الديمو
+- **من:** أي شخصية
 ```ts
 in:  { addon_key: 'base'|'extra_branch'|'repairs'|'online_store'|'loyalty_marketing'|'accounting',
        state: 'trialing'|'active'|'past_due'|'lapsed'|'canceled', quantity?: int }
@@ -4137,7 +4167,7 @@ out: { features: { key: string, entitled: boolean }[], shop_mode: 'full'|'read_o
 
 #### `api.demo_set_clock` · ديمو
 يقدّم الساعة أو يجمّدها أو يعيدها، لعرض نهاية التجربة والمهلة وانتهاء الحجز والساعات الهادئة.
-- **من:** مستخدم الديمو
+- **من:** أي شخصية
 ```ts
 in:  { action: 'advance'|'freeze'|'reset', seconds?: int /* advance: 1..31622400 */, at?: ts /* freeze; default now */ }
 out: { now: ts }
@@ -4146,7 +4176,7 @@ out: { now: ts }
 
 #### `api.demo_simulate_payment` · ديمو
 يحاكي نتيجة بوابة الدفع لفاتورة اشتراك أو طلب متجر.
-- **من:** مستخدم الديمو
+- **من:** أي شخصية
 ```ts
 in:  { checkout_id?: uuid, invoice_id?: uuid, order_id?: uuid /* exactly one */, outcome: 'paid'|'failed' }
 out: { applied: true, result: object /* billing_apply or store_payment_apply output */ }
@@ -4192,11 +4222,11 @@ out: { applied: true, result: object /* billing_apply or store_payment_apply out
 كل نقطة في مخطط `api` صف هنا، بترتيب القسم 4. فحص CI (`pixa/tests/db/catalog.test.ts`) يطابق هذا الجدول مع دوال `api` في القاعدة: دالة بلا صف يُفشل البناء دائمًا، وصف بلا دالة يُفشله من حين تُبنى وحدته. الوحدات المبنية مذكورة في الفحص نفسه، ويضيف كل طلب دمج وحدته إليها. وكذلك نوع الدالة وصلاحياتها، وعمود «قراءة» يطابق قائمة وضع القراءة في القاعدة.
 
 **قراءة الأعمدة:**
-- **النوع:** `أمر`، أو `استعلام`، أو `قراءة مدققة`، أو `عام` (زائر بلا هوية: أمر أو استعلام)، أو `خدمة` (`service_role` وحده)، أو `ديمو` (قاعدة الديمو وحدها). «تصفية» يعمل بعد انتهاء الإضافة. «قراءة» أمر مسموح في وضع القراءة، والاستعلامات والقراءات المدققة تعمل فيه دائمًا.
+- **النوع:** `أمر`، أو `استعلام`، أو `قراءة مدققة`، أو `عام` (زائر بلا هوية: أمر أو استعلام)، أو `خدمة` (`service_role` وحده)، أو `ديمو` (ملف الديمو، في قاعدة الديمو وحدها). «تصفية» يعمل بعد انتهاء الإضافة. «قراءة» أمر مسموح في وضع القراءة، والاستعلامات والقراءات المدققة تعمل فيه دائمًا. وأدوات الديمو لا تمر بفحص الوضع أصلًا.
 - **الميزة:** «الباقة» يكفيها وضع المحل. و«—» لا تحتاج ميزة.
 - **الصلاحية:** المالك يملكها كلها. التفصيل في مواصفة النقطة.
 
-**العدد:** 230 نقطة: 126 أمرًا، و76 استعلامًا، و4 قراءات مدققة، و10 نقاط عامة (4 أوامر و6 استعلامات)، و9 خدمات، و5 أدوات ديمو.
+**العدد:** 229 نقطة: 126 أمرًا، و76 استعلامًا، و4 قراءات مدققة، و10 نقاط عامة (4 أوامر و6 استعلامات)، و9 خدمات، و4 أدوات ديمو.
 
 | النقطة | النوع | الوحدة | الميزة | الصلاحية |
 |---|---|---|---|---|
@@ -4206,7 +4236,7 @@ out: { applied: true, result: object /* billing_apply or store_payment_apply out
 | `create_role` | أمر | M0 | `team` | `roles.manage` |
 | `update_role` | أمر | M0 | `team` | `roles.manage` |
 | `delete_role` | أمر | M0 | `team` | `roles.manage` |
-| `create_attachment` | أمر | M0 | ميزة الكيان | صلاحية الكيان المرتبط |
+| `create_attachment` | أمر، قراءة | M0 | ميزة الكيان | صلاحية الكيان المرتبط |
 | `get_session` | استعلام | M0 | — | مستخدم مسجّل |
 | `get_shop` | استعلام | M0 | الباقة | أي عضو |
 | `list_roles` | استعلام | M0 | `team` | `roles.manage` أو `team.manage` |
@@ -4425,8 +4455,7 @@ out: { applied: true, result: object /* billing_apply or store_payment_apply out
 | `zatca_retry_document` | خدمة | المرحلة 6 | `einvoicing` | `service_role` |
 | `messages_claim_outbox` | خدمة | المرحلة 6 | `messages` | `service_role` |
 | `messages_record_delivery` | خدمة | المرحلة 6 | `messages` | `service_role` |
-| `demo_reset` | ديمو، قراءة | الديمو | — | مستخدم الديمو |
-| `demo_switch_persona` | ديمو، قراءة | الديمو | — | مستخدم الديمو |
-| `demo_toggle_addon` | ديمو، قراءة | الديمو | — | مستخدم الديمو |
-| `demo_set_clock` | ديمو، قراءة | الديمو | — | مستخدم الديمو |
-| `demo_simulate_payment` | ديمو، قراءة | الديمو | — | مستخدم الديمو |
+| `demo_reset` | ديمو | الديمو | — | أي شخصية |
+| `demo_toggle_addon` | ديمو | الديمو | — | أي شخصية |
+| `demo_set_clock` | ديمو | الديمو | — | أي شخصية |
+| `demo_simulate_payment` | ديمو | الديمو | — | أي شخصية |

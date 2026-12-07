@@ -252,6 +252,11 @@ begin
     end if;
     v_seen := v_seen || v_key;
     v_mode := private.get_enum(v_item, 'mode', true, array['allow', 'approval'], v_path);
+    -- 'approval' only where a command asks for one (◐ and ✓≤ in 2.3): on any
+    -- other key nothing would ever ask, and the key's queries would not care.
+    if v_mode = 'approval' and not v_perm.approvable then
+      perform private.invalid(v_path || 'mode', 'not_supported');
+    end if;
     v_limit := private.get_int(v_item, 'limit', false, 0, null, v_path);
     if v_limit is not null and v_perm.limit_unit is null then
       perform private.invalid(v_path || 'limit', 'not_supported');
@@ -292,7 +297,6 @@ declare
   v_branch_name text;
   v_branch_code text;
   v_branch_address jsonb;
-  v_egs text := case when private.is_demo() then 'simulated' else 'not_onboarded' end;
   v_claims jsonb := private.jwt_claims();
   v_owner_name text;
   v_now timestamptz := private.clock_now();
@@ -301,6 +305,8 @@ declare
   v_branch_id uuid;
   v_owner_role uuid;
   v_member uuid;
+  v_owned int;
+  v_unpaid int;
 begin
   ctx := private.begin_command('create_shop', p, 'user');
   if ctx.replay is not null then return ctx.replay; end if;
@@ -338,6 +344,20 @@ begin
     'المالك'
   ), 120);
 
+  -- D28: at most 3 shops without a successful payment per owner, and the
+  -- trial's message credits for the first shop only. Two calls of the same
+  -- user wait for each other here, so they cannot both pass the count.
+  perform pg_advisory_xact_lock(hashtextextended('pixa.create_shop:' || ctx.user_id::text, 0));
+  select count(*)::int,
+         count(*) filter (where not exists (
+           select 1 from app.subscription_invoices i where i.shop_id = m.shop_id and i.status = 'paid'))::int
+    into v_owned, v_unpaid
+    from app.memberships m
+   where m.user_id = ctx.user_id and m.is_owner;
+  if v_unpaid >= 3 then
+    perform private.raise('quota_exceeded', jsonb_build_object('quota', 'unpaid_shops', 'limit', 3));
+  end if;
+
   -- The shop, its first branch, the branch and store issuing units, a drawer,
   -- counters and default settings.
   insert into app.shops (trade_name, legal_name, vat_registered, vat_number, cr_number, address, phone, created_by)
@@ -346,8 +366,8 @@ begin
   insert into app.branches (shop_id, name, code, ordinal, address)
   values (v_shop, v_branch_name, v_branch_code, 1, v_branch_address)
   returning id into v_branch_id;
-  insert into app.issuing_units (shop_id, branch_id, code, egs_status)
-  values (v_shop, v_branch_id, v_branch_code, v_egs), (v_shop, null, 'WEB', v_egs);
+  insert into app.issuing_units (shop_id, branch_id, code)
+  values (v_shop, v_branch_id, v_branch_code), (v_shop, null, 'WEB');
   insert into app.registers (shop_id, branch_id, name) values (v_shop, v_branch_id, 'الدرج 1');
   insert into app.doc_counters (shop_id, kind, prefix)
   values (v_shop, 'purchase_order', 'PO'), (v_shop, 'transfer', 'TR'),
@@ -368,7 +388,7 @@ begin
   returning id into v_member;
 
   -- The trial (contracts 2.2, 3.10): the plan and the add-ons in the trial,
-  -- 14 days, and the trial's message credits.
+  -- 14 days, and the trial's message credits for the owner's first shop (D28).
   insert into app.shop_subscription (shop_id, status, trial_ends_at, trial_used)
   values (v_shop, 'trialing', v_trial_ends_at, true);
   insert into app.shop_addons (shop_id, addon_key, status, quantity, trial_ends_at, trial_used)
@@ -378,14 +398,8 @@ begin
   insert into app.message_credit_ledger (shop_id, delta, reason)
   select v_shop, a.trial_credits, 'trial_grant'
     from app.addons a
-   where a.type = 'consumption' and a.in_trial and a.trial_credits > 0;
-
-  -- In the demo, the first shop becomes the demo's shop, with its owner as
-  -- the active persona (the 'empty' scenario starts without one).
-  update private.demo_state d
-     set shop_id = v_shop, member_id = v_member, persona = 'owner', branch_id = v_branch_id,
-         personas = jsonb_build_object('owner', v_member)
-   where d.id and d.is_demo and d.shop_id is null;
+   where a.type = 'consumption' and a.in_trial and a.trial_credits > 0
+     and v_owned = 0;
 
   return private.finish_command(
     ctx,
@@ -754,6 +768,17 @@ begin
   perform private.require_writable();
   v_entity_type := private.get_enum(p, 'entity_type', true,
     array['product', 'unit', 'repair_ticket', 'trade_in', 'stock_adjustment', 'expense', 'shop']);
+  if lower(coalesce(p ->> 'kind', '')) in (
+    'id_document', 'id', 'id_card', 'id_image', 'identity', 'national_id', 'iqama', 'passport'
+  ) then
+    perform private.raise('id_image_forbidden');
+  end if;
+  v_kind := private.get_enum(p, 'kind', true, array['photo', 'evidence', 'signature', 'document', 'logo']);
+  -- In read-only mode only what the allowed commands need (contracts 1.9,
+  -- D17): the customer's signature when a repair is handed over or closed.
+  if private.shop_mode(ctx.shop_id) = 'read_only' and not (v_kind = 'signature' and v_entity_type = 'repair_ticket') then
+    perform private.raise('subscription_read_only', jsonb_build_object('command', 'create_attachment'));
+  end if;
   case v_entity_type
     when 'shop' then
       perform private.require_perm('shop.settings');
@@ -764,7 +789,13 @@ begin
       perform private.require_feature('inventory');
       perform private.require_perm('inventory.adjust');
     when 'repair_ticket' then
-      perform private.require_feature('repairs');
+      -- The handover signature serves deliver_repair and
+      -- close_repair_unrepaired, which work after the add-on ends («تصفية»).
+      if v_kind = 'signature' then
+        perform private.require_feature_ever('repairs');
+      else
+        perform private.require_feature('repairs');
+      end if;
       perform private.require_perm('repairs.intake');
     when 'trade_in' then
       perform private.require_feature('trade_in');
@@ -775,15 +806,15 @@ begin
   end case;
 
   perform private.check_fields(p, array['kind', 'entity_type', 'entity_id', 'storage_path', 'sha256', 'mime', 'bytes']);
-  if lower(coalesce(p ->> 'kind', '')) in (
-    'id_document', 'id', 'id_card', 'id_image', 'identity', 'national_id', 'iqama', 'passport'
-  ) then
-    perform private.raise('id_image_forbidden');
-  end if;
-  v_kind := private.get_enum(p, 'kind', true, array['photo', 'evidence', 'signature', 'document', 'logo']);
   v_entity_id := private.get_uuid(p, 'entity_id', false);
-  v_path := private.get_text(p, 'storage_path', true, 500);
-  if v_path like '/%' or v_path ~ '(^|/)\.\.(/|$)' then
+  -- A path in the shop's own folder: <shop_id>/ then segments of letters,
+  -- digits, '.', '_' and '-' that start with a letter or digit. No scheme,
+  -- no '..', no backslash, no percent-encoding, no other shop's folder: the
+  -- path is returned to members (logo_url) and handed to the storage API.
+  v_path := private.get_text(p, 'storage_path', true, 300);
+  if left(v_path, 37) is distinct from ctx.shop_id::text || '/'
+     or v_path !~ '^[0-9a-f-]{36}(/[A-Za-z0-9][A-Za-z0-9._-]{0,127})+$'
+     or strpos(v_path, '..') > 0 then
     perform private.invalid('storage_path', 'format');
   end if;
   v_sha := lower(private.get_text(p, 'sha256', true, 64));
@@ -819,16 +850,6 @@ begin
 end
 $$;
 
--- The demo's shop and persona, or null outside the demo. private.demo_state
--- is not readable by the API roles.
-create function private.demo_context() returns jsonb
-language sql stable security definer set search_path = ''
-as $$
-  select jsonb_build_object('shop_id', d.shop_id, 'persona', d.persona, 'member_id', d.member_id)
-    from private.demo_state d
-   where d.id and d.is_demo
-$$;
-
 -- ---------------------------------------------------------------------------
 -- api.get_session · query
 -- ---------------------------------------------------------------------------
@@ -849,8 +870,6 @@ declare
   v_active jsonb;
   v_trial_ends_at timestamptz;
   v_grace_ends_at timestamptz;
-  v_demo jsonb := private.demo_context();
-  v_is_demo boolean := private.demo_context() is not null;
   v_name text;
 begin
   perform private.check_fields(p, '{}'::text[]);
@@ -876,11 +895,8 @@ begin
     join app.roles r on r.id = m.role_id
    where m.user_id = v_uid and m.active;
 
-  -- The active shop: the one asked for; else the demo's; else the only one.
+  -- The active shop: the one asked for; else the only one.
   v_shop := ctx.shop_id;
-  if v_shop is null and v_is_demo then
-    v_shop := (v_demo ->> 'shop_id')::uuid;
-  end if;
   if v_shop is null and jsonb_array_length(v_memberships) = 1 then
     v_shop := (v_memberships -> 0 ->> 'shop_id')::uuid;
   end if;
@@ -938,6 +954,7 @@ begin
     );
   end if;
 
+  -- The name from the sign-in, else the one the shop knows the member by.
   v_name := coalesce(
     nullif(btrim(v_claims #>> '{user_metadata,name}'), ''),
     nullif(btrim(v_claims #>> '{user_metadata,full_name}'), ''),
@@ -945,21 +962,15 @@ begin
     (select m.display_name from app.memberships m where m.user_id = v_uid and m.active order by m.created_at limit 1),
     ''
   );
-  if v_is_demo then
-    -- No sign-in in the demo: the name is the persona's.
-    v_name := coalesce(v_display_name, v_name);
-  end if;
 
   return private.ok(jsonb_build_object(
     'user', jsonb_build_object(
       'id', v_uid,
       'name', v_name,
-      'phone', case when v_is_demo then null else nullif(v_claims ->> 'phone', '') end
+      'phone', nullif(v_claims ->> 'phone', '')
     ),
     'memberships', v_memberships,
-    'active', v_active,
-    'is_demo', v_is_demo,
-    'persona', v_demo ->> 'persona'
+    'active', v_active
   ));
 end
 $$;
@@ -1041,6 +1052,7 @@ begin
         'feature', x.feature_key,
         'owner_only', x.owner_only,
         'supports_limit', x.limit_unit is not null,
+        'supports_approval', x.approvable,
         'limit_unit', x.limit_unit
       ) order by x.sort), '[]'::jsonb)
       from app.permissions x
@@ -1235,6 +1247,5 @@ to authenticated;
 grant execute on function
   private.shop_profile(uuid),
   private.branch_summaries(uuid, uuid),
-  private.role_json(uuid),
-  private.demo_context()
+  private.role_json(uuid)
 to authenticated;

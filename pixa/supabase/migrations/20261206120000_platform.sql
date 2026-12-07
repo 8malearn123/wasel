@@ -29,20 +29,19 @@ grant usage on schema app, private to authenticated;
 alter default privileges revoke execute on functions from public;
 
 -- ---------------------------------------------------------------------------
--- The clock (contracts 1.8). The only source of time. Nobody owns it on the
--- server; the demo and the tests move it through api.demo_set_clock and
--- private.set_clock. A table, not a per-call setting, so the demo's time is
--- part of its data: it survives a reload and every tab sees the same time.
+-- The clock (contracts 1.8). The only source of time. No API role can move
+-- it: on the server its row stays at offset 0. The tests move it through
+-- private.set_clock (tests/db/setup/helpers.sql), and the demo through its
+-- own tools (db/pglite/demo.sql), which never reach the server. A table, not
+-- a per-call setting, so the demo's time is part of its data: it survives a
+-- reload and every tab sees the same time.
 --   offset_by    added to now() (the contract's `offset`, a reserved word)
 --   frozen_at    when set, the time stands still there
---   base_offset  where 'reset' returns to: 0, except in a demo database
---                booted from a snapshot seeded earlier (private.demo_boot)
 -- ---------------------------------------------------------------------------
 create table private.clock (
   id boolean primary key default true check (id),
   offset_by interval not null default interval '0',
-  frozen_at timestamptz,
-  base_offset interval not null default interval '0'
+  frozen_at timestamptz
 );
 insert into private.clock default values;
 alter table private.clock enable row level security;
@@ -54,43 +53,6 @@ as $$
     (select coalesce(c.frozen_at, now() + c.offset_by) from private.clock c where c.id),
     now()
   )
-$$;
-
--- ---------------------------------------------------------------------------
--- Demo marker (contracts, demo section). False everywhere except the demo
--- snapshot, which private.demo_install() builds at build time.
--- ---------------------------------------------------------------------------
-create table private.demo_state (
-  id boolean primary key default true check (id),
-  is_demo boolean not null default false,
-  scenario text check (scenario in ('standard', 'empty', 'busy')),
-  shop_id uuid,
-  persona text check (persona in ('owner', 'manager', 'cashier', 'technician', 'accountant')),
-  member_id uuid,
-  branch_id uuid,
-  -- { persona: member_id } of the demo shop
-  personas jsonb not null default '{}'::jsonb,
-  -- When the seed ran, and when this copy of the database was first opened
-  -- (private.demo_boot). Clock time.
-  seeded_at timestamptz,
-  booted_at timestamptz,
-  reset_at timestamptz
-);
-insert into private.demo_state default values;
-alter table private.demo_state enable row level security;
-
-create function private.is_demo() returns boolean
-language sql stable security definer set search_path = ''
-as $$
-  select coalesce((select d.is_demo from private.demo_state d where d.id), false)
-$$;
-
--- True only inside api.demo_reset, in the demo database. Lets the reset clear
--- ledgers that are otherwise append-only.
-create function private.demo_resetting() returns boolean
-language sql stable security definer set search_path = ''
-as $$
-  select coalesce(current_setting('pixa.demo_reset', true), '') = 'on' and private.is_demo()
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -164,8 +126,8 @@ $$;
 
 -- ---------------------------------------------------------------------------
 -- Idempotency (contracts 1.4). Key (shop_id, key); commands outside a shop
--- (create_shop, the demo tools) use the nil uuid as shop_id, and the actor is
--- part of the match. The row is inserted first and its response filled in by
+-- (create_shop) use the nil uuid as shop_id, and the actor is part of the
+-- match. The row is inserted first and its response filled in by
 -- private.finish_command; a failed command rolls the row back with it.
 -- ---------------------------------------------------------------------------
 create table private.idempotency (
@@ -187,7 +149,7 @@ create type private.command_ctx as (
   branch_id uuid,
   member_id uuid,
   user_id uuid,           -- who the request acts as
-  actor_user_id uuid,     -- who the key belongs to (the demo visitor in the demo)
+  actor_user_id uuid,     -- who the key belongs to
   role_id uuid,
   is_owner boolean,
   idempotency_key uuid,
@@ -651,6 +613,11 @@ begin
       private.get_int(v_line, 'vat_rate_bp', false, 0, 10000, v_path)::int,
       case when v_cat[i] = 'S' then 1500 else 0 end
     );
+    -- S is the standard rate, exactly 15%; the other categories carry none
+    -- (contracts 1.7).
+    if v_cat[i] = 'S' and v_rate[i] <> 1500 then
+      perform private.invalid(v_path || 'vat_rate_bp', 'category_rate', to_jsonb(1500));
+    end if;
     if v_cat[i] <> 'S' and v_rate[i] <> 0 then
       perform private.invalid(v_path || 'vat_rate_bp', 'category_rate', to_jsonb(0));
     end if;
@@ -761,11 +728,6 @@ create function private.forbid_change() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
-  if private.demo_resetting() then
-    if tg_level = 'STATEMENT' then return null; end if;
-    if tg_op = 'DELETE' then return old; end if;
-    return new;
-  end if;
   raise exception using
     errcode = 'P0001',
     message = 'document_immutable',
@@ -795,7 +757,6 @@ $$;
 -- ---------------------------------------------------------------------------
 grant execute on function
   private.clock_now(),
-  private.is_demo(),
   private.raise(text, jsonb),
   private.invalid(text, text, jsonb),
   private.ok(jsonb),

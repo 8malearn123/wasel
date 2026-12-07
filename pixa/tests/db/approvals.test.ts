@@ -1,45 +1,23 @@
 // Manager approvals with a PIN, and the lockout after 5 wrong PINs
-// (contracts 1.6). M0 has no endpoint that asks for an approval, so the
-// tests add a probe command with the same frame every command uses.
+// (contracts 1.6, D26). M0 has no endpoint that asks for an approval, so the
+// tests add probe commands in the frame every such command uses
+// (approval-frame.ts). The parallel cases are in concurrency.test.ts.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Json } from '../../src/backend/rpc-error.ts';
+import { probeSql } from './approval-frame.ts';
 import { addMember, expectError, newShop, setClock, uuid, type Member, type Shop } from './fixtures.ts';
 import { setupTestDb } from './harness.ts';
 
 const db = setupTestDb();
 
-const PROBE = `
-create or replace function api.test_probe_approval(p jsonb) returns jsonb
-language plpgsql volatile security definer set search_path = ''
-as $$
-declare
-  ctx private.command_ctx;
-  v_detail text;
-begin
-  ctx := private.begin_command('test_probe_approval', p);
-  if ctx.replay is not null then
-    return ctx.replay;
-  end if;
-  perform private.require_writable();
-  perform private.require_perm(p ->> 'perm', (p ->> 'requested')::bigint, p -> 'approval');
-  return private.finish_command(ctx, jsonb_build_object('ok', true),
-    jsonb_build_object('entity_type', 'probe', 'summary', 'probe', 'reason', 'test'));
-exception when sqlstate 'PXA01' then
-  get stacked diagnostics v_detail = pg_exception_detail;
-  return private.approval_failed(v_detail);
-end
-$$;
-revoke execute on function api.test_probe_approval(jsonb) from public;
-grant execute on function api.test_probe_approval(jsonb) to authenticated;`;
-
 beforeAll(async () => {
-  await db().exec(PROBE);
+  await db().exec(probeSql('test_probe_approval') + probeSql('test_probe_unframed', 'unframed'));
   await db().refreshCatalog();
 });
 
 afterAll(async () => {
   // Postgres 17 shares one database between the files.
-  await db().exec('drop function if exists api.test_probe_approval(jsonb)');
+  await db().exec('drop function if exists api.test_probe_approval(jsonb); drop function if exists api.test_probe_unframed(jsonb);');
 });
 
 interface Team {
@@ -162,6 +140,29 @@ describe('approvals', () => {
     await expectError(probe(t, t.technician, { requested: 100 }), 'permission_denied', { perm: 'pos.discount' });
     const owner: Member = { memberId: t.shop.ownerMemberId, userId: t.shop.ownerUserId, caller: t.shop.owner };
     expect((await probe(t, owner, { requested: 10_000 })).data).toEqual({ ok: true });
+  });
+
+  it('a command without the frame cannot check an approval (internal_error), and counts nothing', async () => {
+    const t = await team();
+    const unframed = (body: { [key: string]: Json }) =>
+      db().rpc('test_probe_unframed', { idempotency_key: uuid(), shop_id: t.shop.shopId, perm: 'pos.discount', ...body }, t.cashier.caller);
+    // No approval to check: it runs.
+    expect((await unframed({ requested: 400 })).data).toEqual({ ok: true });
+    for (const pin of ['2468', '9999']) {
+      await expect(unframed({ requested: 900, approval: { approver_member_id: t.manager.memberId, pin } })).rejects.toMatchObject({
+        key: 'internal_error',
+        details: { message: expect.stringContaining('lock_approver') as unknown },
+      });
+    }
+    expect(await pinState(t.manager)).toEqual({ attempts: 0, locked: false });
+  });
+
+  it('a malformed approval is the command\'s validation error, not the frame\'s', async () => {
+    const t = await team();
+    await expectError(probe(t, t.cashier, { requested: 900, approval: { approver_member_id: 'x', pin: '2468' } }), 'validation_failed', {
+      field: 'approval.approver_member_id',
+    });
+    await expectError(probe(t, t.cashier, { requested: 900, approval: 'yes' }), 'validation_failed');
   });
 
   it('weak PINs are refused', async () => {

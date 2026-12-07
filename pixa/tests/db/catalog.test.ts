@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { hasApprovalFrame, probeBody, stripComments, takesApproval } from './approval-frame.ts';
 import { setupTestDb } from './harness.ts';
 import { CONTRACTS, migrationFiles, readSql } from './paths.ts';
 
@@ -18,11 +19,6 @@ function section(heading: string): string {
   const level = /^#+/.exec(heading)?.[0] ?? '##';
   const next = contracts.slice(start + heading.length + 1).search(new RegExp(`\\n${level} `));
   return next < 0 ? contracts.slice(start) : contracts.slice(start, start + heading.length + 1 + next);
-}
-
-/** SQL without comments, for scanning the source. */
-function stripComments(sql: string): string {
-  return sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ');
 }
 
 // ---------------------------------------------------------------------------
@@ -46,8 +42,12 @@ function indexRows(): IndexRow[] {
   return rows;
 }
 
-/** Modules whose endpoints exist so far; each row of these must have its function. */
-const BUILT_MODULES = ['M0', 'الديمو'];
+/**
+ * Modules whose endpoints exist so far; each row of these must have its
+ * function. The demo's tools are not in the migrations (db/pglite/demo.sql;
+ * demo.test.ts checks them).
+ */
+const BUILT_MODULES = ['M0'];
 /** Endpoints of later modules that M0 already needs. */
 const BUILT_EARLY = ['billing_apply'];
 
@@ -266,11 +266,12 @@ describe('tables', () => {
     expect(rows).toEqual([]);
   });
 
-  it('PIN hashes and card references are hidden from members', async () => {
+  it('PIN hashes, card references and staff phones are hidden from members', async () => {
     const rows = await db().sql<{ col: string; readable: boolean }>(`
       select t || '.' || col as col, has_column_privilege('authenticated', t::regclass, col, 'select') as readable
         from (values ('app.memberships', 'pin_hash'), ('app.memberships', 'pin_salt'),
-                     ('app.memberships', 'pin_failed_attempts'), ('app.shop_subscription', 'card_token_ref')) as v(t, col)`);
+                     ('app.memberships', 'pin_failed_attempts'), ('app.memberships', 'phone'),
+                     ('app.shop_subscription', 'card_token_ref')) as v(t, col)`);
     expect(rows.filter((r) => r.readable)).toEqual([]);
   });
 
@@ -307,11 +308,11 @@ const OUR_FUNCTIONS = `
  */
 const PRIVATE_FOR_MEMBERS = [
   'auth_uid', 'base_ok', 'begin_query', 'branch_summaries', 'check_fields', 'clock_now', 'ctx_branch',
-  'ctx_command', 'ctx_member', 'ctx_shop', 'demo_context', 'effective_status', 'entitled', 'ever_entitled',
-  'get_bool', 'get_enum', 'get_int', 'get_text', 'get_ts', 'get_uuid', 'has_perm_in', 'invalid', 'is_demo',
-  'jwt_claims', 'my_shop_ids', 'ok', 'percent_of', 'price_lines', 'quota', 'raise', 'read_only_allowed',
+  'ctx_command', 'ctx_member', 'ctx_shop', 'effective_status', 'entitled', 'ever_entitled', 'get_bool',
+  'get_enum', 'get_int', 'get_text', 'get_ts', 'get_uuid', 'has_perm_in', 'invalid', 'jwt_claims', 'member_phone',
+  'my_member_ids', 'my_shop_ids', 'ok', 'percent_of', 'price_lines', 'quota', 'raise', 'read_only_allowed',
   'require_any_perm', 'require_feature_ever', 'require_object', 'role_json', 'round_half_up', 'row_entitled',
-  'setting_uuid', 'shop_mode', 'shop_profile', 'uid',
+  'setting_uuid', 'shop_mode', 'shop_profile', 'shops_with_perm', 'uid',
 ];
 
 describe('functions', () => {
@@ -395,5 +396,53 @@ describe('functions', () => {
        where p.pronamespace = 'public'::regnamespace and pg_get_userbyid(p.proowner) = current_user
          and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')`);
     expect(rows).toEqual([]);
+  });
+});
+
+describe('approvals and the demo', () => {
+  it('every command that checks an approval has the approval frame (1.6, D26)', async () => {
+    const fns = await db().sql<{ fn: string; src: string }>(`
+      select p.proname as fn, p.prosrc as src from pg_proc p where p.pronamespace = 'api'::regnamespace`);
+    expect(fns.filter((f) => takesApproval(f.src) && !hasApprovalFrame(f.src)).map((f) => f.fn)).toEqual([]);
+
+    // The check itself, on the probes the approval tests use.
+    const framed = probeBody('probe');
+    expect(takesApproval(framed)).toBe(true);
+    expect(hasApprovalFrame(framed)).toBe(true);
+    expect(hasApprovalFrame(probeBody('probe', 'unframed'))).toBe(false);
+    expect(hasApprovalFrame(probeBody('probe', 'slow_handler'))).toBe(false);
+    expect(hasApprovalFrame(framed.replace("sqlstate 'PXA01'", 'others'))).toBe(false);
+    expect(
+      hasApprovalFrame(framed.replace('perform private.require_writable();', 'begin null; exception when others then null; end;')),
+    ).toBe(false);
+    expect(takesApproval(`begin perform private.require_perm('pos.discount', v_amount); end`)).toBe(false);
+    expect(takesApproval(`begin perform private.require_perm('pos.discount', greatest(1, 2), p -> 'approval'); end`)).toBe(true);
+  });
+
+  it('production has no demo: no demo tools, state, triggers or personas (db/pglite/demo.sql)', async () => {
+    // private.set_clock is the tests' own (tests/db/setup/helpers.sql).
+    const objects = await db().sql<{ object: string }>(`
+      select p.oid::regprocedure::text as object from pg_proc p
+       where p.pronamespace in ('app'::regnamespace, 'private'::regnamespace, 'api'::regnamespace)
+         and (p.proname ~ 'demo|persona' or (p.proname = 'set_clock' and p.pronamespace <> 'private'::regnamespace))
+      union all
+      select c.oid::regclass::text from pg_class c
+       where c.relnamespace in ('app'::regnamespace, 'private'::regnamespace) and c.relname ~ 'demo'
+      union all
+      select t.tgrelid::regclass::text || '.' || t.tgname from pg_trigger t where t.tgname ~ 'demo'
+      union all
+      select 'private.clock.' || a.attname from pg_attribute a
+       where a.attrelid = 'private.clock'::regclass and a.attnum > 0 and not a.attisdropped
+         and a.attname not in ('id', 'offset_by', 'frozen_at')`);
+    expect(objects).toEqual([]);
+    const demoRows = indexRows().filter((r) => r.kind === 'ديمو');
+    expect(demoRows.length).toBeGreaterThan(0);
+    const fns = new Set((await apiFunctions()).map((f) => f.name));
+    expect(demoRows.filter((r) => fns.has(r.name)).map((r) => r.name)).toEqual([]);
+  });
+
+  it('no migration knows the demo personas', () => {
+    const personas = /de000000-0000-4000-8000-/i;
+    expect(migrationFiles().filter((file) => personas.test(readSql(file))).map((file) => basename(file))).toEqual([]);
   });
 });

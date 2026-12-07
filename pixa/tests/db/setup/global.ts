@@ -1,12 +1,13 @@
 /**
  * Builds the database once per run (plan 3.6).
  *
- * PGlite (default): the PGlite bootstrap and the migrations in one in-memory
- * database, dumped to a tar file. Each test file then loads its own copy.
+ * PGlite (default): the PGlite bootstrap, the migrations and the test helpers
+ * (setup/helpers.sql) in one in-memory database, dumped to a tar file. Each
+ * test file then loads its own copy.
  *
- * Postgres 17 (PIXA_DB=pg17): the migrations run once on a local server,
- * Supabase's Postgres image in CI, as its non-superuser `postgres`. The test
- * files share that database and run one at a time.
+ * Postgres 17 (PIXA_DB=pg17): the migrations and the test helpers run once on
+ * a local server, Supabase's Postgres image in CI, as its non-superuser
+ * `postgres`. The test files share that database and run one at a time.
  */
 import { PGlite } from '@electric-sql/pglite';
 import { randomUUID } from 'node:crypto';
@@ -15,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import type { TestProject } from 'vitest/node';
-import { migrationFiles, PGLITE_BOOTSTRAP, readSql } from '../paths.ts';
+import { migrationFiles, PGLITE_BOOTSTRAP, readSql, TEST_HELPERS } from '../paths.ts';
 import { pg17Settings, type DbTarget } from '../target.ts';
 
 export default async function setup(project: TestProject): Promise<() => void> {
@@ -34,6 +35,7 @@ export default async function setup(project: TestProject): Promise<() => void> {
       throw new Error(`migration ${file} failed on PGlite: ${(e as Error).message}`, { cause: e });
     }
   }
+  await db.exec(readSql(TEST_HELPERS));
   const dump = await db.dumpDataDir('none');
   await db.close();
   const templatePath = join(tmpdir(), `pixa-db-template-${process.pid}-${randomUUID()}.tar`);
@@ -85,6 +87,7 @@ async function migratePg17(): Promise<DbTarget> {
           throw new Error(`migration ${file} failed on Postgres 17: ${(e as Error).message}`, { cause: e });
         }
       }
+      await owner.query(readSql(TEST_HELPERS));
     } finally {
       await owner.end();
     }

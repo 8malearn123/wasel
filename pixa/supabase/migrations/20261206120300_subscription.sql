@@ -62,6 +62,7 @@ create table app.billing_events (
   received_at timestamptz not null default private.clock_now(),
   unique (provider, event_id)
 );
+create index billing_events_shop on app.billing_events (shop_id, received_at desc);
 
 -- PIXA's own tax invoices to the shop. Numbered from one platform series
 -- when paid; then only refunded may change.
@@ -95,6 +96,7 @@ create table app.subscription_invoices (
   check ((status in ('paid', 'refunded')) = (invoice_no is not null)),
   check (period_to is null or period_from < period_to)
 );
+create index subscription_invoices_shop on app.subscription_invoices (shop_id, created_at desc);
 
 -- Ledger of message credits. The balance is the sum, never below zero
 -- (contracts 1.9).
@@ -154,11 +156,6 @@ create function private.guard_subscription_invoice() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
-  if private.demo_resetting() then
-    if tg_level = 'STATEMENT' then return null; end if;
-    if tg_op = 'DELETE' then return old; end if;
-    return new;
-  end if;
   if tg_op = 'UPDATE' then
     if old.status in ('pending', 'failed') and new.status in ('pending', 'paid', 'failed') then
       return new;
@@ -308,8 +305,9 @@ as $$
     'submit_shift_count', 'request_shift_recount', 'close_shift',
     -- the shop's obligations to its customers (D17)
     'deliver_repair', 'close_repair_unrepaired', 'cancel_order', 'create_return', 'receive_transfer',
-    -- the demo tools
-    'demo_reset', 'demo_switch_persona', 'demo_toggle_addon', 'demo_set_clock', 'demo_simulate_payment'
+    -- only for what those need: the customer's signature at a repair's
+    -- handover (api.create_attachment checks the purpose)
+    'create_attachment'
   ]
 $$;
 
@@ -330,9 +328,9 @@ create policy member_read on app.shop_addons for select to authenticated
 create policy member_read on app.message_credit_ledger for select to authenticated
   using (shop_id = any ((select private.my_shop_ids())::uuid[]));
 create policy billing_read on app.billing_events for select to authenticated
-  using (private.has_perm_in(shop_id, 'billing.manage'));
+  using (shop_id = any ((select private.shops_with_perm('billing.manage'))::uuid[]));
 create policy billing_read on app.subscription_invoices for select to authenticated
-  using (private.has_perm_in(shop_id, 'billing.manage'));
+  using (shop_id = any ((select private.shops_with_perm('billing.manage'))::uuid[]));
 
 grant select on app.shop_addons, app.billing_events, app.subscription_invoices, app.message_credit_ledger
 to authenticated;

@@ -139,6 +139,8 @@ create table app.memberships (
 -- One owner per shop (contracts 2.3).
 create unique index memberships_one_owner on app.memberships (shop_id) where is_owner;
 create index memberships_user on app.memberships (user_id);
+create index memberships_role on app.memberships (role_id);
+create index role_permissions_shop on app.role_permissions (shop_id);
 
 create table app.membership_branches (
   membership_id uuid not null,
@@ -148,6 +150,7 @@ create table app.membership_branches (
   foreign key (membership_id, shop_id) references app.memberships (id, shop_id),
   foreign key (branch_id, shop_id) references app.branches (id, shop_id)
 );
+create index membership_branches_shop on app.membership_branches (shop_id);
 
 -- ---------------------------------------------------------------------------
 -- Approvals and the audit log: append-only (contracts 1.14).
@@ -174,8 +177,9 @@ create table app.approvals (
   foreign key (approver_member_id, shop_id) references app.memberships (id, shop_id),
   foreign key (branch_id, shop_id) references app.branches (id, shop_id)
 );
+create index approvals_shop on app.approvals (shop_id, created_at desc);
 
--- shop_id is null only for events outside any shop (the demo tools).
+-- shop_id is null only for events outside any shop.
 create table app.audit_events (
   id uuid primary key default gen_random_uuid(),
   shop_id uuid references app.shops (id),
@@ -207,15 +211,24 @@ create table app.attachments (
   entity_type text not null
     check (entity_type in ('product', 'unit', 'repair_ticket', 'trade_in', 'stock_adjustment', 'expense', 'shop')),
   entity_id uuid,
-  storage_path text not null check (char_length(storage_path) between 1 and 500),
+  storage_path text not null,
   sha256 text not null check (sha256 ~ '^[0-9a-f]{64}$'),
   mime text not null check (mime ~ '^[a-z]+/[a-z0-9.+-]+$'),
   bytes int not null check (bytes between 1 and 10485760),
   created_by uuid not null,
   created_at timestamptz not null default private.clock_now(),
   unique (id, shop_id),
-  foreign key (created_by, shop_id) references app.memberships (id, shop_id)
+  foreign key (created_by, shop_id) references app.memberships (id, shop_id),
+  -- Inside the shop's own folder, in the form create_attachment checks
+  -- (contracts 1.9), whatever command adds the row: the path reaches members
+  -- (logo_url) and the storage API as it is.
+  constraint attachments_path check (
+    char_length(storage_path) <= 300
+    and left(storage_path, 37) = shop_id::text || '/'
+    and storage_path ~ '^[0-9a-f-]{36}(/[A-Za-z0-9][A-Za-z0-9._-]{0,127})+$'
+    and strpos(storage_path, '..') = 0)
 );
+create index attachments_shop on app.attachments (shop_id, entity_type, entity_id);
 
 alter table app.shops
   add foreign key (logo_attachment_id, id) references app.attachments (id, shop_id);
@@ -235,22 +248,14 @@ select private.make_append_only('app.approvals');
 select private.make_append_only('app.audit_events');
 
 -- ---------------------------------------------------------------------------
--- Who is calling. In the demo database every request acts as the active
--- persona (private.demo_state, set by api.demo_switch_persona), whatever the
--- claims say: there is no sign-in in the demo. Everywhere else it is the
--- JWT's subject.
+-- Who is calling: the JWT's subject, nothing else. The demo has no sign-in;
+-- its personas are users of their own, and the PGlite adapter sends the
+-- active one's id as the subject (db/pglite/demo.sql), so no request ever
+-- acts as someone its claims do not name.
 -- ---------------------------------------------------------------------------
 create function private.uid() returns uuid
-language sql stable security definer set search_path = ''
-as $$
-  select coalesce(
-    (select m.user_id
-       from private.demo_state d
-       join app.memberships m on m.id = d.member_id
-      where d.id and d.is_demo),
-    private.auth_uid()
-  )
-$$;
+language sql stable set search_path = ''
+as $$ select private.auth_uid() $$;
 
 -- Shops where the caller has an active membership. Row level security uses it.
 create function private.my_shop_ids() returns uuid[]
@@ -261,8 +266,19 @@ as $$
    where m.user_id = private.uid() and m.active
 $$;
 
--- The caller holds the permission in the shop, in any mode (queries and row
--- level security; commands use private.require_perm).
+-- The caller's active memberships, for rows that name a member.
+create function private.my_member_ids() returns uuid[]
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(array_agg(m.id), '{}'::uuid[])
+    from app.memberships m
+   where m.user_id = private.uid() and m.active
+$$;
+
+-- The caller holds the permission in the shop, in any mode (queries; commands
+-- use private.require_perm). 'approval' is only on keys of commands that
+-- take an approval (app.permissions.approvable), so seeing their rows in that
+-- mode is intended: the command asks for the approval.
 create function private.has_perm_in(p_shop uuid, p_perm text) returns boolean
 language sql stable security definer set search_path = ''
 as $$
@@ -276,6 +292,32 @@ as $$
          select 1 from app.role_permissions rp where rp.role_id = m.role_id and rp.perm_key = p_perm
        ))
   )
+$$;
+
+-- The shops where the caller holds the permission, computed once per query:
+-- row level security writes `shop_id = any ((select private.shops_with_perm(…))::uuid[])`,
+-- an init plan, instead of calling has_perm_in for every row.
+create function private.shops_with_perm(p_perm text) returns uuid[]
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(array_agg(m.shop_id), '{}'::uuid[])
+    from app.memberships m
+   where m.user_id = private.uid()
+     and m.active
+     and (m.is_owner or exists (
+       select 1 from app.role_permissions rp where rp.role_id = m.role_id and rp.perm_key = p_perm
+     ))
+$$;
+
+-- A member's phone, for the member themselves and for team.manage (the
+-- owner): the column is not readable by the API roles (contracts 1.14).
+create function private.member_phone(p_member uuid) returns text
+language sql stable security definer set search_path = ''
+as $$
+  select m.phone
+    from app.memberships m
+   where m.id = p_member
+     and (m.user_id = private.uid() or private.has_perm_in(m.shop_id, 'team.manage'))
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -313,25 +355,35 @@ create policy member_read on app.memberships for select to authenticated
   using (shop_id = any ((select private.my_shop_ids())::uuid[]));
 create policy member_read on app.membership_branches for select to authenticated
   using (shop_id = any ((select private.my_shop_ids())::uuid[]));
-create policy member_read on app.approvals for select to authenticated
-  using (shop_id = any ((select private.my_shop_ids())::uuid[]));
+-- An approval: the two members it names, and those who may read the audit
+-- log it belongs to.
+create policy involved_read on app.approvals for select to authenticated
+  using (
+    shop_id = any ((select private.shops_with_perm('audit.view'))::uuid[])
+    or requested_by = any ((select private.my_member_ids())::uuid[])
+    or approver_member_id = any ((select private.my_member_ids())::uuid[])
+  );
 create policy member_read on app.attachments for select to authenticated
   using (shop_id = any ((select private.my_shop_ids())::uuid[]));
 create policy member_read on app.shop_settings for select to authenticated
   using (shop_id = any ((select private.my_shop_ids())::uuid[]));
 -- The audit log needs audit.view.
 create policy auditor_read on app.audit_events for select to authenticated
-  using (private.has_perm_in(shop_id, 'audit.view'));
+  using (shop_id = any ((select private.shops_with_perm('audit.view'))::uuid[]));
 
 grant select on
   app.shops, app.branches, app.issuing_units, app.registers, app.doc_counters, app.roles,
   app.role_permissions, app.membership_branches, app.approvals, app.audit_events,
   app.attachments, app.shop_settings
 to authenticated;
+-- Not the PIN columns, and not phone: staff phones go through
+-- private.member_phone.
 grant select (
-  id, shop_id, user_id, role_id, is_owner, display_name, phone, all_branches, active,
+  id, shop_id, user_id, role_id, is_owner, display_name, all_branches, active,
   perm_version, version, has_pin, pin_locked_until, last_active_at, created_at, updated_at
 ) on app.memberships to authenticated;
 
-grant execute on function private.uid(), private.my_shop_ids(), private.has_perm_in(uuid, text)
+grant execute on function
+  private.uid(), private.my_shop_ids(), private.my_member_ids(), private.has_perm_in(uuid, text),
+  private.shops_with_perm(text), private.member_phone(uuid)
 to authenticated;

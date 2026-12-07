@@ -1,6 +1,6 @@
 // M0: the frame, access and add-ons (docs/contracts.md section 4, M0).
 import { describe, expect, it } from 'vitest';
-import { addMember, command, expectError, newShop, query, uuid } from './fixtures.ts';
+import { addMember, billingEvent, command, expectError, newShop, pendingInvoice, plus, query, setClock, uuid, type Shop } from './fixtures.ts';
 import { asUser, setupTestDb } from './harness.ts';
 
 const db = setupTestDb();
@@ -109,6 +109,44 @@ describe('create_shop', () => {
       'permission_denied',
     );
   });
+
+  it('a user owns at most 3 shops without a successful payment; trial credits go to the first only (D28)', async () => {
+    const userId = uuid();
+    const user = asUser(userId, 'مالك');
+    const create = (n: number) =>
+      db().rpc<{ shop_id: string }>(
+        'create_shop',
+        { idempotency_key: uuid(), trade_name: `محل ${n}`, vat_registered: false, branch: { name: 'الرئيسي' } },
+        user,
+      );
+    const first = await create(1);
+    await create(2);
+    // Membership in someone else's shop does not count.
+    const other = await newShop(db());
+    await db().sql(
+      `insert into app.memberships (shop_id, user_id, role_id, display_name, all_branches)
+       select $1, $2, r.id, 'مالك', true from app.roles r where r.shop_id = $1 and r.key = 'manager'`,
+      [other.shopId, userId],
+    );
+    await create(3);
+    await expectError(create(4), 'quota_exceeded', { quota: 'unpaid_shops', limit: 3 });
+    const credits = await db().sql<{ name: string; credits: number }>(
+      `select s.trade_name as name, coalesce((select sum(l.delta)::int from app.message_credit_ledger l where l.shop_id = s.id), 0) as credits
+         from app.shops s join app.memberships m on m.shop_id = s.id and m.is_owner
+        where m.user_id = $1 order by s.trade_name`,
+      [userId],
+    );
+    expect(credits).toEqual([
+      { name: 'محل 1', credits: 50 },
+      { name: 'محل 2', credits: 0 },
+      { name: 'محل 3', credits: 0 },
+    ]);
+    // A paid invoice on one of them frees a place.
+    const paidShop = { shopId: first.data.shop_id } as Shop;
+    await billingEvent(db(), paidShop, 'payment_succeeded', await pendingInvoice(db(), paidShop));
+    expect((await create(4)).data.shop_id).toBeTruthy();
+    await expectError(create(5), 'quota_exceeded', { quota: 'unpaid_shops' });
+  });
 });
 
 describe('update_shop_profile', () => {
@@ -152,7 +190,7 @@ describe('update_shop_profile', () => {
     const logo = await command<{ attachment_id: string }>(db(), other.owner, 'create_attachment', other.shopId, {
       kind: 'logo',
       entity_type: 'shop',
-      storage_path: 'logos/a.png',
+      storage_path: `${other.shopId}/logos/a.png`,
       sha256: 'a'.repeat(64),
       mime: 'image/png',
       bytes: 1000,
@@ -221,6 +259,25 @@ describe('update_settings', () => {
 });
 
 describe('roles', () => {
+  it('approval mode only on the keys a command asks an approval for (2.3)', async () => {
+    const shop = await newShop(db());
+    for (const key of ['pos.sell', 'reports.view', 'customers.manage']) {
+      await expectError(
+        command(db(), shop.owner, 'create_role', shop.shopId, { name: `دور ${key}`, permissions: [{ key, mode: 'approval' }] }),
+        'validation_failed',
+        { field: 'permissions[0].mode', rule: 'not_supported' },
+      );
+    }
+    const ok = await command<{ role_id: string }>(db(), shop.owner, 'create_role', shop.shopId, {
+      name: 'بموافقة',
+      permissions: [
+        { key: 'returns.create', mode: 'approval' },
+        { key: 'pos.discount', mode: 'approval', limit: 0 },
+      ],
+    });
+    expect(ok.data.role_id).toBeTruthy();
+  });
+
   it('creates a role from a copy, overriding keys, and lists it with the built-in ones', async () => {
     const shop = await newShop(db());
     const [cashierRole] = await db().sql<{ id: string }>(`select id from app.roles where shop_id = $1 and key = 'cashier'`, [shop.shopId]);
@@ -312,7 +369,7 @@ describe('create_attachment', () => {
       command(db(), shop.owner, 'create_attachment', shop.shopId, {
         kind,
         entity_type: 'shop',
-        storage_path: 'x/y.png',
+        storage_path: `${shop.shopId}/y.png`,
         sha256: 'b'.repeat(64),
         mime: 'image/png',
         bytes: 10,
@@ -324,7 +381,7 @@ describe('create_attachment', () => {
   it('checks the entity’s feature and permission, and the size', async () => {
     const shop = await newShop(db());
     const tech = await addMember(db(), shop, 'technician');
-    const base = { storage_path: 'x/y.png', sha256: 'c'.repeat(64), mime: 'image/png', bytes: 10 };
+    const base = { storage_path: `${shop.shopId}/y.png`, sha256: 'c'.repeat(64), mime: 'image/png', bytes: 10 };
     await expectError(
       command(db(), tech.caller, 'create_attachment', shop.shopId, { ...base, kind: 'photo', entity_type: 'expense' }),
       'permission_denied',
@@ -338,6 +395,77 @@ describe('create_attachment', () => {
       command(db(), shop.owner, 'create_attachment', shop.shopId, { ...base, kind: 'photo', entity_type: 'unit', entity_id: uuid() }),
       'not_found',
     );
+  });
+
+  it('the storage path is in the shop’s own folder, in plain segments', async () => {
+    const shop = await newShop(db());
+    const other = await newShop(db());
+    const attach = (storage_path: string) =>
+      command(db(), shop.owner, 'create_attachment', shop.shopId, {
+        kind: 'logo',
+        entity_type: 'shop',
+        storage_path,
+        sha256: 'e'.repeat(64),
+        mime: 'image/png',
+        bytes: 10,
+      });
+    const own = `${shop.shopId}/logos/2026_12-a.v2.png`;
+    expect((await attach(own)).data).toMatchObject({ attachment_id: expect.any(String) as unknown });
+    for (const bad of [
+      `${other.shopId}/logo.png`,
+      `logos/${shop.shopId}.png`,
+      `${shop.shopId}`,
+      `${shop.shopId}/`,
+      `${shop.shopId}//logo.png`,
+      `${shop.shopId}/../${other.shopId}/logo.png`,
+      `${shop.shopId}/.hidden`,
+      `${shop.shopId}/a..b.png`,
+      `${shop.shopId}/a%2e%2e/logo.png`,
+      `${shop.shopId}/a\\logo.png`,
+      `${shop.shopId}/https:/evil/logo.png`,
+      `${shop.shopId}/شعار.png`,
+      `${shop.shopId.toUpperCase()}/logo.png`,
+      `/${shop.shopId}/logo.png`,
+      `${shop.shopId}/${'a'.repeat(128)}.png`,
+      `${shop.shopId}/${'a/'.repeat(140)}b`,
+    ]) {
+      await expectError(attach(bad), 'validation_failed', { field: 'storage_path' });
+    }
+
+    // The table holds the same rule, for any later command that adds attachments.
+    const insert = (path: string) =>
+      db().sql(
+        `insert into app.attachments (shop_id, kind, entity_type, storage_path, sha256, mime, bytes, created_by)
+         values ($1, 'logo', 'shop', $2, $3, 'image/png', 10, $4)`,
+        [shop.shopId, path, 'e'.repeat(64), shop.ownerMemberId],
+      );
+    for (const bad of [`${other.shopId}/logo.png`, `${shop.shopId}/a..b.png`, `${shop.shopId}//logo.png`]) {
+      await expect(insert(bad), bad).rejects.toMatchObject({ code: '23514' });
+    }
+    await insert(`${shop.shopId}/logos/direct.png`);
+  });
+
+  it('in read-only mode only a repair handover signature (1.9, D17)', async () => {
+    const shop = await newShop(db());
+    await setClock(db(), { frozenAt: plus(shop.trialEndsAt, 1000) });
+    const attach = (kind: string, entity_type: string) =>
+      command(db(), shop.owner, 'create_attachment', shop.shopId, {
+        kind,
+        entity_type,
+        storage_path: `${shop.shopId}/signatures/s.png`,
+        sha256: 'f'.repeat(64),
+        mime: 'image/png',
+        bytes: 10,
+      });
+    expect((await attach('signature', 'repair_ticket')).data).toMatchObject({ attachment_id: expect.any(String) as unknown });
+    for (const [kind, entity] of [
+      ['photo', 'repair_ticket'],
+      ['signature', 'shop'],
+      ['logo', 'shop'],
+      ['evidence', 'stock_adjustment'],
+    ] as const) {
+      await expectError(attach(kind, entity), 'subscription_read_only', { command: 'create_attachment' });
+    }
   });
 });
 
@@ -356,7 +484,6 @@ describe('get_session', () => {
         features: { key: string; entitled: boolean; addon_key: string | null; state: string }[];
         branches: { id: string; code: string; operable: boolean }[];
       };
-      is_demo: boolean;
     }>('get_session', {}, cashier.caller);
     expect(res.data.user).toMatchObject({ id: cashier.userId, name: 'فهد' });
     expect(res.data.memberships).toEqual([{ shop_id: shop.shopId, shop_name: 'محل الاختبار', role: 'cashier', branch_ids: [shop.branchId] }]);
@@ -367,7 +494,7 @@ describe('get_session', () => {
     expect(res.data.active.features).toContainEqual({ key: 'pos', entitled: true, addon_key: null, state: 'base' });
     expect(res.data.active.features).toContainEqual({ key: 'transfers', entitled: false, addon_key: 'extra_branch', state: 'none' });
     expect(res.data.active.branches).toEqual([{ id: shop.branchId, name: 'الفرع الرئيسي', code: 'B01', operable: true }]);
-    expect(res.data.is_demo).toBe(false);
+    expect(Object.keys(res.data).sort()).toEqual(['active', 'memberships', 'user']);
   });
 
   it('without a membership: the user and no active shop', async () => {
@@ -399,13 +526,22 @@ describe('the read endpoints', () => {
 
   it('get_permission_catalog lists the 60 permissions in order', async () => {
     const shop = await newShop(db());
-    const res = await query<{ permissions: { key: string; owner_only: boolean; supports_limit: boolean }[] }>(
+    const res = await query<{ permissions: { key: string; owner_only: boolean; supports_limit: boolean; supports_approval: boolean }[] }>(
       db(),
       shop.owner,
       'get_permission_catalog',
       shop.shopId,
     );
     expect(res.data.permissions).toHaveLength(60);
+    expect(res.data.permissions.filter((p) => p.supports_approval).map((p) => p.key)).toEqual([
+      'inventory.receive',
+      'pos.discount',
+      'pos.price_override',
+      'shift.cash_move',
+      'returns.create',
+      'trade_in.accept',
+    ]);
+    expect(res.data.permissions.filter((p) => p.supports_limit && !p.supports_approval)).toEqual([]);
     expect(res.data.permissions[0]).toMatchObject({ key: 'shop.settings' });
     expect(res.data.permissions.filter((p) => p.owner_only).map((p) => p.key).sort()).toEqual([
       'billing.manage',

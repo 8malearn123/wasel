@@ -1,6 +1,6 @@
 // Invariant 7: a command runs once per idempotency key (contracts 1.4).
 import { describe, expect, it } from 'vitest';
-import { addMember, expectError, newShop, setClock, uuid } from './fixtures.ts';
+import { addBranch, addMember, expectError, newShop, setClock, uuid } from './fixtures.ts';
 import { asUser, setupTestDb } from './harness.ts';
 
 const db = setupTestDb();
@@ -114,6 +114,28 @@ describe('idempotency', () => {
     expect(await db().sql(`select 1 from app.shops where trade_name = 'محل واحد' and created_by = $1`, [
       user.kind === 'user' ? user.userId : null,
     ])).toHaveLength(1);
+  });
+
+  it('a replay holds after its branch left the quota or closed; a new key is refused (1.5)', async () => {
+    const shop = await newShop(db());
+    const branch = await addBranch(db(), shop, 'B02');
+    const params = { idempotency_key: uuid(), shop_id: shop.shopId, section: 'sales', version: 1, values: {}, branch_id: branch };
+    const first = await db().rpc('update_settings', params, shop.owner);
+    const fresh = { ...params, idempotency_key: uuid(), version: 2 };
+
+    await db().sql(`update app.shop_addons set status = 'canceled' where shop_id = $1 and addon_key = 'extra_branch'`, [shop.shopId]);
+    const afterLapse = await db().rpc('update_settings', params, shop.owner);
+    expect(afterLapse.meta.replayed).toBe(true);
+    expect(afterLapse.data).toEqual(first.data);
+    await expectError(db().rpc('update_settings', fresh, shop.owner), 'quota_exceeded', { quota: 'branches' });
+
+    await db().sql('update app.branches set active = false where id = $1', [branch]);
+    expect((await db().rpc('update_settings', params, shop.owner)).meta.replayed).toBe(true);
+    await expectError(db().rpc('update_settings', fresh, shop.owner), 'branch_inactive');
+
+    // Whether the branch is the shop's is checked before the key.
+    const other = await newShop(db());
+    await expectError(db().rpc('update_settings', { ...params, branch_id: other.branchId }, shop.owner), 'branch_not_allowed');
   });
 
   it.each([

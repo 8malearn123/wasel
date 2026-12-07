@@ -1,15 +1,141 @@
--- The demo database (docs/contracts.md, demo section; plan 3.5). It exists
--- only in the browser: the snapshot build runs private.demo_install(), which
--- marks the database as the demo and seeds it through the commands
--- themselves. Every api.demo_* refuses to run anywhere else (demo_only).
+-- The demo database (docs/contracts.md, the demo section; D21, D25). PGlite
+-- only: the demo snapshot build (plan step 3.4) and tests/db/demo.test.ts run
+-- this file after the migrations, then private.demo_install(). It is not a migration
+-- and never reaches Supabase, so production has no demo tools, no demo state
+-- and no way to act as anyone but the JWT's subject.
 --
--- There is no sign-in in the demo. The PGlite adapter sends the visitor's
--- fixed subject (private.demo_visitor_id()), and private.uid() acts as the
--- active persona (private.demo_state.member_id).
+-- There is no sign-in in the demo. Its five personas are five users with
+-- fixed ids (private.demo_persona_user), each a member of the demo shop with
+-- the built-in role of the same name. The PGlite adapter sends the active
+-- persona's id as the subject: switching persona is the port's, not the
+-- database's (contracts, the demo section).
 
-create function private.demo_visitor_id() returns uuid
+-- ---------------------------------------------------------------------------
+-- State. One row: the scenario, the demo's shop, and when the seed ran and
+-- this copy was first opened (private.demo_boot). Clock time.
+-- ---------------------------------------------------------------------------
+create table private.demo_state (
+  id boolean primary key default true check (id),
+  scenario text check (scenario in ('standard', 'empty', 'busy')),
+  shop_id uuid,
+  seeded_at timestamptz,
+  booted_at timestamptz,
+  reset_at timestamptz
+);
+insert into private.demo_state default values;
+alter table private.demo_state enable row level security;
+
+-- Where the demo's 'reset' returns the clock to: 0, or the shift of the first
+-- boot of a snapshot seeded earlier (D25).
+alter table private.clock add column base_offset interval not null default interval '0';
+
+-- ---------------------------------------------------------------------------
+-- Personas
+-- ---------------------------------------------------------------------------
+create function private.demo_persona_user(p_persona text) returns uuid
 language sql immutable set search_path = ''
-as $$ select 'de000000-0000-4000-8000-000000000001'::uuid $$;
+as $$
+  select case p_persona
+    when 'owner' then 'de000000-0000-4000-8000-000000000001'
+    when 'manager' then 'de000000-0000-4000-8000-000000000002'
+    when 'cashier' then 'de000000-0000-4000-8000-000000000003'
+    when 'technician' then 'de000000-0000-4000-8000-000000000004'
+    when 'accountant' then 'de000000-0000-4000-8000-000000000005'
+  end::uuid
+$$;
+
+-- The persona a user is, or null: the demo has no other users.
+create function private.demo_persona_of(p_user uuid) returns text
+language sql immutable set search_path = ''
+as $$
+  select k.key
+    from unnest(array['owner', 'manager', 'cashier', 'technician', 'accountant']) as k (key)
+   where private.demo_persona_user(k.key) = p_user
+$$;
+
+-- Names and PINs are public: this is the demo.
+create function private.demo_persona_defaults() returns jsonb
+language sql immutable set search_path = ''
+as $$
+  select jsonb_build_object(
+    'manager', jsonb_build_object('name', 'نورة', 'all_branches', true, 'pin', '2580'),
+    'cashier', jsonb_build_object('name', 'فهد', 'all_branches', false, 'pin', null),
+    'technician', jsonb_build_object('name', 'ماجد', 'all_branches', false, 'pin', null),
+    'accountant', jsonb_build_object('name', 'ريم', 'all_branches', true, 'pin', null)
+  )
+$$;
+
+-- The four staff personas join a shop of the owner persona. M0 has no
+-- invitations yet (M8), so they are added directly. The ones that are not on
+-- every branch work in the first one.
+create function private.demo_add_personas(p_shop uuid) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_persona text;
+  v_def jsonb;
+  v_member uuid;
+  v_first uuid := (select b.id from app.branches b where b.shop_id = p_shop order by b.ordinal limit 1);
+begin
+  foreach v_persona in array array['manager', 'cashier', 'technician', 'accountant'] loop
+    v_def := private.demo_persona_defaults() -> v_persona;
+    insert into app.memberships (shop_id, user_id, role_id, display_name, all_branches)
+    select p_shop, private.demo_persona_user(v_persona), r.id, v_def ->> 'name', (v_def ->> 'all_branches')::boolean
+      from app.roles r
+     where r.shop_id = p_shop and r.key = v_persona
+    on conflict (shop_id, user_id) do nothing
+    returning id into v_member;
+    continue when v_member is null;
+    if not (v_def ->> 'all_branches')::boolean then
+      insert into app.membership_branches (membership_id, shop_id, branch_id) values (v_member, p_shop, v_first);
+    end if;
+    if v_def ->> 'pin' is not null then
+      perform private.set_pin(v_member, v_def ->> 'pin');
+    end if;
+  end loop;
+end
+$$;
+
+-- When the owner persona opens a shop (the seed, or the visitor in the
+-- 'empty' scenario), the staff personas join it, and the first such shop is
+-- the demo's. A trigger, so api.create_shop stays the server's.
+create function private.demo_on_owner() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  perform private.demo_add_personas(new.shop_id);
+  update private.demo_state d set shop_id = coalesce(d.shop_id, new.shop_id) where d.id;
+  return null;
+end
+$$;
+
+create trigger demo_personas_join after insert on app.memberships
+  for each row
+  when (new.is_owner and new.user_id = 'de000000-0000-4000-8000-000000000001'::uuid)
+  execute function private.demo_on_owner();
+
+-- The demo's issuing units sign with the simulated ZATCA signer (contracts
+-- 1.10).
+create function private.demo_simulated_unit() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  new.egs_status := 'simulated';
+  return new;
+end
+$$;
+
+create trigger demo_simulated_unit before insert on app.issuing_units
+  for each row execute function private.demo_simulated_unit();
+
+-- ---------------------------------------------------------------------------
+-- The seed, through the commands. Scenarios:
+--   standard  a shop in day 4 of its trial, with its five personas
+--   busy      the same shop, opened 60 days ago and paying: two paid
+--             subscription invoices, two add-ons kept after the trial
+--   empty     no shop: the visitor signs up and creates one
+-- Later modules add their data (devices, sales, repairs) to these scenarios.
+-- ---------------------------------------------------------------------------
 
 -- The seed's commands run as p_user: the claims PostgREST would set.
 -- Transaction-local, like everything the adapter sets.
@@ -26,77 +152,6 @@ begin
 end
 $$;
 
--- A persona of the demo shop: a member holding the built-in role of the same
--- name. M0 has no invitations yet (M8), so the seed adds members directly.
-create function private.demo_add_member(
-  p_shop uuid, p_persona text, p_name text, p_branch_ids uuid[] default null, p_pin text default null
-) returns uuid
-language plpgsql security definer set search_path = ''
-as $$
-declare
-  v_member uuid;
-begin
-  if not private.is_demo() then
-    perform private.raise('demo_only');
-  end if;
-  insert into app.memberships (shop_id, user_id, role_id, display_name, all_branches)
-  select p_shop, gen_random_uuid(), r.id, p_name, p_branch_ids is null
-    from app.roles r
-   where r.shop_id = p_shop and r.key = p_persona and p_persona <> 'owner'
-  returning id into v_member;
-  if v_member is null then
-    raise exception using errcode = '22023', message = 'no demo role ' || p_persona;
-  end if;
-  insert into app.membership_branches (membership_id, shop_id, branch_id)
-  select v_member, p_shop, b.id
-    from unnest(coalesce(p_branch_ids, '{}'::uuid[])) as x(id)
-    join app.branches b on b.id = x.id and b.shop_id = p_shop;
-  if p_pin is not null then
-    perform private.set_pin(v_member, p_pin);
-  end if;
-  update private.demo_state d
-     set personas = d.personas || jsonb_build_object(p_persona, v_member)
-   where d.id and d.shop_id = p_shop;
-  return v_member;
-end
-$$;
-
--- The default persona members, for a demo shop that has only its owner (one
--- the visitor created). Names and PINs are public: this is the demo.
-create function private.demo_persona_defaults() returns jsonb
-language sql immutable set search_path = ''
-as $$
-  select jsonb_build_object(
-    'manager', jsonb_build_object('name', 'نورة', 'all_branches', true, 'pin', '2580'),
-    'cashier', jsonb_build_object('name', 'فهد', 'all_branches', false, 'pin', null),
-    'technician', jsonb_build_object('name', 'ماجد', 'all_branches', false, 'pin', null),
-    'accountant', jsonb_build_object('name', 'ريم', 'all_branches', true, 'pin', null)
-  )
-$$;
-
-create function private.demo_add_persona(p_shop uuid, p_persona text) returns uuid
-language plpgsql security definer set search_path = ''
-as $$
-declare
-  v_def jsonb := private.demo_persona_defaults() -> p_persona;
-  v_first uuid := (select b.id from app.branches b where b.shop_id = p_shop order by b.ordinal limit 1);
-begin
-  return private.demo_add_member(
-    p_shop, p_persona, v_def ->> 'name',
-    case when (v_def ->> 'all_branches')::boolean then null else array[v_first] end,
-    v_def ->> 'pin'
-  );
-end
-$$;
-
--- ---------------------------------------------------------------------------
--- The seed, through the commands. Scenarios:
---   standard  a shop in day 4 of its trial, with its five personas
---   busy      the same shop, opened 60 days ago and paying: two paid
---             subscription invoices, two add-ons kept after the trial
---   empty     no shop: the visitor signs up and creates one
--- Later modules add their data (devices, sales, repairs) to these scenarios.
--- ---------------------------------------------------------------------------
 create function private.demo_seed(p_scenario text) returns void
 language plpgsql security definer set search_path = ''
 as $$
@@ -104,7 +159,6 @@ declare
   v_start timestamptz := private.clock_now();
   v_r jsonb;
   v_shop uuid;
-  v_branch uuid;
   v_cashier_role uuid;
   v_invoice uuid;
   v_from timestamptz;
@@ -113,11 +167,7 @@ declare
   v_address jsonb := jsonb_build_object(
     'building_no', '7284', 'street', 'شارع العليا العام', 'district', 'العليا', 'city', 'الرياض',
     'postal_code', '12214', 'additional_no', '3125', 'short_address', 'RAAB7284');
-  v_persona text;
 begin
-  if not private.is_demo() then
-    perform private.raise('demo_only');
-  end if;
   if p_scenario = 'empty' then
     return;
   end if;
@@ -129,7 +179,7 @@ begin
   update private.clock c
      set frozen_at = v_start - case p_scenario when 'busy' then interval '60 days' else interval '3 days' end
    where c.id;
-  perform private.demo_act_as(private.demo_visitor_id(), 'عبدالله');
+  perform private.demo_act_as(private.demo_persona_user('owner'), 'عبدالله');
   v_r := api.create_shop(jsonb_build_object(
     'idempotency_key', gen_random_uuid(),
     'trade_name', 'النخبة للجوالات',
@@ -142,12 +192,8 @@ begin
     'branch', jsonb_build_object('name', 'فرع العليا', 'code', 'B01', 'address', v_address)
   ));
   v_shop := (v_r #>> '{data,shop_id}')::uuid;
-  v_branch := (v_r #>> '{data,branch_id}')::uuid;
-  -- api.create_shop made this the demo's shop, acting as the owner.
+  -- The staff personas joined with the owner (private.demo_on_owner).
   perform private.set_pin((v_r #>> '{data,member_id}')::uuid, '1357');
-  foreach v_persona in array array['manager', 'cashier', 'technician', 'accountant'] loop
-    perform private.demo_add_persona(v_shop, v_persona);
-  end loop;
 
   v_r := api.update_settings(jsonb_build_object(
     'idempotency_key', gen_random_uuid(), 'shop_id', v_shop, 'section', 'receipt', 'version', 1,
@@ -192,14 +238,17 @@ end
 $$;
 
 -- Empties the demo database: every shop and everything that belongs to one,
--- the idempotency keys and PIXA's invoice series. Only inside a reset.
+-- the idempotency keys and PIXA's invoice series. Only inside a reset. The
+-- ledgers are append-only, so the triggers that guard them are skipped for
+-- this transaction (session_replication_role: the definer is PGlite's
+-- superuser; this never runs on a server).
 create function private.demo_wipe() returns void
 language plpgsql security definer set search_path = ''
 as $$
 declare
   v_tables text;
 begin
-  if not private.demo_resetting() then
+  if current_setting('pixa.demo_reset', true) is distinct from 'on' then
     raise exception using errcode = '55000', message = 'demo_wipe runs only inside a demo reset';
   end if;
   select string_agg(format('%I.%I', n.nspname, c.relname), ', ' order by c.relname)
@@ -212,13 +261,15 @@ begin
        select 1 from pg_catalog.pg_attribute a
         where a.attrelid = c.oid and a.attname = 'shop_id' and not a.attisdropped
      ));
+  perform set_config('session_replication_role', 'replica', true);
   execute 'truncate ' || v_tables || ', private.idempotency cascade';
+  perform set_config('session_replication_role', 'origin', true);
   update private.platform_series s set next_no = 1;
 end
 $$;
 
 -- Builds the demo database: only on an empty database, only from the
--- snapshot build (scripts) or a test. Not granted to any API role.
+-- snapshot build or a test. Not granted to any API role.
 create function private.demo_install(p_scenario text default 'standard') returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -227,8 +278,7 @@ begin
     raise exception using errcode = '55000', message = 'demo_install needs an empty database';
   end if;
   update private.demo_state d
-     set is_demo = true, scenario = p_scenario, shop_id = null, member_id = null, persona = null,
-         branch_id = null, personas = '{}'::jsonb, seeded_at = null, booted_at = null, reset_at = null
+     set scenario = p_scenario, shop_id = null, seeded_at = null, booted_at = null, reset_at = null
    where d.id;
   update private.clock c set offset_by = interval '0', base_offset = interval '0', frozen_at = null where c.id;
   perform private.demo_seed(p_scenario);
@@ -249,9 +299,6 @@ declare
   v_shift interval;
 begin
   select * into v_state from private.demo_state d where d.id for update;
-  if not v_state.is_demo then
-    return jsonb_build_object('is_demo', false);
-  end if;
   if v_state.booted_at is null and v_state.seeded_at is not null then
     v_shift := v_state.seeded_at - private.clock_now();
     update private.clock c
@@ -259,18 +306,34 @@ begin
      where c.id;
     update private.demo_state d set booted_at = private.clock_now() where d.id;
   end if;
-  return jsonb_build_object('is_demo', true, 'now', private.clock_now(), 'seeded_at', v_state.seeded_at);
+  return jsonb_build_object('now', private.clock_now(), 'seeded_at', v_state.seeded_at);
 end
 $$;
 
--- Tests move the clock with this (contracts 1.8). Not granted to any API role.
-create function private.set_clock(p_frozen_at timestamptz default null, p_offset interval default interval '0')
-returns timestamptz
+-- ---------------------------------------------------------------------------
+-- The tools' frame: one of the personas, the key in the nil scope (contracts
+-- 1.4), and the demo's shop with the caller's membership in it. Any persona
+-- may use them, with no feature, permission or subscription mode: they
+-- change what the visitor sees, not the shop's business.
+-- ---------------------------------------------------------------------------
+create function private.demo_begin(p_command text, p jsonb) returns private.command_ctx
 language plpgsql security definer set search_path = ''
 as $$
+declare
+  ctx private.command_ctx;
 begin
-  update private.clock c set frozen_at = p_frozen_at, offset_by = p_offset where c.id;
-  return private.clock_now();
+  ctx := private.begin_command(p_command, p, 'user');
+  if ctx.replay is not null then
+    return ctx;
+  end if;
+  if private.demo_persona_of(ctx.user_id) is null then
+    perform private.raise('shop_not_member');
+  end if;
+  select d.shop_id into ctx.shop_id from private.demo_state d where d.id;
+  select m.id into ctx.member_id from app.memberships m where m.shop_id = ctx.shop_id and m.user_id = ctx.user_id;
+  perform set_config('pixa.shop_id', coalesce(ctx.shop_id::text, ''), true);
+  perform set_config('pixa.member_id', coalesce(ctx.member_id::text, ''), true);
+  return ctx;
 end
 $$;
 
@@ -285,7 +348,7 @@ declare
   v_scenario text;
   v_state private.demo_state;
 begin
-  ctx := private.begin_command('demo_reset', p, 'demo');
+  ctx := private.demo_begin('demo_reset', p);
   if ctx.replay is not null then return ctx.replay; end if;
   perform private.check_fields(p, array['scenario']);
   v_scenario := coalesce(private.get_enum(p, 'scenario', false, array['standard', 'empty', 'busy']), 'standard');
@@ -293,8 +356,7 @@ begin
   perform set_config('pixa.demo_reset', 'on', true);
   perform private.demo_wipe();
   update private.demo_state d
-     set scenario = v_scenario, shop_id = null, member_id = null, persona = null, branch_id = null,
-         personas = '{}'::jsonb, seeded_at = null, booted_at = null
+     set scenario = v_scenario, shop_id = null, seeded_at = null, booted_at = null
    where d.id;
   update private.clock c set offset_by = interval '0', base_offset = interval '0', frozen_at = null where c.id;
   perform private.demo_seed(v_scenario);
@@ -306,73 +368,16 @@ begin
   returning * into v_state;
 
   -- The caller's old shop and membership are gone: the reset is recorded in
-  -- the new demo shop, as its owner.
+  -- the new demo shop (none in 'empty'), by the caller's persona there. The
+  -- demo starts again as the owner: the port switches to that persona.
   ctx.shop_id := v_state.shop_id;
-  ctx.member_id := v_state.member_id;
+  ctx.member_id := (select m.id from app.memberships m where m.shop_id = v_state.shop_id and m.user_id = ctx.user_id);
   ctx.branch_id := null;
-  ctx.user_id := private.uid();
   return private.finish_command(
     ctx,
     jsonb_build_object('reset_at', v_state.reset_at, 'shop_id', v_state.shop_id, 'persona', 'owner'),
     jsonb_build_object('summary', 'demo_reset:' || v_scenario, 'entity_type', 'demo', 'after',
                        jsonb_build_object('scenario', v_scenario))
-  );
-end
-$$;
-
--- ---------------------------------------------------------------------------
--- api.demo_switch_persona · demo
--- ---------------------------------------------------------------------------
-create function api.demo_switch_persona(p jsonb) returns jsonb
-language plpgsql volatile security definer set search_path = ''
-as $$
-declare
-  ctx private.command_ctx;
-  v_persona text;
-  v_branch uuid;
-  v_member uuid;
-  v_all boolean;
-begin
-  ctx := private.begin_command('demo_switch_persona', p, 'demo');
-  if ctx.replay is not null then return ctx.replay; end if;
-  perform private.check_fields(p, array['persona']);
-  v_persona := private.get_enum(p, 'persona', true, array['owner', 'manager', 'cashier', 'technician', 'accountant']);
-  v_branch := private.get_uuid(p, 'branch_id', false);
-  if ctx.shop_id is null then
-    perform private.raise('not_found', jsonb_build_object('entity', 'shop'));
-  end if;
-
-  v_member := (select (d.personas ->> v_persona)::uuid from private.demo_state d where d.id);
-  if v_member is null then
-    -- A shop the visitor created has only its owner: add the persona.
-    v_member := private.demo_add_persona(ctx.shop_id, v_persona);
-  end if;
-  select m.all_branches into v_all from app.memberships m where m.id = v_member;
-  if v_branch is null then
-    v_branch := (
-      select b.id from app.branches b
-       where b.shop_id = ctx.shop_id and b.active
-         and (v_all or exists (select 1 from app.membership_branches mb
-                                where mb.membership_id = v_member and mb.branch_id = b.id))
-       order by b.ordinal limit 1);
-  elsif not exists (
-    select 1 from app.branches b
-     where b.id = v_branch and b.shop_id = ctx.shop_id
-       and (v_all or exists (select 1 from app.membership_branches mb
-                              where mb.membership_id = v_member and mb.branch_id = b.id))
-  ) then
-    perform private.raise('branch_not_allowed', jsonb_build_object('branch_id', v_branch));
-  end if;
-
-  update private.demo_state d
-     set persona = v_persona, member_id = v_member, branch_id = v_branch
-   where d.id;
-
-  return private.finish_command(
-    ctx,
-    jsonb_build_object('member_id', v_member, 'persona', v_persona),
-    jsonb_build_object('summary', 'demo_switch_persona:' || v_persona, 'entity_type', 'membership',
-                       'entity_id', v_member)
   );
 end
 $$;
@@ -429,7 +434,7 @@ declare
   v_used int;
   v_out jsonb;
 begin
-  ctx := private.begin_command('demo_toggle_addon', p, 'demo');
+  ctx := private.demo_begin('demo_toggle_addon', p);
   if ctx.replay is not null then return ctx.replay; end if;
   perform private.check_fields(p, array['addon_key', 'state', 'quantity']);
   v_key := private.get_enum(p, 'addon_key', true,
@@ -520,7 +525,7 @@ declare
   v_at timestamptz;
   v_now timestamptz;
 begin
-  ctx := private.begin_command('demo_set_clock', p, 'demo');
+  ctx := private.demo_begin('demo_set_clock', p);
   if ctx.replay is not null then return ctx.replay; end if;
   perform private.check_fields(p, array['action', 'seconds', 'at']);
   v_action := private.get_enum(p, 'action', true, array['advance', 'freeze', 'reset']);
@@ -571,7 +576,7 @@ declare
   v_inv app.subscription_invoices;
   v_result jsonb;
 begin
-  ctx := private.begin_command('demo_simulate_payment', p, 'demo');
+  ctx := private.demo_begin('demo_simulate_payment', p);
   if ctx.replay is not null then return ctx.replay; end if;
   perform private.check_fields(p, array['checkout_id', 'invoice_id', 'order_id', 'outcome']);
   v_outcome := private.get_enum(p, 'outcome', true, array['paid', 'failed']);
@@ -614,7 +619,6 @@ $$;
 
 grant execute on function
   api.demo_reset(jsonb),
-  api.demo_switch_persona(jsonb),
   api.demo_toggle_addon(jsonb),
   api.demo_set_clock(jsonb),
   api.demo_simulate_payment(jsonb)

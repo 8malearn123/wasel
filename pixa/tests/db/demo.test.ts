@@ -1,51 +1,50 @@
 // The demo database and its tools (contracts, the demo section). PGlite only:
-// the demo exists only in the browser, and Postgres 17 runs one shared
-// database the demo would take over.
+// db/pglite/demo.sql is not a migration, and production has none of it
+// (catalog.test.ts checks that on both engines).
 import { beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Json } from '../../src/backend/rpc-error.ts';
 import { DAY, expectError, newShop, pendingInvoice, plus, uuid } from './fixtures.ts';
-import { asUser, setupTestDb } from './harness.ts';
+import { asUser, setupTestDb, type Caller } from './harness.ts';
+import { DEMO_SQL, readSql } from './paths.ts';
 
 const db = setupTestDb();
 const onPglite = inject('pixaDb').engine === 'pglite';
 
-/** The visitor: the PGlite adapter sends this subject in the demo. */
-const VISITOR = asUser('de000000-0000-4000-8000-000000000001');
+/** The five personas: users with fixed ids. The PGlite adapter sends the active one's id. */
+const PERSONAS = {
+  owner: 'de000000-0000-4000-8000-000000000001',
+  manager: 'de000000-0000-4000-8000-000000000002',
+  cashier: 'de000000-0000-4000-8000-000000000003',
+  technician: 'de000000-0000-4000-8000-000000000004',
+  accountant: 'de000000-0000-4000-8000-000000000005',
+} as const;
+type Persona = keyof typeof PERSONAS;
+const as = (persona: Persona): Caller => asUser(PERSONAS[persona]);
+const OWNER = as('owner');
 
-function demo<T = Record<string, unknown>>(name: string, params: { [key: string]: Json } = {}) {
-  return db().rpc<T>(name, { idempotency_key: uuid(), ...params }, VISITOR);
+function demo<T = Record<string, unknown>>(name: string, params: { [key: string]: Json } = {}, by: Caller = OWNER) {
+  return db().rpc<T>(name, { idempotency_key: uuid(), ...params }, by);
 }
 
 interface Session {
   user: { id: string; name: string };
+  memberships: { shop_id: string; role: string; branch_ids: string[] | 'all' }[];
   active: { shop_id: string; member_id: string; shop_mode: string; permissions: { key: string }[] } | null;
-  is_demo: boolean;
-  persona: string | null;
 }
 
-const session = async () => (await db().rpc<Session>('get_session', {}, VISITOR)).data;
+const session = async (by: Caller = OWNER, shopId?: string) =>
+  (await db().rpc<Session>('get_session', shopId ? { shop_id: shopId } : {}, by)).data;
 
-describe.runIf(onPglite)('outside the demo', () => {
-  it.each(['demo_reset', 'demo_switch_persona', 'demo_toggle_addon', 'demo_set_clock', 'demo_simulate_payment'])(
-    '%s: demo_only',
-    async (name) => {
-      await expectError(demo(name), 'demo_only');
-    },
-  );
-
-  it('demo_boot changes nothing', async () => {
-    const [row] = await db().sql<{ r: unknown }>('select private.demo_boot() as r');
-    expect(row?.r).toEqual({ is_demo: false });
-  });
-});
+const demoShop = async () => {
+  const [row] = await db().sql<{ shop_id: string | null }>('select shop_id from private.demo_state');
+  return row?.shop_id ?? null;
+};
 
 describe.runIf(onPglite)('the demo', () => {
-  let seededAt: string;
-
   beforeAll(async () => {
+    await db().exec(readSql(DEMO_SQL));
+    await db().refreshCatalog();
     await db().sql(`select private.demo_install('standard')`);
-    const [state] = await db().sql<{ seeded_at: string }>('select seeded_at from private.demo_state');
-    seededAt = String(state?.seeded_at);
   });
 
   it('installs on an empty database only', async () => {
@@ -63,47 +62,63 @@ describe.runIf(onPglite)('the demo', () => {
     await demo('demo_set_clock', { action: 'advance', seconds: 3600 });
     const reset = await demo<{ now: string }>('demo_set_clock', { action: 'reset' });
     expect(Math.abs(Date.parse(reset.data.now) - Date.parse(first?.r.now ?? ''))).toBeLessThan(5_000);
-    expect(seededAt).toBeTruthy();
     // The other tests run at real time (the harness puts offset_by back to 0).
     await db().sql(`update private.clock set base_offset = interval '0'`);
   });
 
-  it('the visitor is the owner of «النخبة للجوالات», in day 4 of the trial', async () => {
+  it('the owner persona owns «النخبة للجوالات», in day 4 of the trial, with its staff', async () => {
     const s = await session();
-    expect(s).toMatchObject({ is_demo: true, persona: 'owner', user: { name: 'عبدالله' } });
+    expect(s.user).toEqual({ id: PERSONAS.owner, name: 'عبدالله', phone: null });
+    expect(s.active?.shop_id).toBe(await demoShop());
     expect(s.active?.shop_mode).toBe('full');
-    const [shop] = await db().sql<{ trade_name: string; days_left: number; roles: number; members: number }>(
+    const [shop] = await db().sql<{ trade_name: string; days_left: number; roles: number; units: string[] }>(
       `select s.trade_name,
               extract(day from x.trial_ends_at - private.clock_now())::int as days_left,
               (select count(*)::int from app.roles r where r.shop_id = s.id) as roles,
-              (select count(*)::int from app.memberships m where m.shop_id = s.id) as members
+              (select array_agg(distinct u.egs_status) from app.issuing_units u where u.shop_id = s.id) as units
          from app.shops s join app.shop_subscription x on x.shop_id = s.id`,
     );
-    expect(shop).toEqual({ trade_name: 'النخبة للجوالات', days_left: 10, roles: 6, members: 5 });
+    expect(shop).toEqual({ trade_name: 'النخبة للجوالات', days_left: 10, roles: 6, units: ['simulated'] });
+    const members = await db().sql<{ user_id: string; role: string; display_name: string; all_branches: boolean; pin: boolean }>(
+      `select m.user_id, r.key as role, m.display_name, m.all_branches, m.pin_hash is not null as pin
+         from app.memberships m join app.roles r on r.id = m.role_id order by m.user_id`,
+    );
+    expect(members).toEqual([
+      { user_id: PERSONAS.owner, role: 'owner', display_name: 'عبدالله', all_branches: true, pin: true },
+      { user_id: PERSONAS.manager, role: 'manager', display_name: 'نورة', all_branches: true, pin: true },
+      { user_id: PERSONAS.cashier, role: 'cashier', display_name: 'فهد', all_branches: false, pin: false },
+      { user_id: PERSONAS.technician, role: 'technician', display_name: 'ماجد', all_branches: false, pin: false },
+      { user_id: PERSONAS.accountant, role: 'accountant', display_name: 'ريم', all_branches: true, pin: false },
+    ]);
   });
 
-  it('switches persona: the session acts as that member', async () => {
-    const res = await demo<{ member_id: string; persona: string }>('demo_switch_persona', { persona: 'cashier' });
-    const s = await session();
-    expect(s).toMatchObject({ persona: 'cashier', user: { name: 'فهد' } });
-    expect(s.active?.member_id).toBe(res.data.member_id);
+  it.each(['manager', 'cashier', 'technician', 'accountant'] as const)('the %s persona acts as its own member', async (persona) => {
+    const s = await session(as(persona));
+    const [member] = await db().sql<{ id: string; display_name: string }>(
+      'select id, display_name from app.memberships where user_id = $1',
+      [PERSONAS[persona]],
+    );
+    expect(s.user.name).toBe(member?.display_name);
+    expect(s.memberships.map((m) => m.role)).toEqual([persona]);
+    expect(s.active?.member_id).toBe(member?.id);
+  });
+
+  it('a persona has its role, not the owner\'s', async () => {
+    const s = await session(as('cashier'));
     expect(s.active?.permissions.map((p) => p.key)).not.toContain('shop.settings');
-    // The cashier cannot do what the owner can.
     await expectError(
-      db().rpc('update_settings', { idempotency_key: uuid(), shop_id: s.active?.shop_id ?? '', section: 'sales', version: 1, values: {} }, VISITOR),
+      db().rpc('update_settings', { idempotency_key: uuid(), shop_id: s.active?.shop_id ?? '', section: 'sales', version: 1, values: {} }, as('cashier')),
       'permission_denied',
     );
-    await expectError(demo('demo_switch_persona', { persona: 'janitor' }), 'validation_failed', { field: 'persona' });
-    await demo('demo_switch_persona', { persona: 'owner' });
   });
 
-  it('a persona replay after switching is still a replay (the visitor is the actor)', async () => {
-    const key = uuid();
-    const first = await db().rpc('demo_switch_persona', { idempotency_key: key, persona: 'manager' }, VISITOR);
-    const again = await db().rpc('demo_switch_persona', { idempotency_key: key, persona: 'manager' }, VISITOR);
-    expect(again.meta.replayed).toBe(true);
-    expect(again.data).toEqual(first.data);
-    await demo('demo_switch_persona', { persona: 'owner' });
+  it('only the personas use the demo tools', async () => {
+    const stranger = asUser(uuid());
+    await expectError(demo('demo_set_clock', { action: 'reset' }, stranger), 'shop_not_member');
+    await expectError(demo('demo_reset', {}, stranger), 'shop_not_member');
+    // Any persona may.
+    const now = await demo<{ now: string }>('demo_set_clock', { action: 'reset' }, as('cashier'));
+    expect(now.data.now).toBeTruthy();
   });
 
   it('toggles add-ons and the plan, even in read-only mode', async () => {
@@ -164,8 +179,7 @@ describe.runIf(onPglite)('the demo', () => {
   });
 
   it('simulates a payment for a pending invoice', async () => {
-    const s = await session();
-    const shop = { shopId: s.active?.shop_id ?? '' } as never;
+    const shop = { shopId: (await demoShop()) ?? '' } as never;
     const invoice = await pendingInvoice(db(), shop);
     const paid = await demo<{ applied: boolean; result: { applied: boolean } }>('demo_simulate_payment', {
       checkout_id: invoice.id,
@@ -189,51 +203,68 @@ describe.runIf(onPglite)('the demo', () => {
     expect(failed.data.result.subscription.status).toBeTruthy();
   });
 
-  it('the visitor may also create a shop of their own, which does not take over the demo', async () => {
-    const before = await session();
-    await db().rpc('create_shop', { idempotency_key: uuid(), trade_name: 'محل الزائر', vat_registered: false, branch: { name: 'الرئيسي' } }, VISITOR);
-    const after = await session();
-    expect(after.active?.shop_id).toBe(before.active?.shop_id);
+  it('a second shop of the owner persona gets the staff personas, and does not take over the demo', async () => {
+    const before = await demoShop();
+    const created = await db().rpc<{ shop_id: string }>(
+      'create_shop',
+      { idempotency_key: uuid(), trade_name: 'محل الزائر', vat_registered: false, branch: { name: 'الرئيسي' } },
+      OWNER,
+    );
+    expect(await demoShop()).toBe(before);
+    const s = await session(as('technician'), created.data.shop_id);
+    expect(s.active?.shop_id).toBe(created.data.shop_id);
+    expect(s.memberships).toHaveLength(2);
   });
 
   it.each(['busy', 'empty', 'standard'] as const)('resets to the %s scenario', async (scenario) => {
-    const res = await demo<{ shop_id: string | null; persona: string; reset_at: string }>('demo_reset', { scenario });
+    // Any persona may reset; the demo starts again as the owner.
+    const res = await demo<{ shop_id: string | null; persona: string; reset_at: string }>('demo_reset', { scenario }, as('manager'));
     expect(res.data.persona).toBe('owner');
-    const [counts] = await db().sql<{ shops: number; invoices: number; paid_addons: number; next_no: number }>(
+    expect(res.data.shop_id).toBe(await demoShop());
+    const [counts] = await db().sql<{ shops: number; members: number; invoices: number; paid_addons: number; next_no: number }>(
       `select (select count(*)::int from app.shops) as shops,
+              (select count(*)::int from app.memberships) as members,
               (select count(*)::int from app.subscription_invoices) as invoices,
               (select count(*)::int from app.shop_addons where status = 'active') as paid_addons,
               (select next_no::int from private.platform_series) as next_no`,
     );
     if (scenario === 'empty') {
       expect(res.data.shop_id).toBeNull();
-      expect(counts).toEqual({ shops: 0, invoices: 0, paid_addons: 0, next_no: 1 });
+      expect(counts).toEqual({ shops: 0, members: 0, invoices: 0, paid_addons: 0, next_no: 1 });
       expect((await session()).active).toBeNull();
-      // The visitor signs up and opens a shop: it becomes the demo's.
+      // The visitor signs up and opens a shop: it becomes the demo's, with its staff.
       const created = await db().rpc<{ shop_id: string }>(
         'create_shop',
         { idempotency_key: uuid(), trade_name: 'محلي', vat_registered: false, branch: { name: 'الرئيسي' } },
-        VISITOR,
+        OWNER,
       );
+      expect(await demoShop()).toBe(created.data.shop_id);
       expect((await session()).active?.shop_id).toBe(created.data.shop_id);
-      const persona = await demo<{ persona: string }>('demo_switch_persona', { persona: 'technician' });
-      expect(persona.data.persona).toBe('technician');
-      expect((await session()).user.name).toBe('ماجد');
-      await demo('demo_switch_persona', { persona: 'owner' });
+      const technician = await session(as('technician'));
+      expect(technician).toMatchObject({ user: { name: 'ماجد' }, active: { shop_id: created.data.shop_id } });
     } else if (scenario === 'busy') {
-      expect(counts).toEqual({ shops: 1, invoices: 2, paid_addons: 2, next_no: 3 });
+      expect(counts).toEqual({ shops: 1, members: 5, invoices: 2, paid_addons: 2, next_no: 3 });
       expect((await session()).active?.shop_mode).toBe('full');
     } else {
-      expect(counts).toEqual({ shops: 1, invoices: 0, paid_addons: 0, next_no: 1 });
-      const s = await session();
-      expect(s).toMatchObject({ persona: 'owner', user: { name: 'عبدالله' } });
+      expect(counts).toEqual({ shops: 1, members: 5, invoices: 0, paid_addons: 0, next_no: 1 });
+      expect((await session()).user.name).toBe('عبدالله');
       expect(Date.parse(res.data.reset_at)).toBeLessThanOrEqual(Date.parse(plus(new Date().toISOString(), 5_000)));
     }
   });
 
-  it('other users are not the demo visitor: they act as themselves', async () => {
+  it('a reset replays like any command', async () => {
+    const key = uuid();
+    const first = await db().rpc('demo_reset', { idempotency_key: key }, OWNER);
+    const again = await db().rpc('demo_reset', { idempotency_key: key }, OWNER);
+    expect(again.meta.replayed).toBe(true);
+    expect(again.data).toEqual(first.data);
+  });
+
+  it('other users act as themselves', async () => {
     const shop = await newShop(db());
     const s = await db().rpc<Session>('get_session', { shop_id: shop.shopId }, shop.owner);
     expect(s.data.active?.shop_id).toBe(shop.shopId);
+    const [members] = await db().sql<{ n: number }>('select count(*)::int as n from app.memberships where shop_id = $1', [shop.shopId]);
+    expect(members?.n).toBe(1);
   });
 });

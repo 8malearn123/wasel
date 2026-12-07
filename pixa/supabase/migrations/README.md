@@ -13,8 +13,12 @@ product). Nothing here is ever applied to v1's live database.
 | `…120400_commands.sql` | The command and query frames, permission and approval checks, numbering |
 | `…120500_m0_api.sql` | The 14 M0 endpoints |
 | `…120600_billing.sql` | `api.billing_apply` and PIXA's own invoices |
-| `…120700_demo.sql` | The demo tools and seed (they refuse to run outside the demo) |
 | `…120800_invariants.sql` | `private.invariant_violations()` |
+
+The demo (its tools, state, personas and seed) is not a migration: it lives in
+`db/pglite/demo.sql` and runs on the demo snapshot only (D21). Production has
+none of it, and `tests/db/catalog.test.ts` checks that on both engines. The DB
+tests add `tests/db/setup/helpers.sql` (`private.set_clock`) on top.
 
 ## Rules
 
@@ -34,3 +38,23 @@ product). Nothing here is ever applied to v1's live database.
 
 `node scripts/check-sql.mjs` checks the statements it can see (CI job
 `sql (forbidden statements)`); `tests/db` checks the rest on both engines.
+
+## إعدادات الخادم (server settings)
+
+The migrations count on three settings of the self-hosted Supabase (phase 5).
+They are configuration, not SQL, so no test here can see them: check them on
+every deploy.
+
+- **PostgREST exposes only `api`:** `PGRST_DB_SCHEMAS=api` (PostgREST's
+  `db-schemas`). `app` and `private` stay out of reach over HTTP whatever
+  their grants.
+- **`db-tx-end` stays `commit`, with no client override:**
+  `PGRST_DB_TX_END=commit`, never `commit-allow-override` or `rollback`. A
+  wrong approval PIN is an error whose count must commit (D26, contracts
+  1.6); a client allowed to send `Prefer: tx=rollback` would get unlimited
+  PIN guesses.
+- **Anonymous sign-ins off in GoTrue:**
+  `GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED=false` (`ENABLE_ANONYMOUS_USERS`
+  in Supabase's compose file). An anonymous user gets the `authenticated`
+  role, and with it `create_shop` and a trial: D28 counts shops per user, and
+  anonymous users cost nothing to make.

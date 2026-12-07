@@ -2,9 +2,11 @@
 -- and permission checks, approvals with PIN lockout, and gapless numbering
 -- (1.10, 1.11).
 --
--- Check order in every command (1.4): sign-in and membership, the key (replay
--- or claim), subscription mode, feature, permission and approval, input,
--- locks, writes, the stored response.
+-- Check order in every command (1.4): sign-in and membership (and that the
+-- branch is the shop's), the key (replay or claim), the branch (the member's,
+-- active, within the quota), subscription mode, feature, permission and
+-- approval, input, locks, writes, the stored response. A command that takes
+-- an approval locks the approver first, at its top level (1.6).
 
 create function private.ctx_command() returns text
 language sql stable set search_path = ''
@@ -13,7 +15,21 @@ as $$ select nullif(current_setting('pixa.command', true), '') $$;
 -- ---------------------------------------------------------------------------
 -- Branch access (contracts 1.2, 1.9): the branch is the shop's, the member
 -- may use it, it is active, and (for commands) within the branch quota.
+-- Commands check that the branch is the shop's before the idempotency key,
+-- and the rest after it: a retry of a command that ran replays its answer
+-- even if the branch, the member's branches or the quota changed since
+-- (contracts 1.4).
 -- ---------------------------------------------------------------------------
+create function private.check_branch_of_shop(p_shop uuid, p_branch uuid) returns void
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  if not exists (select 1 from app.branches b where b.id = p_branch and b.shop_id = p_shop) then
+    perform private.raise('branch_not_allowed', jsonb_build_object('branch_id', p_branch));
+  end if;
+end
+$$;
+
 create function private.check_branch(p_shop uuid, p_branch uuid, p_member app.memberships, p_command boolean)
 returns void
 language plpgsql stable security definer set search_path = ''
@@ -44,7 +60,6 @@ $$;
 -- begin_command (contracts 1.5). p_scope:
 --   'shop'  member endpoints: shop_id required and checked against memberships
 --   'user'  signed-in user, no shop yet (create_shop, accept_invite)
---   'demo'  the demo tools: only in the demo database
 -- ---------------------------------------------------------------------------
 create function private.begin_command(p_command text, p jsonb, p_scope text default 'shop')
 returns private.command_ctx
@@ -58,48 +73,38 @@ declare
 begin
   ctx.command := p_command;
   perform private.require_object(p, 'p');
-
-  -- 1. Who is calling, and their membership.
-  if p_scope = 'demo' then
-    if not private.is_demo() then
-      perform private.raise('demo_only');
-    end if;
-    ctx.user_id := private.uid();
-    ctx.scope_id := '00000000-0000-0000-0000-000000000000';
-    -- The visitor, not the persona: switching persona must not turn a retry
-    -- of the same call into idempotency_conflict.
-    ctx.actor_user_id := coalesce(private.auth_uid(), ctx.scope_id);
-    select d.shop_id, d.member_id into ctx.shop_id, ctx.member_id from private.demo_state d where d.id;
-  elsif p_scope in ('shop', 'user') then
-    ctx.user_id := private.uid();
-    if ctx.user_id is null then
-      perform private.raise('not_authenticated');
-    end if;
-    ctx.actor_user_id := ctx.user_id;
-    if p_scope = 'user' then
-      if p ? 'shop_id' then perform private.invalid('shop_id', 'unexpected'); end if;
-      if p ? 'branch_id' then perform private.invalid('branch_id', 'unexpected'); end if;
-      ctx.scope_id := '00000000-0000-0000-0000-000000000000';
-    else
-      ctx.shop_id := private.get_uuid(p, 'shop_id', true);
-      select * into v_member from app.memberships m where m.shop_id = ctx.shop_id and m.user_id = ctx.user_id;
-      if not found then
-        perform private.raise('shop_not_member');
-      end if;
-      if not v_member.active then
-        perform private.raise('member_inactive');
-      end if;
-      ctx.member_id := v_member.id;
-      ctx.role_id := v_member.role_id;
-      ctx.is_owner := v_member.is_owner;
-      ctx.scope_id := ctx.shop_id;
-      ctx.branch_id := private.get_uuid(p, 'branch_id', false);
-      if ctx.branch_id is not null then
-        perform private.check_branch(ctx.shop_id, ctx.branch_id, v_member, true);
-      end if;
-    end if;
-  else
+  if p_scope not in ('shop', 'user') then
     raise exception using errcode = '22023', message = 'unknown command scope ' || p_scope;
+  end if;
+
+  -- 1. Who is calling, and their membership. A branch must be the shop's;
+  -- whether the member may use it now is checked after the key (below).
+  ctx.user_id := private.uid();
+  if ctx.user_id is null then
+    perform private.raise('not_authenticated');
+  end if;
+  ctx.actor_user_id := ctx.user_id;
+  if p_scope = 'user' then
+    if p ? 'shop_id' then perform private.invalid('shop_id', 'unexpected'); end if;
+    if p ? 'branch_id' then perform private.invalid('branch_id', 'unexpected'); end if;
+    ctx.scope_id := '00000000-0000-0000-0000-000000000000';
+  else
+    ctx.shop_id := private.get_uuid(p, 'shop_id', true);
+    select * into v_member from app.memberships m where m.shop_id = ctx.shop_id and m.user_id = ctx.user_id;
+    if not found then
+      perform private.raise('shop_not_member');
+    end if;
+    if not v_member.active then
+      perform private.raise('member_inactive');
+    end if;
+    ctx.member_id := v_member.id;
+    ctx.role_id := v_member.role_id;
+    ctx.is_owner := v_member.is_owner;
+    ctx.scope_id := ctx.shop_id;
+    ctx.branch_id := private.get_uuid(p, 'branch_id', false);
+    if ctx.branch_id is not null then
+      perform private.check_branch_of_shop(ctx.shop_id, ctx.branch_id);
+    end if;
   end if;
 
   -- 2. The idempotency key: replay a stored response, or claim the key. A
@@ -126,6 +131,11 @@ begin
       return ctx;
     end if;
     perform private.raise('idempotency_conflict');
+  end if;
+
+  -- The member may use the branch, it is active, and within the quota.
+  if ctx.branch_id is not null then
+    perform private.check_branch(ctx.shop_id, ctx.branch_id, v_member, true);
   end if;
 
   -- 3. Transaction-local context for the helpers.
@@ -182,7 +192,8 @@ begin
     v_audit -> 'before', v_audit -> 'after', v_ids
   );
 
-  -- An upsert: api.demo_reset empties private.idempotency, its own row too.
+  -- An upsert: a command that empties private.idempotency (the demo's reset,
+  -- db/pglite/demo.sql) still stores its response.
   insert into private.idempotency (shop_id, key, command, actor_user_id, request_hash, response)
   values (ctx.scope_id, ctx.idempotency_key, ctx.command, ctx.actor_user_id, ctx.request_hash, v_response)
   on conflict (shop_id, key) do update set response = excluded.response;
@@ -313,6 +324,9 @@ $$;
 -- Commands (contracts 1.6). 'allow' passes, within its limit if it has one.
 -- 'approval', or a value above the limit, needs p_approval =
 -- { approver_member_id, pin }. No row: permission_denied.
+--
+-- A permission with a limit needs the amount, always: a command that forgets
+-- it fails (internal_error) instead of passing every limit.
 create function private.require_perm(p_perm text, p_requested bigint default null, p_approval jsonb default null)
 returns void
 language plpgsql security definer set search_path = ''
@@ -326,6 +340,12 @@ begin
   if not found then
     raise exception using errcode = '22023', message = 'unknown permission ' || p_perm;
   end if;
+  if v_perm.limit_unit is not null and p_requested is null then
+    raise exception using errcode = '22023', message = 'permission ' || p_perm || ' needs the requested amount';
+  end if;
+  if v_perm.limit_unit is null and p_requested is not null then
+    raise exception using errcode = '22023', message = 'permission ' || p_perm || ' takes no amount';
+  end if;
   select * into v_member from app.memberships m where m.id = private.ctx_member() and m.shop_id = private.ctx_shop();
   if not found then
     perform private.raise('shop_not_member');
@@ -337,7 +357,7 @@ begin
   if v_perm.owner_only or not found then
     perform private.raise('permission_denied', jsonb_build_object('perm', p_perm));
   end if;
-  if v_rp.mode = 'allow' and (v_rp.limit_value is null or p_requested is null or p_requested <= v_rp.limit_value) then
+  if v_rp.mode = 'allow' and (v_rp.limit_value is null or p_requested <= v_rp.limit_value) then
     return;
   end if;
   if p_approval is null or jsonb_typeof(p_approval) = 'null' then
@@ -345,6 +365,57 @@ begin
       'perm', p_perm, 'limit', v_rp.limit_value, 'requested', p_requested));
   end if;
   perform private.verify_approval(p_perm, p_requested, p_approval, v_rp.limit_value);
+end
+$$;
+
+-- The approval frame (contracts 1.6, D26). A command that takes an approval
+-- calls this at its top level, BEFORE the block whose handler catches PXA01:
+--
+--   begin
+--     perform private.lock_approver(p);
+--     begin
+--       ctx := private.begin_command(…);  …  return private.finish_command(…);
+--     exception when sqlstate 'PXA01' then
+--       get stacked diagnostics v_detail = pg_exception_detail;
+--       return private.approval_failed(v_detail);
+--     end;
+--   end
+--
+-- It locks the approver's membership for the whole transaction. A lock taken
+-- inside the block is released when the block rolls back, so parallel wrong
+-- PINs would all read the attempt count before any failure is saved, and a
+-- right PIN could clear a lock set a moment before. With the row locked
+-- here, the attempts on one approver run one after the other.
+--
+-- Only a member of the caller's shop is locked, and only when the input is
+-- well formed; the command's own validation reports the rest. It records the
+-- approver it locked, and private.verify_approval refuses any other: a
+-- command without this frame fails (internal_error) in its first test.
+create function private.lock_approver(p jsonb) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_uuid constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
+  v_shop text;
+  v_approver text;
+begin
+  if jsonb_typeof(p) is distinct from 'object' or jsonb_typeof(p -> 'approval') is distinct from 'object' then
+    return;
+  end if;
+  v_shop := p ->> 'shop_id';
+  v_approver := p -> 'approval' ->> 'approver_member_id';
+  if not coalesce(v_shop ~ v_uuid and v_approver ~ v_uuid, false) then
+    return;
+  end if;
+  perform 1
+     from app.memberships m
+    where m.id = v_approver::uuid
+      and m.shop_id = v_shop::uuid
+      and exists (
+        select 1 from app.memberships me
+         where me.shop_id = m.shop_id and me.user_id = private.uid() and me.active)
+      for no key update of m;
+  perform set_config('pixa.approver_locked', v_approver::uuid::text, true);
 end
 $$;
 
@@ -369,6 +440,11 @@ begin
   if jsonb_typeof(p_approval -> 'pin') is distinct from 'string' or v_pin !~ '^[0-9]{4,8}$' then
     perform private.invalid('approval.pin', 'format');
   end if;
+  -- The command must have locked this approver at its top level (above).
+  if current_setting('pixa.approver_locked', true) is distinct from v_approver::text then
+    raise exception using errcode = '22023',
+      message = 'the command did not call private.lock_approver(p) at its top level (contracts 1.6)';
+  end if;
   select * into v_a from app.memberships m where m.id = v_approver and m.shop_id = private.ctx_shop();
   if not found or not v_a.active or v_a.id = private.ctx_member() then
     perform private.raise('approver_not_permitted', jsonb_build_object('perm', p_perm));
@@ -382,7 +458,7 @@ begin
     select 1
       from app.role_permissions rp
      where rp.role_id = v_a.role_id and rp.perm_key = p_perm and rp.mode = 'allow'
-       and (rp.limit_value is null or p_requested is null or p_requested <= rp.limit_value)
+       and (rp.limit_value is null or p_requested <= rp.limit_value)
   ) then
     perform private.raise('approver_not_permitted', jsonb_build_object('perm', p_perm));
   end if;

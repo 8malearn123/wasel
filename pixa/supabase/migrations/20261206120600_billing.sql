@@ -139,9 +139,18 @@ $$;
 
 -- ---------------------------------------------------------------------------
 -- private.apply_billing_event: the body of api.billing_apply, also used by
--- api.demo_simulate_payment. A repeated (provider, event_id) changes nothing.
+-- the demo's simulated payments. A repeated (provider, event_id) of the same
+-- shop and invoice changes nothing.
 -- Lock order (contracts 1.11): the subscription row, the invoice, the add-on
 -- rows, then the platform series last.
+--
+-- Events may arrive in any order (contracts 3.10):
+-- - a payment never moves a period, its grace or an add-on's end backwards:
+--   a late payment of an older invoice is recorded, and the newer period
+--   stays;
+-- - a refund of an invoice that is not paid yet is refused with
+--   billing_event_early and not recorded, so the billing service sends it
+--   again after the payment.
 -- ---------------------------------------------------------------------------
 create function private.apply_billing_event(p jsonb) returns jsonb
 language plpgsql security definer set search_path = ''
@@ -164,6 +173,8 @@ declare
   v_no record;
   v_seller jsonb;
   v_balance bigint;
+  v_prev app.billing_events;
+  v_newer boolean;
 begin
   perform private.require_object(p, 'p');
   perform private.check_fields(p, array[
@@ -196,9 +207,14 @@ begin
     perform private.raise('billing_event_invalid', jsonb_build_object('reason', 'shop'));
   end if;
 
-  -- A repeated event: no effect.
-  if exists (select 1 from app.billing_events e where e.provider = v_provider and e.event_id = v_event_id) then
-    return jsonb_build_object('applied', false, 'duplicate', true, 'subscription', private.subscription_summary(v_shop));
+  -- A repeated event: no effect. The same id for another shop or invoice is
+  -- not a repeat but a provider error.
+  select * into v_prev from app.billing_events e where e.provider = v_provider and e.event_id = v_event_id;
+  if found then
+    if v_prev.shop_id = v_shop and v_prev.invoice_id is not distinct from v_invoice_id then
+      return jsonb_build_object('applied', false, 'duplicate', true, 'subscription', private.subscription_summary(v_shop));
+    end if;
+    perform private.raise('billing_event_invalid', jsonb_build_object('reason', 'duplicate_event'));
   end if;
 
   if v_invoice_id is not null then
@@ -215,16 +231,19 @@ begin
 
   if v_type = 'payment_succeeded' and v_inv.status in ('pending', 'failed') then
     v_applied := true;
-    -- The period the invoice pays for. Grace is 7 days, none when the row is
-    -- set to end with its period (contracts 1.9).
-    if v_inv.purpose in ('subscription', 'pay_past_due') then
+    -- The period the invoice pays for, if it is not older than the one the
+    -- row already has. Grace is 7 days, none when the row is set to end with
+    -- its period (contracts 1.9); it never moves back either.
+    v_newer := v_inv.period_to is not null
+               and (v_sub.current_period_end is null or v_inv.period_to >= v_sub.current_period_end);
+    if v_inv.purpose in ('subscription', 'pay_past_due') and v_newer then
       v_grace := case when v_sub.cancel_at_period_end then v_inv.period_to else v_inv.period_to + interval '7 days' end;
       update app.shop_subscription s
          set status = 'active',
              cycle = coalesce(v_inv.cycle, s.cycle),
              current_period_start = v_inv.period_from,
              current_period_end = v_inv.period_to,
-             grace_ends_at = v_grace,
+             grace_ends_at = greatest(s.grace_ends_at, v_grace),
              unit_price = case when s.price_locked_until is null or s.price_locked_until <= v_now
                                then (select (l ->> 'unit_price')::bigint from jsonb_array_elements(v_inv.lines) l
                                       where l ->> 'key' = 'base')
@@ -236,7 +255,7 @@ begin
              updated_at = v_now
        where s.shop_id = v_shop;
     end if;
-    if v_inv.purpose in ('subscription', 'pay_past_due', 'addon') then
+    if v_inv.purpose in ('subscription', 'pay_past_due', 'addon') and v_inv.period_to is not null then
       for v_line in
         select l from jsonb_array_elements(v_inv.lines) l
          where l ->> 'key' <> 'base'
@@ -255,14 +274,17 @@ begin
               pending_quantity = null,
               current_period_start = v_inv.period_from,
               current_period_end = v_inv.period_to,
-              grace_ends_at = case when sa.cancel_at_period_end then v_inv.period_to
-                                   else v_inv.period_to + interval '7 days' end,
+              grace_ends_at = greatest(sa.grace_ends_at,
+                                       case when sa.cancel_at_period_end then v_inv.period_to
+                                            else v_inv.period_to + interval '7 days' end),
               unit_price = case when sa.price_locked_until is null or sa.price_locked_until <= v_now
                                 then (v_line ->> 'unit_price')::bigint else sa.unit_price end,
               price_locked_until = case when sa.price_locked_until is null or sa.price_locked_until <= v_now
                                         then v_inv.period_from + interval '12 months' else sa.price_locked_until end,
               version = sa.version + 1,
-              updated_at = v_now;
+              updated_at = v_now
+          -- A late payment of an older period leaves the add-on as it is.
+          where sa.current_period_end is null or v_inv.period_to >= sa.current_period_end;
       end loop;
     end if;
     if v_inv.purpose = 'message_credits' and v_inv.credits > 0 then
@@ -309,6 +331,12 @@ begin
          and sa.status <> 'canceled'
          and sa.addon_key in (select l ->> 'key' from jsonb_array_elements(v_inv.lines) l);
     end if;
+
+  elsif v_type = 'refunded' and v_inv.status in ('pending', 'failed') then
+    -- Its payment has not arrived yet: refuse without recording it, so the
+    -- billing service sends it again after the payment.
+    perform private.raise('billing_event_early', jsonb_build_object(
+      'reason', 'refund_before_payment', 'invoice_id', v_inv.id, 'status', v_inv.status));
 
   elsif v_type = 'refunded' and v_inv.status = 'paid' then
     v_applied := true;

@@ -93,6 +93,9 @@ insert into app.addon_features (addon_key, feature_key) values
 -- ---------------------------------------------------------------------------
 -- 2.3 Permissions. module.action keys. owner_only keys never enter a custom
 -- role; limit_unit says what a limit counts (basis points or halalas).
+-- approvable: a role may hold the key in 'approval' mode (◐ in 2.3), which
+-- only the commands that take an approval can honour. A key with a limit is
+-- approvable: above the limit it needs one (✓≤).
 -- ---------------------------------------------------------------------------
 create table app.permissions (
   key text primary key check (key ~ '^[a-z_]+\.[a-z_]+$'),
@@ -102,6 +105,7 @@ create table app.permissions (
   feature_key text references app.features (key),
   owner_only boolean not null default false,
   limit_unit text check (limit_unit in ('bp', 'money')),
+  approvable boolean not null default false,
   sort int not null
 );
 
@@ -166,6 +170,14 @@ insert into app.permissions (key, module, name_ar, name_en, feature_key, owner_o
   ('promotions.manage', 'promotions', 'الكوبونات والعروض', 'Coupons and promotions', 'promotions', false, null, 580),
   ('campaigns.manage', 'campaigns', 'الحملات وإرسالها', 'Campaigns and sending them', 'campaigns', false, null, 590),
   ('messages.send', 'messages', 'إرسال الإيصال والتحديثات بواتساب', 'Send receipts and updates over WhatsApp', 'messages', false, null, 600);
+
+-- The keys a command checks with an approval (contracts 1.6, 2.3): ◐ and ✓≤.
+update app.permissions
+   set approvable = true
+ where key in ('inventory.receive', 'pos.discount', 'pos.price_override', 'shift.cash_move', 'returns.create', 'trade_in.accept');
+alter table app.permissions
+  add constraint permissions_limit_approvable check (limit_unit is null or approvable),
+  add constraint permissions_owner_only_not_approvable check (not (owner_only and approvable));
 
 -- The built-in roles. Every shop gets its own rows (create_shop), copied from
 -- here; they are read-only (system_role_readonly) and custom roles are copied
@@ -299,12 +311,15 @@ insert into private.system_role_grants (role_key, perm_key, mode, limit_value) v
   ('cashier', 'messages.send', 'allow', null),
   ('technician', 'messages.send', 'allow', null);
 
--- No owner-only permission in a built-in role, and limits only where they count.
+-- No owner-only permission in a built-in role, limits only where they count,
+-- and approval only on the keys that take one.
 do $$
 begin
   if exists (
     select 1 from private.system_role_grants g join app.permissions p on p.key = g.perm_key
-     where p.owner_only or (g.limit_value is not null and p.limit_unit is null)
+     where p.owner_only
+        or (g.limit_value is not null and p.limit_unit is null)
+        or (g.mode = 'approval' and not p.approvable)
   ) then
     raise exception 'system role grants contradict the permission catalog';
   end if;
@@ -337,7 +352,6 @@ insert into private.error_catalog (key, message_ar, hint_ar, message_en, hint_en
   ('idempotency_conflict', 'أُرسل هذا الطلب من قبل ببيانات مختلفة.', 'ابدأ الإجراء من جديد.', 'This request was already sent with different data.', 'Start the action again.', 'db'),
   ('amount_out_of_range', 'المبلغ خارج الحد المسموح.', 'تأكد من المبلغ. الحد 100,000 ر.س للوحدة.', 'The amount is outside the allowed range.', 'Check the amount. The limit is SAR 100,000 per item.', 'db'),
   ('rate_limited', 'محاولات كثيرة في وقت قصير.', 'انتظر دقيقة ثم أعد المحاولة.', 'Too many attempts in a short time.', 'Wait a minute, then try again.', 'db'),
-  ('demo_only', 'هذا الإجراء متاح في الديمو فقط.', null, 'This action is only available in the demo.', null, 'db'),
   ('retry_conflict', 'تزامن الطلب مع عملية أخرى.', 'أعد المحاولة، ولن تتكرر العملية.', 'The request collided with another operation.', 'Try again; it will not run twice.', 'port'),
   ('timeout', 'تأخر الخادم في الرد.', 'إعادة الإرسال آمنة، ولن تتكرر العملية.', 'The server took too long to answer.', 'Sending again is safe; it will not run twice.', 'port'),
   ('network_unavailable', 'لا اتصال بالإنترنت.', 'سنعيد الإرسال تلقائيًا عند عودة الاتصال.', 'No internet connection.', 'We will send it again automatically when the connection is back.', 'port'),
@@ -422,6 +436,7 @@ insert into private.error_catalog (key, message_ar, hint_ar, message_en, hint_en
   ('payment_method_required', 'لا توجد بطاقة محفوظة.', 'أضف بطاقة من «الاشتراك».', 'No saved card.', 'Add a card from Subscription.', 'db'),
   ('subscription_not_active', 'الفرع الإضافي يحتاج اشتراكًا مدفوعًا.', 'اشترك في الباقة من «الاشتراك»، ثم أضف الفرع.', 'An extra branch needs a paid subscription.', 'Subscribe to the plan from Subscription, then add the branch.', 'db'),
   ('billing_event_invalid', 'حدث الفوترة غير صالح.', null, 'The billing event is not valid.', null, 'service'),
+  ('billing_event_early', 'وصل حدث الفوترة قبل الحدث الذي يسبقه.', 'أعد إرساله بعد وصول الدفع.', 'The billing event arrived before the event it follows.', 'Send it again after the payment arrives.', 'service'),
   ('store_not_available', 'المتجر غير متاح الآن.', null, 'The store is not available right now.', null, 'db'),
   ('store_profile_incomplete', 'بيانات الإفصاح ناقصة لنشر المتجر: {missing}.', 'أكمل الاسم النظامي والسجل والعنوان وشهادة الضريبة.', 'Disclosure details are missing to publish the store: {missing}.', 'Complete the legal name, CR, address and VAT certificate.', 'db'),
   ('slug_taken', 'رابط المتجر مستخدم.', 'اختر رابطًا آخر.', 'The store link is in use.', 'Pick another link.', 'db'),

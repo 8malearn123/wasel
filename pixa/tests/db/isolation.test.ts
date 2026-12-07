@@ -35,7 +35,7 @@ async function populatedShop(d: TestDb): Promise<World> {
   await command(d, shop.owner, 'create_attachment', shop.shopId, {
     kind: 'logo',
     entity_type: 'shop',
-    storage_path: `logos/${shop.shopId}.png`,
+    storage_path: `${shop.shopId}/logos/logo.png`,
     sha256: 'd'.repeat(64),
     mime: 'image/png',
     bytes: 2048,
@@ -151,6 +151,46 @@ describe('row level security', () => {
     ).rejects.toMatchObject({ code: '42501' });
     await expect(
       db().sqlAs(a.shop.owner, 'select card_token_ref from app.shop_subscription where shop_id = $1', [a.shop.shopId]),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('approvals are read by the members involved and by audit.view holders only', async () => {
+    const shop = await newShop(db());
+    const manager = await addMember(db(), shop, 'manager');
+    const cashier = await addMember(db(), shop, 'cashier');
+    const bystander = await addMember(db(), shop, 'cashier');
+    const technician = await addMember(db(), shop, 'technician');
+    await db().sql(
+      `insert into app.approvals (shop_id, command, perm_key, requested_by, approver_member_id, requested_value, limit_value)
+       values ($1, 'test', 'pos.discount', $2, $3, 900, 500)`,
+      [shop.shopId, cashier.memberId, shop.ownerMemberId],
+    );
+    const seen = async (as: Caller) =>
+      (await db().sqlAs<{ n: number }>(as, 'select count(*)::int as n from app.approvals where shop_id = $1', [shop.shopId]))[0]?.n;
+    expect({
+      owner: await seen(shop.owner),
+      manager: await seen(manager.caller),
+      requester: await seen(cashier.caller),
+      bystander: await seen(bystander.caller),
+      technician: await seen(technician.caller),
+    }).toEqual({ owner: 1, manager: 1, requester: 1, bystander: 0, technician: 0 });
+  });
+
+  it('a staff phone is read by its member and by team.manage, through private.member_phone only', async () => {
+    const shop = await newShop(db());
+    const manager = await addMember(db(), shop, 'manager');
+    const cashier = await addMember(db(), shop, 'cashier');
+    await db().sql(`update app.memberships set phone = '+966551234567' where id = $1`, [cashier.memberId]);
+    const phone = async (as: Caller) =>
+      (await db().sqlAs<{ p: string | null }>(as, 'select private.member_phone($1) as p', [cashier.memberId]))[0]?.p;
+    expect({
+      self: await phone(cashier.caller),
+      owner: await phone(shop.owner),
+      manager: await phone(manager.caller),
+      stranger: await phone(asUser(uuid())),
+    }).toEqual({ self: '+966551234567', owner: '+966551234567', manager: null, stranger: null });
+    await expect(
+      db().sqlAs(shop.owner, 'select phone from app.memberships where id = $1', [cashier.memberId]),
     ).rejects.toMatchObject({ code: '42501' });
   });
 

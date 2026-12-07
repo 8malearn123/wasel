@@ -1,14 +1,62 @@
-// Concurrent calls (contracts 1.4 rule 5, 1.10, 1.11). Postgres 17 only:
-// PGlite has one connection, so nothing runs at the same time there.
+// Concurrent calls (contracts 1.4 rule 5, 1.6, 1.10, 1.11, D26, D28).
+// Postgres 17 only: PGlite has one connection, so nothing runs at the same
+// time there. Each call is one transaction the test ends itself, and a
+// barrier opens them all before any of them runs.
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { loadCatalog, planCall, settle, type Catalog, type Envelope } from '../../src/backend/adapters/pglite/rpc.ts';
-import type { Json } from '../../src/backend/rpc-error.ts';
-import { newShop, pendingInvoice, uuid } from './fixtures.ts';
-import { rawText, SERVICE, sessionFor, setupTestDb, type Caller } from './harness.ts';
+import { loadCatalog, planCall, settle, type Catalog, type CallPlan, type Envelope } from '../../src/backend/adapters/pglite/rpc.ts';
+import { toRpcError, type Json } from '../../src/backend/rpc-error.ts';
+import { probeSql, SLOW_HANDLER_LOCK } from './approval-frame.ts';
+import { addMember, DAY, newShop, pendingInvoice, plus, uuid, type Member, type Shop } from './fixtures.ts';
+import { asUser, rawText, SERVICE, sessionFor, setupTestDb, type Caller } from './harness.ts';
 
 const target = inject('pixaDb');
 const db = setupTestDb();
+
+const PROBE = 'test_conc_probe_approval';
+const SLOW_PROBE = 'test_conc_probe_slow';
+const DOC_PROBE = 'test_conc_probe_document_no';
+
+/** A command that takes the next tax document number, and fails after it if asked. */
+const DOC_PROBE_SQL = `
+create or replace function api.${DOC_PROBE}(p jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  ctx private.command_ctx;
+  v_no text;
+begin
+  ctx := private.begin_command('${DOC_PROBE}', p);
+  if ctx.replay is not null then
+    return ctx.replay;
+  end if;
+  select n.document_no into v_no from private.next_document_no(ctx.shop_id, (p ->> 'unit_id')::uuid) n;
+  if (p ->> 'fail')::boolean then
+    perform private.raise('state_conflict', jsonb_build_object('document_no', v_no));
+  end if;
+  return private.finish_command(ctx, jsonb_build_object('document_no', v_no),
+    jsonb_build_object('entity_type', 'probe', 'summary', 'probe'));
+end
+$$;
+revoke execute on function api.${DOC_PROBE}(jsonb) from public;
+grant execute on function api.${DOC_PROBE}(jsonb) to authenticated;`;
+
+/** Resolves for everyone once `n` callers have arrived. */
+function barrier(n: number): () => Promise<void> {
+  let arrived = 0;
+  let release: () => void = () => {};
+  const open = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return async () => {
+    arrived += 1;
+    if (arrived === n) release();
+    await open;
+  };
+}
+
+/** A call's end. `committed`: the error was returned and committed (a counted wrong PIN), not raised. */
+type Outcome<T> = { ok: true; value: Envelope<T> } | { ok: false; key: string; details: Json; committed: boolean };
 
 describe.runIf(target.engine === 'pg17')('concurrency (Postgres 17)', () => {
   let api: pg.Pool;
@@ -18,28 +66,70 @@ describe.runIf(target.engine === 'pg17')('concurrency (Postgres 17)', () => {
   beforeAll(async () => {
     if (target.engine !== 'pg17') return;
     const base = { host: target.host, port: target.port, database: target.database };
-    api = new pg.Pool({ ...base, user: target.apiUser, password: target.apiPassword, max: 20 });
-    owner = new pg.Pool({ ...base, user: target.ownerUser, password: target.ownerPassword, max: 12 });
+    api = new pg.Pool({ ...base, user: target.apiUser, password: target.apiPassword, max: 24 });
+    owner = new pg.Pool({ ...base, user: target.ownerUser, password: target.ownerPassword, max: 4 });
+    await owner.query(probeSql(PROBE) + probeSql(SLOW_PROBE, 'slow_handler') + DOC_PROBE_SQL);
     catalog = await loadCatalog((q) => owner.query(q));
   });
 
   afterAll(async () => {
+    // One database for every file on Postgres 17.
+    await owner?.query(
+      `drop function if exists api.${PROBE}(jsonb); drop function if exists api.${SLOW_PROBE}(jsonb);
+       drop function if exists api.${DOC_PROBE}(jsonb);`,
+    );
     await Promise.all([api?.end(), owner?.end()]);
   });
 
-  /** A call inside a transaction the test ends itself. */
-  async function open(client: pg.PoolClient, name: string, params: Json, as: Caller) {
+  /** Opens the call's transaction: begin, then the role and claims. */
+  async function open(client: pg.PoolClient, name: string, params: Json, as: Caller): Promise<CallPlan> {
     const plan = planCall(catalog, name, params, sessionFor(as));
     await client.query('begin');
     await client.query(plan.setupSql, plan.setupParams);
     return plan;
   }
 
+  /** Runs the call in its open transaction, which stays open. */
+  async function run<T>(client: pg.PoolClient, plan: CallPlan): Promise<Envelope<T>> {
+    try {
+      const r = await client.query<{ r: string }>({ text: plan.callSql, values: plan.callParams, types: rawText });
+      const s = await client.query<{ status: string | null }>({ text: plan.statusSql, types: rawText });
+      return settle<T>(plan.kind, r.rows[0]?.r, s.rows[0]?.status);
+    } catch (e) {
+      throw toRpcError(e);
+    }
+  }
+
   async function call<T>(client: pg.PoolClient, name: string, params: Json, as: Caller): Promise<Envelope<T>> {
-    const plan = await open(client, name, params, as);
-    const r = await client.query<{ r: string }>({ text: plan.callSql, values: plan.callParams, types: rawText });
-    const s = await client.query<{ status: string | null }>({ text: plan.statusSql, types: rawText });
-    return settle<T>(plan.kind, r.rows[0]?.r, s.rows[0]?.status);
+    return run<T>(client, await open(client, name, params, as));
+  }
+
+  /**
+   * One call on its own connection, as PostgREST makes it: open, wait at the
+   * barrier, run, commit. A committed error (a wrong PIN) commits too; a
+   * raised one rolls back.
+   */
+  async function parallel<T>(name: string, params: Json, as: Caller, ready: () => Promise<void>): Promise<Outcome<T>> {
+    const client = await api.connect();
+    try {
+      const plan = await open(client, name, params, as);
+      await ready();
+      try {
+        const value = await run<T>(client, plan);
+        await client.query('commit');
+        return { ok: true, value };
+      } catch (e) {
+        const err = toRpcError(e);
+        const { rows } = await client.query<{ status: string | null }>(`select current_setting('response.status', true) as status`).catch(() => ({
+          rows: [{ status: null }],
+        }));
+        const committed = Boolean(rows[0]?.status);
+        await client.query(committed ? 'commit' : 'rollback');
+        return { ok: false, key: err.key, details: err.details, committed };
+      }
+    } finally {
+      client.release();
+    }
   }
 
   /** Waits until the backend is blocked on a lock. */
@@ -57,6 +147,9 @@ describe.runIf(target.engine === 'pg17')('concurrency (Postgres 17)', () => {
     return rows[0]?.pid ?? 0;
   }
 
+  // -------------------------------------------------------------------------
+  // Idempotency (1.4 rule 5)
+  // -------------------------------------------------------------------------
   it('two calls with the same key at once: the first runs, the second replays it', async () => {
     const shop = await newShop(db());
     const params = { idempotency_key: uuid(), shop_id: shop.shopId, name: 'متزامن', permissions: [] };
@@ -104,41 +197,67 @@ describe.runIf(target.engine === 'pg17')('concurrency (Postgres 17)', () => {
     }
   });
 
+  it.each(['commit', 'rollback'] as const)(
+    'the same key with another payload at once: the second waits; after a %s it conflicts or runs',
+    async (end) => {
+      const shop = await newShop(db());
+      const key = uuid();
+      const a = await api.connect();
+      const b = await api.connect();
+      try {
+        await call(a, 'create_role', { idempotency_key: key, shop_id: shop.shopId, name: 'الأول', permissions: [] }, shop.owner);
+        const bPid = await pidOf(b);
+        const secondCall = call(b, 'create_role', { idempotency_key: key, shop_id: shop.shopId, name: 'الثاني', permissions: [] }, shop.owner)
+          .then(() => 'ok')
+          .catch((e: unknown) => toRpcError(e).key);
+        await waitUntilBlocked(bPid);
+        await a.query(end);
+        const second = await secondCall;
+        await b.query(second === 'ok' ? 'commit' : 'rollback');
+        const roles = await db().sql<{ name: string }>(`select name from app.roles where shop_id = $1 and key is null`, [shop.shopId]);
+        if (end === 'commit') {
+          expect(second).toBe('idempotency_conflict');
+          expect(roles.map((r) => r.name)).toEqual(['الأول']);
+        } else {
+          expect(second).toBe('ok');
+          expect(roles.map((r) => r.name)).toEqual(['الثاني']);
+        }
+      } finally {
+        a.release();
+        b.release();
+      }
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // Numbering (1.10)
+  // -------------------------------------------------------------------------
   it("PIXA's invoice numbers stay gapless under parallel payments", async () => {
     const shops = await Promise.all(Array.from({ length: 4 }, () => newShop(db())));
     const invoices: { shopId: string; id: string; total: number }[] = [];
     for (const shop of shops) {
       for (let i = 0; i < 2; i++) invoices.push({ shopId: shop.shopId, ...(await pendingInvoice(db(), shop)) });
     }
+    const ready = barrier(invoices.length);
     const results = await Promise.all(
-      invoices.map(async (inv) => {
-        const client = await api.connect();
-        try {
-          const res = await call<{ applied: boolean }>(
-            client,
-            'billing_apply',
-            {
-              event_id: `evt_${uuid()}`,
-              provider: 'moyasar',
-              type: 'payment_succeeded',
-              shop_id: inv.shopId,
-              invoice_id: inv.id,
-              amount: inv.total,
-              occurred_at: new Date().toISOString(),
-            },
-            SERVICE,
-          );
-          await client.query('commit');
-          return res.data.applied;
-        } catch (e) {
-          await client.query('rollback');
-          throw e;
-        } finally {
-          client.release();
-        }
-      }),
+      invoices.map((inv) =>
+        parallel<{ applied: boolean }>(
+          'billing_apply',
+          {
+            event_id: `evt_${uuid()}`,
+            provider: 'moyasar',
+            type: 'payment_succeeded',
+            shop_id: inv.shopId,
+            invoice_id: inv.id,
+            amount: inv.total,
+            occurred_at: new Date().toISOString(),
+          },
+          SERVICE,
+          ready,
+        ),
+      ),
     );
-    expect(results.every(Boolean)).toBe(true);
+    expect(results.map((r) => r.ok && r.value.data.applied)).toEqual(invoices.map(() => true));
     const rows = await db().sql<{ series_no: number }>(
       'select series_no::int from app.subscription_invoices where id = any ($1::uuid[]) order by series_no',
       [invoices.map((i) => i.id)],
@@ -148,31 +267,186 @@ describe.runIf(target.engine === 'pg17')('concurrency (Postgres 17)', () => {
     expect((numbers.at(-1) ?? 0) - (numbers[0] ?? 0)).toBe(invoices.length - 1);
   });
 
-  it('document numbers stay gapless when parallel transactions roll back', async () => {
+  it('document numbers stay gapless when parallel commands fail after taking one', async () => {
     const shop = await newShop(db());
     const [unit] = await db().sql<{ id: string }>(`select id from app.issuing_units where shop_id = $1 and code = 'B01'`, [shop.shopId]);
+    const ready = barrier(10);
     const outcomes = await Promise.all(
-      Array.from({ length: 10 }, async (_, i) => {
-        const client = await owner.connect();
-        try {
-          await client.query('begin');
-          const { rows } = await client.query<{ document_no: string }>('select document_no from private.next_document_no($1, $2)', [
-            shop.shopId,
-            unit?.id,
-          ]);
-          await new Promise((r) => setTimeout(r, 5));
-          if (i % 2 === 0) {
-            await client.query('rollback');
-            return null;
-          }
-          await client.query('commit');
-          return rows[0]?.document_no ?? null;
-        } finally {
-          client.release();
-        }
-      }),
+      Array.from({ length: 10 }, (_, i) =>
+        parallel<{ document_no: string }>(
+          DOC_PROBE,
+          { idempotency_key: uuid(), shop_id: shop.shopId, unit_id: unit?.id ?? '', fail: i % 2 === 0 },
+          shop.owner,
+          ready,
+        ),
+      ),
     );
-    const committed = outcomes.filter((n): n is string => n !== null).sort();
+    expect(outcomes.filter((o) => !o.ok).map((o) => !o.ok && o.key)).toEqual(Array.from({ length: 5 }, () => 'state_conflict'));
+    const committed = outcomes.flatMap((o) => (o.ok ? [o.value.data.document_no] : [])).sort();
     expect(committed).toEqual(['B01-000001', 'B01-000002', 'B01-000003', 'B01-000004', 'B01-000005']);
+  });
+
+  // -------------------------------------------------------------------------
+  // Lock order (1.11) and the billing events' order (3.10)
+  // -------------------------------------------------------------------------
+  it('billing events for one shop, in parallel and repeated, end in one state without a deadlock', async () => {
+    const shop = await newShop(db());
+    const months = 4;
+    const invoices = [];
+    for (let k = 0; k < months; k++) {
+      const from = plus(shop.trialEndsAt, k * 30 * DAY);
+      invoices.push(await pendingInvoice(db(), shop, { from, to: plus(from, 30 * DAY) }));
+    }
+    const failing = await pendingInvoice(db(), shop, { purpose: 'addon', lines: [{ key: 'repairs', quantity: 1, unit_price: 4900 }] });
+    const events: Json[] = [];
+    for (const inv of invoices) {
+      const event = {
+        event_id: `evt_${uuid()}`,
+        provider: 'moyasar',
+        type: 'payment_succeeded',
+        shop_id: shop.shopId,
+        invoice_id: inv.id,
+        amount: inv.total,
+        occurred_at: new Date().toISOString(),
+      };
+      events.push(event, event); // delivered twice
+    }
+    events.push(
+      { event_id: `evt_${uuid()}`, provider: 'moyasar', type: 'payment_failed', shop_id: shop.shopId, invoice_id: failing.id, occurred_at: new Date().toISOString() },
+      {
+        event_id: `evt_${uuid()}`,
+        provider: 'moyasar',
+        type: 'card_saved',
+        shop_id: shop.shopId,
+        occurred_at: new Date().toISOString(),
+        card: { brand: 'mada', last4: '4242', token_ref: 'tok_1' },
+      },
+    );
+    const ready = barrier(events.length);
+    const results = await Promise.all(events.map((e) => parallel<{ applied: boolean; duplicate: boolean }>('billing_apply', e, SERVICE, ready)));
+    expect(results.filter((r) => !r.ok)).toEqual([]);
+    const data = results.map((r) => (r.ok ? r.value.data : null));
+    expect(data.filter((d) => d?.duplicate).length).toBe(months);
+    expect(data.filter((d) => d?.applied).length).toBe(months + 2);
+    const [sub] = await db().sql<{ end_ok: boolean; status: string }>(
+      `select current_period_end = (select max(period_to) from app.subscription_invoices where id = any ($2::uuid[])) as end_ok, status
+         from app.shop_subscription where shop_id = $1`,
+      [shop.shopId, invoices.map((i) => i.id)],
+    );
+    expect(sub).toEqual({ end_ok: true, status: 'active' });
+  });
+
+  it('one user creating shops in parallel gets three unpaid shops, not more (D28)', async () => {
+    const userId = uuid();
+    const user = asUser(userId, 'مستعجل');
+    const ready = barrier(5);
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        parallel('create_shop', { idempotency_key: uuid(), trade_name: `محل ${i + 1}`, vat_registered: false, branch: { name: 'الرئيسي' } }, user, ready),
+      ),
+    );
+    expect(results.filter((r) => r.ok)).toHaveLength(3);
+    expect(results.filter((r) => !r.ok)).toEqual(
+      Array.from({ length: 2 }, () => ({ ok: false, key: 'quota_exceeded', details: { quota: 'unpaid_shops', limit: 3 }, committed: false })),
+    );
+    const [credits] = await db().sql<{ shops: number; with_credits: number }>(
+      `select count(*)::int as shops,
+              count(*) filter (where exists (select 1 from app.message_credit_ledger l where l.shop_id = m.shop_id))::int as with_credits
+         from app.memberships m where m.user_id = $1 and m.is_owner`,
+      [userId],
+    );
+    expect(credits).toEqual({ shops: 3, with_credits: 1 });
+  });
+
+  // -------------------------------------------------------------------------
+  // Approvals (1.6, D26)
+  // -------------------------------------------------------------------------
+  async function team(): Promise<{ shop: Shop; manager: Member; cashier: Member }> {
+    const shop = await newShop(db());
+    return {
+      shop,
+      manager: await addMember(db(), shop, 'manager', { pin: '2468' }),
+      cashier: await addMember(db(), shop, 'cashier'),
+    };
+  }
+
+  const pinState = async (member: Member) =>
+    (
+      await db().sql<{ attempts: number; locked: boolean }>(
+        `select pin_failed_attempts as attempts, coalesce(pin_locked_until > private.clock_now(), false) as locked
+           from app.memberships where id = $1`,
+        [member.memberId],
+      )
+    )[0];
+
+  it('10 wrong PINs at once: 5 checked and counted, the 5th locks, the rest are refused unchecked', async () => {
+    const t = await team();
+    const ready = barrier(10);
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        parallel(
+          PROBE,
+          {
+            idempotency_key: uuid(),
+            shop_id: t.shop.shopId,
+            perm: 'pos.discount',
+            requested: 900,
+            approval: { approver_member_id: t.manager.memberId, pin: '1111' },
+          },
+          t.cashier.caller,
+          ready,
+        ),
+      ),
+    );
+    const failed = results.flatMap((r) => (r.ok ? [] : [r]));
+    expect(failed).toHaveLength(10);
+    const invalid = failed.filter((r) => r.key === 'approval_invalid').map((r) => (r.details as { attempts_left: number }).attempts_left);
+    expect(invalid.sort()).toEqual([1, 2, 3, 4]);
+    expect(failed.filter((r) => r.key === 'approval_locked')).toHaveLength(6);
+    // Only 5 PINs were checked against the hash: each check commits its count.
+    // The other 5 found the lock first and changed nothing.
+    expect(failed.filter((r) => r.committed)).toHaveLength(5);
+    expect(await pinState(t.manager)).toEqual({ attempts: 0, locked: true });
+  });
+
+  it('while a wrong PIN is being counted, the right PIN waits for it, and finds the lock', async () => {
+    const t = await team();
+    const ask = (pin: string) => ({
+      idempotency_key: uuid(),
+      shop_id: t.shop.shopId,
+      perm: 'pos.discount',
+      requested: 900,
+      approval: { approver_member_id: t.manager.memberId, pin },
+    });
+    await db().sql('update app.memberships set pin_failed_attempts = 4 where id = $1', [t.manager.memberId]);
+    const holder = await owner.connect();
+    const a = await api.connect();
+    const b = await api.connect();
+    try {
+      // The 5th wrong PIN stops between its check and its count.
+      await holder.query('select pg_advisory_lock($1)', [SLOW_HANDLER_LOCK]);
+      const aPid = await pidOf(a);
+      const fifth = call(a, SLOW_PROBE, ask('1111'), t.cashier.caller)
+        .then(() => 'ok')
+        .catch((e: unknown) => toRpcError(e).key);
+      await waitUntilBlocked(aPid);
+      // The right PIN cannot check meanwhile: it waits for the approver.
+      const bPid = await pidOf(b);
+      const right = call(b, PROBE, ask('2468'), t.cashier.caller)
+        .then(() => 'ok')
+        .catch((e: unknown) => toRpcError(e).key);
+      await waitUntilBlocked(bPid);
+      await holder.query('select pg_advisory_unlock($1)', [SLOW_HANDLER_LOCK]);
+      expect(await fifth).toBe('approval_locked');
+      await a.query('commit');
+      expect(await right).toBe('approval_locked');
+      await b.query('rollback');
+      expect(await pinState(t.manager)).toEqual({ attempts: 0, locked: true });
+    } finally {
+      await holder.query('select pg_advisory_unlock_all()');
+      holder.release();
+      a.release();
+      b.release();
+    }
   });
 });

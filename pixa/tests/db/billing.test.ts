@@ -206,6 +206,82 @@ describe('billing_apply', () => {
     });
   });
 
+  it('a late payment of an older period moves no end back: period, grace and add-on stay (3.10)', async () => {
+    const shop = await newShop(db());
+    const lines = [
+      { key: 'base', quantity: 1, unit_price: 14900 },
+      { key: 'repairs', quantity: 1, unit_price: 4900 },
+    ];
+    const older = await pendingInvoice(db(), shop, { lines, from: shop.trialEndsAt, to: plus(shop.trialEndsAt, 30 * DAY) });
+    const newer = await pendingInvoice(db(), shop, { lines, from: plus(shop.trialEndsAt, 30 * DAY), to: plus(shop.trialEndsAt, 60 * DAY) });
+    await billingEvent(db(), shop, 'payment_succeeded', newer);
+    const late = await billingEvent(db(), shop, 'payment_succeeded', older);
+    expect(late.data.applied).toBe(true);
+    expect((await invoiceRow(older.id))?.status).toBe('paid');
+    const [state] = await db().sql<{ sub_end: boolean; grace: boolean; addon_end: boolean; addon_grace: boolean }>(
+      `select s.current_period_end = $2::timestamptz as sub_end,
+              s.grace_ends_at = $2::timestamptz + interval '7 days' as grace,
+              a.current_period_end = $2::timestamptz as addon_end,
+              a.grace_ends_at = $2::timestamptz + interval '7 days' as addon_grace
+         from app.shop_subscription s
+         join app.shop_addons a on a.shop_id = s.shop_id and a.addon_key = 'repairs'
+        where s.shop_id = $1`,
+      [shop.shopId, plus(shop.trialEndsAt, 60 * DAY)],
+    );
+    expect(state).toEqual({ sub_end: true, grace: true, addon_end: true, addon_grace: true });
+  });
+
+  it('a refund before its payment is refused for a retry and not recorded; after the payment it applies (3.10)', async () => {
+    const shop = await newShop(db());
+    const invoice = await pendingInvoice(db(), shop);
+    const refundId = `evt_${uuid()}`;
+    await expectError(billingEvent(db(), shop, 'refunded', invoice, { event_id: refundId }), 'billing_event_early', {
+      reason: 'refund_before_payment',
+      status: 'pending',
+    });
+    expect(await db().sql('select 1 from app.billing_events where event_id = $1', [refundId])).toEqual([]);
+    expect((await invoiceRow(invoice.id))?.status).toBe('pending');
+    await billingEvent(db(), shop, 'payment_succeeded', invoice);
+    const refund = await billingEvent(db(), shop, 'refunded', invoice, { event_id: refundId });
+    expect(refund.data.applied).toBe(true);
+    expect((await invoiceRow(invoice.id))?.status).toBe('refunded');
+  });
+
+  it('the same event id for another shop or invoice is not a repeat: billing_event_invalid (duplicate_event)', async () => {
+    const one = await newShop(db());
+    const two = await newShop(db());
+    const eventId = `evt_${uuid()}`;
+    const first = await pendingInvoice(db(), one);
+    await billingEvent(db(), one, 'payment_succeeded', first, { event_id: eventId });
+    await expectError(billingEvent(db(), two, 'payment_succeeded', await pendingInvoice(db(), two), { event_id: eventId }), 'billing_event_invalid', {
+      reason: 'duplicate_event',
+    });
+    await expectError(billingEvent(db(), one, 'payment_succeeded', await pendingInvoice(db(), one), { event_id: eventId }), 'billing_event_invalid', {
+      reason: 'duplicate_event',
+    });
+    // The same event again is a repeat.
+    expect((await billingEvent(db(), one, 'payment_succeeded', first, { event_id: eventId })).data).toMatchObject({ duplicate: true });
+  });
+
+  it('invoice totals come from price_lines: the VAT of the total, not of each line (vector exclusive_halala_lines)', async () => {
+    const shop = await newShop(db());
+    const invoice = await pendingInvoice(db(), shop, {
+      lines: [
+        { key: 'base', quantity: 1, unit_price: 10 },
+        { key: 'repairs', quantity: 1, unit_price: 10 },
+        { key: 'accounting', quantity: 1, unit_price: 10 },
+      ],
+    });
+    const [row] = await db().sql<{ net: number; vat: number; total: number; line_totals: number[] }>(
+      `select net::int, vat::int, total::int,
+              (select array_agg((l ->> 'total')::int order by o) from jsonb_array_elements(lines) with ordinality as x (l, o)) as line_totals
+         from app.subscription_invoices where id = $1`,
+      [invoice.id],
+    );
+    expect(row).toEqual({ net: 30, vat: 5, total: 35, line_totals: [12, 12, 12] });
+    expect((await billingEvent(db(), shop, 'payment_succeeded', invoice)).data.applied).toBe(true);
+  });
+
   it('the service may also renew add-ons on the invoice', async () => {
     const shop = await newShop(db());
     const invoice = await pendingInvoice(db(), shop, {

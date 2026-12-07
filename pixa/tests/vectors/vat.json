@@ -192,6 +192,7 @@
     { "id": "discount_above_line", "lines": [{ "unit_price": 100, "qty": 1, "line_discount": 101 }], "options": {}, "key": "discount_invalid" },
     { "id": "doc_discount_above_total", "lines": [{ "unit_price": 100, "qty": 1 }], "options": { "doc_discount": 101 }, "key": "discount_invalid" },
     { "id": "rate_on_zero_rated", "lines": [{ "unit_price": 100, "qty": 1, "tax_category": "Z", "vat_rate_bp": 1500 }], "options": {}, "key": "validation_failed" },
+    { "id": "standard_rate_not_15", "lines": [{ "unit_price": 100, "qty": 1, "tax_category": "S", "vat_rate_bp": 500 }], "options": {}, "key": "validation_failed" },
     { "id": "zero_qty", "lines": [{ "unit_price": 100, "qty": 0 }], "options": {}, "key": "validation_failed" }
   ]
 }

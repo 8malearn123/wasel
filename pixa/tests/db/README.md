@@ -15,7 +15,9 @@ Both must pass before a merge (D20, D27).
   `db/pglite/000_platform.sql` and the migrations, dumped to a template that
   each test file loads as its own copy. On Postgres 17: the migrations run
   once, as the image's `postgres` role (not a superuser) and without the
-  bootstrap; the files share the database and run one at a time.
+  bootstrap; the files share the database and run one at a time. Both then
+  add `setup/helpers.sql` (`private.set_clock`, for tests only: no migration
+  moves the clock, and production's offset stays zero, contracts 1.8).
 - `harness.ts`: `setupTestDb()` gives a file its database. `rpc()` calls an
   endpoint the way the app does: on PGlite through the app's own adapter
   (`src/backend/adapters/pglite/rpc.ts`), on Postgres 17 logged in as
@@ -24,11 +26,17 @@ Both must pass before a merge (D20, D27).
   clock goes back to real time.
 - `fixtures.ts`: shops, members, branches, billing events and error checks.
 - `concurrency.test.ts` needs real connections, so it runs on Postgres 17
-  only. `demo.test.ts` runs on PGlite only (the demo lives there).
+  only. Parallel calls meet at a barrier before they start, and its probe
+  commands (approval, a slow handler, document numbers) exist only for the
+  run.
+- `demo.test.ts` runs on PGlite only: it applies `db/pglite/demo.sql` to its
+  own copy, as the demo snapshot does. Production has no demo, and
+  `catalog.test.ts` checks that on both engines.
 - `catalog.test.ts` checks the database against `docs/contracts.md`: the
   endpoint index (section 6), the error catalog (2.4), grants, row level
-  security, and the read-only allow-list. A new module adds itself to
-  `BUILT` there.
+  security, the read-only allow-list, and the approval frame of every command
+  that checks approvals (`approval-frame.ts`, contracts 1.6). A new module
+  adds itself to `BUILT_MODULES` there.
 
 ## Postgres 17 on your machine
 
