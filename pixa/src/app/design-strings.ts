@@ -107,5 +107,10 @@ export function designStrings(t: Translate, format: Format): DesignStrings {
       heldNeedsAddon: (addon) => t('design.access.heldNeedsAddon', { addon }),
       addAfterRenew: t('design.access.addAfterRenew'),
     },
+    chips: {
+      add: t('actions.add.label'),
+      remove: (value) => t('design.chips.remove', { value }),
+      suggestions: (label) => t('design.chips.suggestions', { label }),
+    },
   };
 }

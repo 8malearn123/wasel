@@ -47,7 +47,17 @@ export interface TableColumn<T> {
   searchable?: boolean;
   /** For filtering only: never shown. */
   hidden?: boolean;
-  /** Shown from this breakpoint up (the table itself starts at md): `'lg'` for a column tablets can spare. */
+  /**
+   * What an options filter on this column matches a row by, when it is more
+   * than the row's one value: a product's category and every category above
+   * it, so picking «جوالات» finds the iPhones filed under «آيفون».
+   */
+  filterValues?: (row: T) => readonly string[];
+  /**
+   * A column the table can spare: it joins when the table has the room
+   * (./layout.ts), measured on the table, not the window. `'lg'` columns
+   * join first, then `'xl'`'s. Without it, every width of the grid shows it.
+   */
   from?: Breakpoint;
   /** The CSS grid track, when the kind's default does not fit: `'minmax(12rem, 3fr)'`. */
   width?: string;

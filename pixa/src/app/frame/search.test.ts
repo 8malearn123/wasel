@@ -70,10 +70,10 @@ describe('where a record opens', () => {
     expect(recordPath(result('document'))).toBe('/sales/x%2F1');
     expect(recordPath(result('customer'))).toBe('/customers/x%2F1');
     expect(recordPath(result('repair'))).toBe('/repairs/x%2F1');
+    expect(recordPath(result('product'))).toBe('/inventory/products/x%2F1');
   });
 
   it('opens the list of a record with no page yet', () => {
-    expect(recordPath(result('product'))).toBe('/inventory/products');
     expect(recordPath(result('order'))).toBe('/store/orders');
   });
 

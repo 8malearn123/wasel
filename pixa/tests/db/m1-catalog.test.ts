@@ -328,6 +328,41 @@ describe('idempotency', () => {
   });
 });
 
+describe('the devices list names each device', () => {
+  it('list_units gives the label, the product and when it came, as get_unit does', async () => {
+    const shop = await newShop(db());
+    const cashier = await addMember(db(), shop, 'cashier');
+    const p = await phone(db(), shop, {
+      variants: [{ storage: '256GB', color: 'أزرق', identity: 'imei', price: 399900 }],
+    });
+    const v = p.variantIds[0] ?? '';
+    const { unitIds } = await receiveDevices(db(), shop, v, 1, { cost: 300000 });
+    const list = await query<{ items: { id: string; label: string; product_id: string; created_at: string; cost: number | null }[] }>(
+      db(),
+      cashier.caller,
+      'list_units',
+      shop.shopId,
+    );
+    const unit = await query<{ unit: { label: string; product_id: string; created_at: string } }>(
+      db(),
+      cashier.caller,
+      'get_unit',
+      shop.shopId,
+      { unit_id: unitIds[0] ?? '' },
+    );
+    expect(list.data.items).toEqual([
+      expect.objectContaining({
+        id: unitIds[0],
+        label: 'iPhone 15 · 256GB · أزرق',
+        product_id: p.productId,
+        created_at: unit.data.unit.created_at,
+        cost: null,
+      }),
+    ]);
+    expect(unit.data.unit).toMatchObject({ label: 'iPhone 15 · 256GB · أزرق', product_id: p.productId });
+  });
+});
+
 describe('cost needs cost.view (invariant 12)', () => {
   it('averages and costs are null without it, in every read', async () => {
     const shop = await newShop(db());

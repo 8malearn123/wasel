@@ -90,14 +90,19 @@
     outline: none;
   }
 
-  /* «Reduce motion»: transitions and animations stop, the spinner included. */
+  /* «Reduce motion»: transitions and animations stop, the spinner included.
+     A transition is gone, not shortened: 0.01ms on every element would start
+     one wherever there was none, and in WebKit a theme switch then reaches
+     each level of the page a frame after its parent's, its old text color
+     on the new background for a fifth of a second. */
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
     ::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      transition-duration: 0s !important;
+      transition-delay: 0s !important;
       scroll-behavior: auto !important;
     }
   }

@@ -7,6 +7,8 @@ export interface TableViewActions {
   setSort: (sort: SortState | null) => void;
   /** Picks or unpicks one value of an options filter. */
   toggleOption: (filterId: string, value: string) => void;
+  /** The one value of a `single` options filter, or null for none. */
+  pickOption: (filterId: string, value: string | null) => void;
   /** A period filter's value; null for «all days». */
   setPeriod: (filterId: string, value: PeriodValue | null) => void;
   /** Removes one filter (all its values). */
@@ -53,6 +55,13 @@ export function useTableView(schema: TableViewSchema): [TableView, TableViewActi
           const picked = current.options[filterId] ?? [];
           const values = picked.includes(value) ? picked.filter((item) => item !== value) : [...picked, value];
           return { ...current, options: { ...current.options, [filterId]: values } };
+        }),
+      pickOption: (filterId, value) =>
+        update((current) => {
+          const options = { ...current.options };
+          if (value === null) delete options[filterId];
+          else options[filterId] = [value];
+          return { ...current, options };
         }),
       setPeriod: (filterId, value) =>
         update((current) => {

@@ -2062,8 +2062,9 @@ out: { product: Product, variants: Variant[],
 - **من:** `inventory.view` · **الميزة:** `inventory` · **الثوابت:** 12، 13
 ```ts
 in:  { status?: UnitStatus[], variant_id?: uuid, condition?: string, q?: string /* IMEI or serial, >= 4 digits */, page?: Page }
-out: Paged<UnitSummary>
+out: Paged<UnitSummary & { label: string, product_id: uuid, created_at: ts }>
 ```
+- كل جهاز باسمه كما في `get_unit`: اسم خياره، وصنفه، ومتى استُلم، فتُقرأ القائمة دون استعلام لكل صف.
 - الأحدث أولًا، وفي فرع الطلب إن أُرسل، وإلا ففي كل فروع المحل ولو كان العضو محدودًا بفروع (2.3). `q` جزء من أي IMEI أو من الرقم التسلسلي.
 - التكلفة: المتوسط للجديد، وتكلفة الجهاز بعينه لغيره، و`null` بلا `cost.view`.
 

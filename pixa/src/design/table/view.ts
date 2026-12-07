@@ -29,6 +29,11 @@ export interface OptionsFilter {
   /** «الحالة». */
   label: string;
   options: readonly FilterOption[];
+  /**
+   * One value or none, where the server filters by one (a branch): its
+   * chips are a radio group, led by `all`, the choice of none: «كل الفروع».
+   */
+  single?: { all: string };
 }
 
 /** A date range: today, yesterday, this week, this month, or custom. */
@@ -125,9 +130,9 @@ export function parseView(params: URLSearchParams, schema: TableViewSchema): Tab
   for (const filter of schema.filters) {
     if (filter.type === 'options') {
       const picked = new Set(params.getAll(key.filter(filter.id)));
-      // The schema's order, without unknown values or repeats.
+      // The schema's order, without unknown values or repeats; the first only, where one is picked at most.
       const values = filter.options.map((option) => option.value).filter((value) => picked.has(value));
-      if (values.length > 0) options[filter.id] = values;
+      if (values.length > 0) options[filter.id] = filter.single ? values.slice(0, 1) : values;
     } else {
       const period = parsePeriod(params.get(key.filter(filter.id)));
       if (period) periods[filter.id] = period;

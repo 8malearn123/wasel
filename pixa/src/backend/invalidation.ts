@@ -14,6 +14,22 @@ export const INVALIDATES: Readonly<Partial<Record<ApiName, readonly ApiName[]>>>
   update_role: ['list_roles', 'get_session'],
   delete_role: ['list_roles'],
   create_attachment: ['get_shop'],
+  // The catalog (M1). update_product and save_variant are left out: a name or
+  // a price shows wherever a product is named, so they refetch everything.
+  create_product: ['list_products', 'get_product', 'search_global', 'check_imei', 'get_stock_levels', 'get_label_data'],
+  archive_catalog_item: [
+    'list_products',
+    'get_product',
+    'list_categories',
+    'search_global',
+    'check_imei',
+    'get_stock_levels',
+    'get_label_data',
+  ],
+  save_category: ['list_categories'],
+  // A device (M1): its price, grade and notes, or its numbers.
+  update_unit: ['list_units', 'get_unit', 'search_global'],
+  correct_unit_imei: ['list_units', 'get_unit', 'search_global', 'check_imei'],
 };
 
 /** The queries a change makes stale, or 'all'. */

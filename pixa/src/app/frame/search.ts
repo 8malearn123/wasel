@@ -1,6 +1,6 @@
 import { normalizeQuery, type StatusTone } from '@/design';
 import { isGlobalSearchType, type GlobalSearchResult, type GlobalSearchType } from '@/domain/session';
-import { isUnitStatus, isZatcaStatus, type UnitStatus, type ZatcaStatus } from '@/domain/statuses';
+import { isUnitStatus, isZatcaStatus, UNIT_STATUS_TONES, type ZatcaStatus } from '@/domain/statuses';
 import type { KeyWithoutParams } from '@/i18n';
 
 /**
@@ -16,7 +16,7 @@ export function recordPath(result: GlobalSearchResult): string | null {
     document: `/sales/${id}`,
     customer: `/customers/${id}`,
     repair: `/repairs/${id}`,
-    product: '/inventory/products',
+    product: `/inventory/products/${id}`,
     order: '/store/orders',
   };
   return paths[result.type];
@@ -27,17 +27,6 @@ export interface RecordStatus {
   key: KeyWithoutParams;
   tone: StatusTone;
 }
-
-const unitTones: Readonly<Record<UnitStatus, StatusTone>> = {
-  in_stock: 'ok',
-  reserved: 'wait',
-  sold: 'neutral',
-  in_repair: 'wait',
-  in_transfer: 'wait',
-  faulty: 'bad',
-  returned_to_supplier: 'wait',
-  written_off: 'neutral',
-};
 
 const zatcaTones: Readonly<Record<Exclude<ZatcaStatus, 'not_applicable'>, StatusTone>> = {
   queued: 'wait',
@@ -61,7 +50,7 @@ export function recordStatus(result: GlobalSearchResult): RecordStatus | null {
   const status = result.status ?? null;
   if (status === null) return null;
   if (result.type === 'unit' && isUnitStatus(status)) {
-    return { key: `statuses.unit.${status}`, tone: unitTones[status] };
+    return { key: `statuses.unit.${status}`, tone: UNIT_STATUS_TONES[status] };
   }
   if (result.type === 'document' && isZatcaStatus(status) && status !== 'not_applicable') {
     return { key: `statuses.zatca.${status}`, tone: zatcaTones[status] };

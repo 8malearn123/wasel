@@ -1,5 +1,5 @@
 import { Check, Search, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '../button';
 import { buttonClasses } from '../button-classes';
@@ -8,6 +8,7 @@ import { Input } from '../input';
 import { useDesignStrings, type DesignStrings } from '../strings';
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '../ui/sheet';
 import { useBreakpoint } from '../use-media-query';
+import { remInPx, useElementWidth } from '../use-element-width';
 import { periodPresets, type PeriodPreset } from './period';
 import { useTableView, type TableViewActions } from './use-table-view';
 import {
@@ -24,6 +25,14 @@ import {
 /** How long typing pauses before the search runs. */
 export const SEARCH_DEBOUNCE_MS = 250;
 
+/**
+ * The bar's width, in rem, from which the filters sit in it: a laptop's, or a
+ * tablet's beside nothing wider. Narrower (a 1024px tablet beside the
+ * sidebar has 45rem), three groups of chips took most of the screen before
+ * the first row.
+ */
+export const INLINE_FILTERS_FROM_REM = 50;
+
 export interface FilterBarProps {
   /** The schema the DataTable under it uses (the same object). */
   schema: TableViewSchema;
@@ -39,18 +48,22 @@ export interface FilterBarProps {
  * Enter), the filters as chips, and a summary of what narrows the list with
  * «مسح الكل». Everything is in the URL, shared with the table.
  *
- * From md the filters sit in the bar; on a phone they open in a Sheet from a
- * «الفلاتر» button that counts the active ones. Either way a change applies
- * at once.
+ * From 50rem of its own width the filters sit in the bar; narrower, on a
+ * phone or a tablet, they open in a Sheet from a «الفلاتر» button that
+ * counts the active ones. Either way a change applies at once.
  */
 export function FilterBar({ schema, searchLabel, searchPlaceholder, className }: FilterBarProps) {
   const strings = useDesignStrings();
-  const wide = useBreakpoint('md');
+  const rootRef = useRef<HTMLDivElement>(null);
+  const width = useElementWidth(rootRef);
+  const md = useBreakpoint('md');
+  // Unmeasured (jsdom), by the window's breakpoint.
+  const wide = width === null ? md : width >= INLINE_FILTERS_FROM_REM * remInPx();
   const [view, actions] = useTableView(schema);
   const count = activeFilterCount(view);
 
   return (
-    <div data-slot="filter-bar" className={cn('flex flex-col gap-3', className)}>
+    <div ref={rootRef} data-slot="filter-bar" className={cn('flex flex-col gap-3', className)}>
       <div className="flex items-center gap-2">
         <SearchField label={searchLabel} placeholder={searchPlaceholder} query={view.q} onSearch={actions.setQuery} />
         {!wide && schema.filters.length > 0 ? (
@@ -167,6 +180,7 @@ function FilterGroups({
 }
 
 function OptionsGroup({ filter, picked, actions }: { filter: OptionsFilter; picked: readonly string[]; actions: TableViewActions }) {
+  if (filter.single) return <SingleOptionGroup filter={filter} all={filter.single.all} picked={picked[0] ?? null} actions={actions} />;
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-2 text-13 font-semibold text-ink-2">{filter.label}</legend>
@@ -188,6 +202,41 @@ function OptionsGroup({ filter, picked, actions }: { filter: OptionsFilter; pick
             </label>
           );
         })}
+      </div>
+    </fieldset>
+  );
+}
+
+/** A filter of one value or none: radio chips, «none» first. */
+function SingleOptionGroup({
+  filter,
+  all,
+  picked,
+  actions,
+}: {
+  filter: OptionsFilter;
+  all: string;
+  picked: string | null;
+  actions: TableViewActions;
+}) {
+  const groupId = useId();
+  const choices = [{ value: null, label: all }, ...filter.options];
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="mb-2 text-13 font-semibold text-ink-2">{filter.label}</legend>
+      <div className="flex flex-wrap gap-2">
+        {choices.map((choice) => (
+          <label key={choice.value ?? ''} className="relative">
+            <input
+              type="radio"
+              name={`${filter.id}-${groupId}`}
+              checked={picked === choice.value}
+              onChange={() => actions.pickOption(filter.id, choice.value)}
+              className="peer sr-only"
+            />
+            <span className={chipClasses}>{choice.label}</span>
+          </label>
+        ))}
       </div>
     </fieldset>
   );

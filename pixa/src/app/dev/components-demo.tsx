@@ -3,13 +3,17 @@ import { useId, useState } from 'react';
 import {
   Button,
   buttonClasses,
+  ChipInput,
   Field,
   IconButton,
   ImeiChip,
   Input,
   Money,
+  MoneyInput,
   RadioGroup,
   RadioItem,
+  readAmount,
+  Select,
   StatGroup,
   StatTile,
   StatusBadge,
@@ -149,6 +153,81 @@ function Choices() {
   );
 }
 
+/** «256», «256 gb» and «256GB» are one storage; anything else is not one. */
+function storageOf(value: string): string | null {
+  const match = /^(\d+)\s*(gb|tb)?$/i.exec(value.replace(/\s+/g, ''));
+  return match ? `${match[1]}${(match[2] ?? 'GB').toUpperCase()}` : null;
+}
+
+function FormInputs() {
+  const [price, setPrice] = useState('3499');
+  const [colors, setColors] = useState<string[]>(['أسود', 'أبيض']);
+  const [storages, setStorages] = useState<string[]>(['128GB']);
+  const [refused, setRefused] = useState<string | null>(null);
+  const reading = readAmount(price);
+  return (
+    <GallerySection
+      id="form-inputs"
+      title="المبالغ والاختيارات والقيم المتعددة"
+      description="حقول النماذج: المبلغ بلوحة المفاتيح، والاختيار من قيم معروفة، وقيم قصيرة تُكتب واحدة بعد الأخرى. كلها داخل Field، فتأخذ منه الاسم والتلميح والخطأ."
+    >
+      <div className="grid gap-4 md:grid-cols-2">
+        <Panel title="MoneyInput">
+          <Field
+            label="السعر"
+            hint="يسري على ما يُباع بعد الحفظ."
+            error={reading.kind === 'invalid' ? 'اكتب المبلغ بالريال، مثل 3499 أو 3499.50.' : undefined}
+          >
+            <MoneyInput value={price} onChange={(event) => setPrice(event.target.value)} />
+          </Field>
+          <Caption>
+            النص كما كُتب، فلا يضيع مبلغ نصف مكتوب: <Code>readAmount</Code> يقرؤه بالهللات عند الحفظ، بالأرقام اللاتينية أو العربية،
+            و<Code>amountText</Code> يكتب المبلغ المحفوظ للتعديل. وعلامة الريال في نهاية الحقل تُقرأ «ريال» بعد اسمه.
+          </Caption>
+        </Panel>
+        <Panel title="Select">
+          <Field label="التصنيف" hint="ما فوقه يجده أيضًا: «جوالات» تجد ما تحت «آيفون».">
+            <Select defaultValue="iphone">
+              <option value="">بلا تصنيف</option>
+              <option value="phones">جوالات</option>
+              <option value="iphone">جوالات › آيفون</option>
+              <option value="accessories">إكسسوارات</option>
+            </Select>
+          </Field>
+          <Caption>منتقي المنصة نفسه: العجلة على الجوال والقائمة على الحاسب، وكلٌّ بقارئ شاشته. يشبه Input، و<Code>size=&quot;lg&quot;</Code> للكبير.</Caption>
+        </Panel>
+        <Panel title="ChipInput" className="md:col-span-2">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="الألوان">
+              <ChipInput label="الألوان" values={colors} onValuesChange={setColors} placeholder="أسود" />
+            </Field>
+            <Field label="السعات" error={refused ? `«${refused}» ليست سعة. اكتبها مثل 256GB أو 1TB.` : undefined}>
+              <ChipInput
+                label="السعات"
+                values={storages}
+                onValuesChange={(next) => {
+                  setRefused(null);
+                  setStorages(next);
+                }}
+                suggestions={['64GB', '128GB', '256GB', '512GB', '1TB']}
+                normalize={storageOf}
+                onRefuse={setRefused}
+                placeholder="256GB"
+                dir="ltr"
+              />
+            </Field>
+          </div>
+          <Caption>
+            Enter أو الفاصلة (، أو ,) أو «أضف» تضيف ما كُتب، وقائمة تُلصق بالفواصل أو الأسطر تضيف كل قيمة. والقيمة لا تتكرر مهما كان
+            حجم حروفها، وBackspace في الحقل الفارغ يحذف الأخيرة. <Code>suggestions</Code> تُضاف بضغطة، و<Code>normalize</Code> يرفض ما ليس
+            قيمة فيبقى النص ليُصلح.
+          </Caption>
+        </Panel>
+      </div>
+    </GallerySection>
+  );
+}
+
 const moneyExamples: readonly { halalas: number; decimals?: MoneyDecimals; note: string }[] = [
   { halalas: 634600, note: 'ريالات كاملة' },
   { halalas: 82774, note: 'بالهللات حين توجد' },
@@ -235,6 +314,7 @@ export function ComponentsDemo() {
     <>
       <Buttons />
       <Fields />
+      <FormInputs />
       <Amounts />
       <StatusAndNumbers />
     </>

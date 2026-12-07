@@ -228,6 +228,98 @@ describe('FilterBar', () => {
   });
 });
 
+describe('filters of one value, and filters by more than the value', () => {
+  interface Product {
+    id: string;
+    name: string;
+    branch: string;
+    /** The category and every one above it. */
+    categories: string[];
+  }
+  const products: Product[] = [
+    { id: 'p1', name: 'iPhone 15', branch: 'b1', categories: ['iphone', 'phones'] },
+    { id: 'p2', name: 'Galaxy S24', branch: 'b2', categories: ['galaxy', 'phones'] },
+    { id: 'p3', name: 'شاحن', branch: 'b1', categories: ['accessories'] },
+  ];
+  const productSchema: TableViewSchema = {
+    sortable: [],
+    filters: [
+      {
+        type: 'options',
+        id: 'category',
+        label: 'التصنيف',
+        options: [
+          { value: 'phones', label: 'جوالات' },
+          { value: 'iphone', label: 'آيفون' },
+          { value: 'accessories', label: 'إكسسوارات' },
+        ],
+      },
+      {
+        type: 'options',
+        id: 'branch',
+        label: 'الفرع',
+        single: { all: 'كل الفروع' },
+        options: [
+          { value: 'b1', label: 'فرع العليا' },
+          { value: 'b2', label: 'فرع الملز' },
+        ],
+      },
+    ],
+  };
+  const productColumns: TableColumn<Product>[] = [
+    { id: 'name', header: 'الصنف', kind: 'text', value: (product) => product.name },
+    {
+      id: 'category',
+      header: 'التصنيف',
+      kind: 'text',
+      hidden: true,
+      value: (product) => product.categories[0],
+      filterValues: (product) => product.categories,
+    },
+    { id: 'branch', header: 'الفرع', kind: 'text', hidden: true, value: (product) => product.branch },
+  ];
+
+  function Catalog() {
+    return (
+      <>
+        <FilterBar schema={productSchema} searchLabel="ابحث في الأصناف" />
+        <DataTable
+          label="الأصناف"
+          data={products}
+          columns={productColumns}
+          schema={productSchema}
+          getRowId={(product) => product.id}
+          rowLabel={(product) => product.name}
+          phone={{ primary: (product) => product.name }}
+        />
+        <Url />
+      </>
+    );
+  }
+
+  const names = () =>
+    within(screen.getByRole('list', { name: 'الأصناف' }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+
+  it('finds a row by a category above its own', () => {
+    renderWithDesign(<Catalog />, { url: '/?category=phones' });
+    expect(names()).toEqual(['iPhone 15', 'Galaxy S24']);
+  });
+
+  it('picks one value or none, and reads only the first, in the schema’s order, from the URL', () => {
+    renderWithDesign(<Catalog />, { url: '/?branch=b2&branch=b1' });
+    expect(names()).toEqual(['iPhone 15', 'شاحن']);
+    fireEvent.click(screen.getByRole('button', { name: 'الفلاتر، فلتر واحد مفعّل' }));
+    const sheet = screen.getByRole('dialog', { name: 'الفلاتر' });
+    expect(within(sheet).getByRole<HTMLInputElement>('radio', { name: 'فرع العليا' }).checked).toBe(true);
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'فرع الملز' }));
+    expect(url()).toBe('?branch=b2');
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'كل الفروع' }));
+    expect(url()).toBe('');
+  });
+});
+
 describe('DataTable from md (a grid)', () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -307,5 +399,78 @@ describe('DataTable from md (a grid)', () => {
     fireEvent.keyDown(imeiCell, { key: 'ArrowUp' });
     // Row 1001 has an IMEI: focus lands on its copy button.
     expect(document.activeElement?.getAttribute('aria-label')).toBe('انسخ الرقم');
+  });
+});
+
+describe('DataTable by its own width (beside the sidebar)', () => {
+  let width = 720;
+  beforeEach(() => {
+    // The window is a laptop's: by the window alone, every column would show.
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          matches: query.includes('min-width'),
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ width }) as DOMRect);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const wideColumns: TableColumn<Sale>[] = [
+    { id: 'number', header: 'الفاتورة', kind: 'text', value: (sale) => String(sale.number) },
+    { id: 'customer', header: 'العميل', kind: 'text', value: (sale) => sale.customer },
+    { id: 'status', header: 'الحالة', kind: 'text', value: (sale) => sale.status },
+    { id: 'imei', header: 'IMEI', kind: 'imei', value: (sale) => sale.imei, from: 'lg' },
+    { id: 'total', header: 'الإجمالي', kind: 'money', value: (sale) => sale.total, from: 'xl' },
+  ];
+
+  function Table() {
+    return (
+      <DataTable
+        label="الفواتير"
+        data={sales}
+        columns={wideColumns}
+        schema={schema}
+        getRowId={(sale) => sale.id}
+        rowLabel={(sale) => `الفاتورة ${sale.number}`}
+        phone={{ primary: (sale) => `فاتورة ${sale.number}` }}
+      />
+    );
+  }
+
+  const headers = () => screen.getAllByRole('columnheader').map((header) => header.textContent);
+
+  it('is a grid of the columns that fit in 720px, the page at 1024px beside the sidebar', () => {
+    width = 720;
+    renderWithDesign(<Table />, { url: '/' });
+    // 9 + 9 + 9 = 27rem; the IMEI's 15.5 more fits in 45, the total's 7.5 after it does not.
+    expect(headers()).toEqual(['الفاتورة', 'العميل', 'الحالة', 'IMEI']);
+  });
+
+  it('shows every column once they fit', () => {
+    width = 1136;
+    renderWithDesign(<Table />, { url: '/' });
+    expect(headers()).toEqual(['الفاتورة', 'العميل', 'الحالة', 'IMEI', 'الإجمالي']);
+  });
+
+  it('is the phone’s rows in a narrow column, whatever the window', () => {
+    width = 600;
+    renderWithDesign(<Table />, { url: '/' });
+    expect(screen.queryByRole('grid')).toBeNull();
+    expect(screen.getByRole('list', { name: 'الفواتير' })).toBeDefined();
   });
 });
