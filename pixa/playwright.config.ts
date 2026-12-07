@@ -1,6 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+// One server per checkout. Agents and people running the tests in several
+// worktrees at once each pick their own port (PIXA_E2E_PORT): with one fixed
+// port, reuseExistingServer would run a second checkout's tests against the
+// first one's build.
+const PORT = Number(process.env.PIXA_E2E_PORT ?? 4173);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 // Runs against the real build output (../dist, from `npm run build:all` at the
