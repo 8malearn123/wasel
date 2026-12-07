@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { READ_ONLY_COMMANDS, WIND_DOWN_COMMANDS as WIND_DOWN_LIST } from '@/backend/api.generated';
 import {
   decideAddonGate,
   decideCommand,
   isAddonKey,
   readAccess,
   READ_ONLY_ALLOWED,
+  WIND_DOWN_COMMANDS,
   type ActiveSession,
   type AddonListing,
   type FeatureState,
@@ -64,6 +66,7 @@ const addons: AddonListing[] = [
     type: 'toggle',
     features: ['repairs'],
     price_monthly: 4900,
+    price_monthly_with_vat: 5635,
     effective_status: null,
     quantity: 0,
     trial_ends_at: null,
@@ -196,9 +199,22 @@ describe('decideCommand', () => {
     }
   });
 
-  it('lists the commands private.read_only_allowed() lists', () => {
-    expect(READ_ONLY_ALLOWED.size).toBe(21);
+  it('lists the commands the database lists, from the generated api list', () => {
+    expect([...READ_ONLY_ALLOWED].sort()).toEqual([...READ_ONLY_COMMANDS].sort());
+    expect([...WIND_DOWN_COMMANDS].sort()).toEqual([...WIND_DOWN_LIST].sort());
+    expect(READ_ONLY_ALLOWED.has('create_attachment')).toBe(true);
     expect(READ_ONLY_ALLOWED.has('complete_sale')).toBe(false);
+    expect(WIND_DOWN_COMMANDS.has('resolve_transfer_discrepancy')).toBe(true);
+  });
+
+  it('does not hold the caller’s own commands in read-only mode, as the database does not', () => {
+    const access = readAccess(session({ mode: 'read_only' }));
+    expect(decideCommand(access, { command: 'create_shop' })).toMatchObject({ kind: 'allowed' });
+    expect(decideCommand(access, { command: 'demo_set_clock' })).toMatchObject({ kind: 'allowed' });
+    expect(decideCommand(access, { permission: 'pos.sell', command: 'complete_sale' })).toMatchObject({
+      kind: 'blocked',
+      reason: 'read_only',
+    });
   });
 
   it('holds an add-on’s commands once it ends, but for its wind-down ones', () => {

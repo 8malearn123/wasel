@@ -142,6 +142,16 @@ const prices: Readonly<Record<string, number | null>> = {
   message_credits: null,
 };
 
+/** The same with VAT, as api.list_addons returns them (D13: the UI computes no money). */
+const pricesWithVat: Readonly<Record<string, number | null>> = {
+  extra_branch: 11_385,
+  repairs: 5_635,
+  online_store: 9_085,
+  loyalty_marketing: 4_485,
+  accounting: 5_635,
+  message_credits: null,
+};
+
 const LIVE: readonly FeatureState[] = ['trialing', 'active', 'past_due'];
 
 /** «الصيانة» is the shop's one add-on; how it stands. */
@@ -189,6 +199,7 @@ export function demoAddons(persona: Persona, shop: ShopState): AddonListing[] {
       .filter(([, addonKey]) => addonKey === key)
       .map(([feature]) => feature),
     price_monthly: persona === 'owner' ? price : null,
+    price_monthly_with_vat: persona === 'owner' ? (pricesWithVat[key] ?? null) : null,
     effective_status: key === 'repairs' ? repairsState(shop) : null,
     quantity: key === 'repairs' ? 1 : 0,
     trial_ends_at: null,

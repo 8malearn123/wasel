@@ -8,6 +8,7 @@
  * offering what it would refuse (ia.md): a button the member cannot use is
  * hidden, and one the shop cannot use now says why.
  */
+import { API, READ_ONLY_COMMANDS, WIND_DOWN_COMMANDS as WIND_DOWN_LIST, type ApiEndpoint } from '@/backend/api.generated';
 
 export type ShopMode = 'full' | 'read_only';
 
@@ -83,6 +84,8 @@ export interface AddonListing {
   features: readonly string[];
   /** Monthly, before VAT, in halalas. Null for whoever lacks `billing.manage`, and for credits. */
   price_monthly: number | null;
+  /** The same with VAT, as the database totals it (D13: shown beside it, never computed here). Null where price_monthly is. */
+  price_monthly_with_vat: number | null;
   /** Null when the shop has never had it. */
   effective_status: string | null;
   quantity: number;
@@ -103,44 +106,26 @@ export const OWNER_PERMISSION = 'billing.manage';
 /**
  * The commands that still run in read-only mode (contracts 1.9, D17): paying,
  * exporting, closing the shift, keeping the shop's word to its customers,
- * and the demo tools. As `private.read_only_allowed()` lists them.
+ * and the customer's signature at a repair's handover. From the database's
+ * `private.read_only_allowed()`, through the generated api list: never a copy.
  */
-export const READ_ONLY_ALLOWED: ReadonlySet<string> = new Set([
-  'start_checkout',
-  'cancel_subscription',
-  'resume_subscription',
-  'cancel_addon',
-  'export_dataset',
-  'export_customer_data',
-  'export_accounting',
-  'anonymize_customer',
-  'submit_shift_count',
-  'request_shift_recount',
-  'close_shift',
-  'deliver_repair',
-  'close_repair_unrepaired',
-  'cancel_order',
-  'create_return',
-  'receive_transfer',
-  'demo_reset',
-  'demo_switch_persona',
-  'demo_toggle_addon',
-  'demo_set_clock',
-  'demo_simulate_payment',
-]);
+export const READ_ONLY_ALLOWED: ReadonlySet<string> = new Set<string>(READ_ONLY_COMMANDS);
 
 /**
  * The wind-down commands («تصفية» in contracts 4 and 6): they still run after
  * the add-on they belong to has ended, so a customer gets their device or
- * money back.
+ * money back. From the database's `private.wind_down_commands()`.
  */
-export const WIND_DOWN_COMMANDS: ReadonlySet<string> = new Set([
-  'deliver_repair',
-  'close_repair_unrepaired',
-  'receive_transfer',
-  'resolve_transfer_discrepancy',
-  'cancel_order',
-]);
+export const WIND_DOWN_COMMANDS: ReadonlySet<string> = new Set<string>(WIND_DOWN_LIST);
+
+/**
+ * A command of the caller's own, not the shop's (scope 'user' in the api
+ * list: create_shop, the demo's tools). The database checks no shop's mode
+ * for it, so read-only mode does not hold it here either.
+ */
+function callersOwn(command: string): boolean {
+  return Object.hasOwn(API, command) && (API as Readonly<Record<string, ApiEndpoint>>)[command]?.scope === 'user';
+}
 
 /** What the screens ask about the active shop. */
 export interface Access {
@@ -240,7 +225,9 @@ export function decideCommand(access: Access, { permission, command, feature }: 
   if (permission !== undefined && grant === undefined) return { kind: 'hidden' };
   if (command !== undefined) {
     const readOnly = access.mode === 'read_only';
-    if (readOnly && !READ_ONLY_ALLOWED.has(command)) return { kind: 'blocked', reason: 'read_only', owner: access.isOwner };
+    if (readOnly && !READ_ONLY_ALLOWED.has(command) && !callersOwn(command)) {
+      return { kind: 'blocked', reason: 'read_only', owner: access.isOwner };
+    }
     if (feature !== undefined && !access.entitled(feature)) {
       // Nothing is entitled in read-only mode: the commands it allows need only that the shop had
       // the feature (D17). After an add-on ends, so do its wind-down commands.

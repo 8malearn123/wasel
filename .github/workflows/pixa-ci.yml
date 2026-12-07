@@ -38,6 +38,13 @@ jobs:
       - name: Install pixa dependencies
         run: npm --prefix pixa ci
 
+      # The demo's snapshot, and the TypeScript the database generates: the
+      # endpoints and their scope, the access lists, the error catalog, the
+      # personas. Fails when a committed file is stale; the build below reuses
+      # the snapshot it leaves.
+      - name: Generated from the database is current
+        run: npm --prefix pixa run demo-db -- --check
+
       - name: Typecheck
         run: npm --prefix pixa run typecheck
 
@@ -56,10 +63,12 @@ jobs:
       - name: Build v1, then v2 into dist/v2
         run: npm run build:all
 
-      # TODO(plan 2.3, phase 3): the main bundle must not contain PGlite; it
-      # loads lazily from /v2/assets/. Runs here because it needs this build.
-      # - name: Main bundle has no PGlite
-      #   run: npm --prefix pixa run check:bundle
+      # What the browser downloads (plan 2.3, 3.4): no PGlite in the initial
+      # chunks, which stay under 250 kB gzipped; the demo's engine and snapshot
+      # under /v2/demo/ with hashed names; and, once the frame has a service
+      # worker, none of them in its precache. Needs this build.
+      - name: Bundle check
+        run: npm --prefix pixa run check:bundle
 
       - name: Routing check (vercel.json against dist/)
         run: npm --prefix pixa run check:routing

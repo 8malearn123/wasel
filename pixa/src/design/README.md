@@ -355,9 +355,11 @@ the screens from offering what it would refuse.
   then say only «متوقف في وضع القراءة»; an action held for an add-on leaves
   «أضف» to the AddonGate above it, if there is one. The way out is said once
   a screen, not under every button.
-- `READ_ONLY_ALLOWED` (D17) and `WIND_DOWN_COMMANDS` copy the contracts:
-  keep them in step with `private.read_only_allowed()` and the «تصفية»
-  commands.
+- `READ_ONLY_ALLOWED` (D17) and `WIND_DOWN_COMMANDS` come from the database
+  (`private.read_only_allowed()` and `private.wind_down_commands()`), through
+  `src/backend/api.generated.ts`: `npm run demo-db` writes them, and CI fails
+  when they are stale. A command of the caller's own (`create_shop`, the
+  demo's tools) is never held by read-only mode, as in the database.
 
 ## Bundle
 
