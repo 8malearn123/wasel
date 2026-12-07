@@ -13,6 +13,8 @@ const galleryPages = [
   { path: 'lists', label: 'القوائم' },
   { path: 'server-lists', label: 'القوائم من الخادم' },
   { path: 'overlays', label: 'الأوراق والتنبيهات' },
+  { path: 'input', label: 'الإدخال والمسح' },
+  { path: 'access', label: 'الوصول والإضافات' },
 ] as const;
 
 /**

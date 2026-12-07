@@ -11,6 +11,8 @@ export const galleryPages = [
   { path: '/lists', name: 'القوائم' },
   { path: '/server-lists', name: 'القوائم من الخادم' },
   { path: '/overlays', name: 'الأوراق والتنبيهات' },
+  { path: '/input', name: 'الإدخال والمسح' },
+  { path: '/access', name: 'الوصول والإضافات' },
 ] as const;
 
 /** The page background of each theme (the surface token). */

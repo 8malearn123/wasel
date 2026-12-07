@@ -44,6 +44,14 @@ export const routes: RouteObject[] = [
             path: 'overlays',
             lazy: async () => ({ Component: (await import('./dev/overlays-demo')).OverlaysDemo }),
           },
+          {
+            path: 'input',
+            lazy: async () => ({ Component: (await import('./dev/input-demo')).InputDemo }),
+          },
+          {
+            path: 'access',
+            lazy: async () => ({ Component: (await import('./dev/access-demo')).AccessDemo }),
+          },
         ],
       },
       { path: '*', element: <NotFoundPage /> },
