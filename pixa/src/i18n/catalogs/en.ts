@@ -1,5 +1,6 @@
 import { pluralEn } from '../plural';
 import type { Catalog } from '../types';
+import { errorsEn } from './errors.en.generated';
 
 /**
  * The English catalog: the same keys as ar.ts, in natural English rather
@@ -268,5 +269,43 @@ export const en: Catalog = {
       heldNeedsAddon: 'Needs the {addon} add-on',
       addAfterRenew: 'You can add it once the subscription is paid.',
     },
+  },
+
+  errors: errorsEn,
+
+  entities: {
+    shop: 'the shop',
+    settings: 'the settings',
+    role: 'the role',
+    attachment: 'the attachment',
+    invoice: 'the invoice',
+    order: 'the order',
+    product: 'the product',
+    unit: 'the device',
+    repair_ticket: 'the repair ticket',
+    trade_in: 'the trade-in',
+    stock_adjustment: 'the stock adjustment',
+    expense: 'the expense',
+  },
+
+  demo: {
+    title: 'The demo',
+    description: 'A sample shop in a full Postgres database that runs in this browser. What you do here stays here and reaches no one.',
+    opening: 'Getting the demo ready',
+    openTime: 'Time to open',
+    duration: '{duration} ms',
+    fromSnapshot: 'First visit: from the snapshot',
+    fromBrowser: 'From this browser’s data',
+    thisTabRuns: 'This tab runs the database',
+    otherTabRuns: 'Another tab runs the database',
+    shop: 'Shop',
+    role: 'Role',
+    clock: 'Demo clock',
+    trialEnds: 'The trial ends {when}',
+    readOnly: 'Read-only mode',
+    shopName: 'Shop name',
+    switchRole: { label: 'Switch role', done: 'Role switched' },
+    advanceDay: { label: 'Move the clock a day ahead', done: 'The clock moved a day ahead' },
+    reset: { label: 'Start the demo over', done: 'The demo started over' },
   },
 };

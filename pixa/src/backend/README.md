@@ -1,0 +1,200 @@
+# backend
+
+The one seam between the screens and the data (plan 3.4, contracts 1.1).
+Every read and write is an `api.<name>(p jsonb)` endpoint of the database,
+called through the port. An adapter decides where it runs: Postgres in this
+browser for the demo (`adapters/pglite`), Supabase for the product
+(`adapters/supabase`, phase 5). Both run the same SQL, so screens never
+change. Import from `@/backend`.
+
+```tsx
+import { useErrorText, useNow, useRpcMutation, useRpcQuery } from '@/backend';
+import { useFormat } from '@/i18n';
+
+function ShopName() {
+  const format = useFormat();
+  const now = useNow();
+  const shop = useRpcQuery<Shop>('get_shop');
+  const rename = useRpcMutation<unknown, { version: number; trade_name: string }>('update_shop_profile');
+  const error = useErrorText(shop.error ?? rename.error);
+  // …
+  rename.mutate({ version: shop.data.profile.version, trade_name: name });
+  // format.relative(shop.data.updated_at, now)
+}
+```
+
+## What the port does for every call
+
+- **Only the database's endpoints.** `api.generated.ts` lists them, read from
+  the database at build time with each one's kind and scope. A name not in it
+  is refused (`internal_error`, `reason: 'not_in_api'`). The demo's tools
+  (`demo_*`) go only through the demo's adapter.
+- **The envelope** (contracts 1.2). Screens never write it:
+  - `idempotency_key` on every command (1.4).
+  - `shop_id` and the active `branch_id` on every member endpoint, from
+    `<ShopScopeProvider>`. The caller's own endpoints get neither:
+    `create_shop`, `get_session`, `get_clock` and the demo's tools. The
+    database refuses those fields there.
+- **Retries.** `retry_conflict` (40001, 40P01) is sent again up to 3 times
+  with the same key. Nothing else is retried by itself.
+- **Errors.** Every call rejects with a `PixaError`: a key of the error
+  catalog (contracts 2.4), its `details`, and its words in the app's
+  language.
+- **Changes.** Every committed command, in this tab or another, marks the
+  queries it changes stale (`invalidation.ts`).
+
+## Reading
+
+`useRpcQuery<T>(name, params?, options?)` is TanStack Query's `useQuery` on
+one endpoint. It resolves to the envelope's `data` and is keyed
+`['rpc', name, params]`, with the scope's `shop_id` and `branch_id` in
+`params`. So two shops or branches never share an answer. `options` are
+`useQuery`'s, except the key and the function.
+
+## Writing
+
+`useRpcMutation<T, P>(name, options?)` is `useMutation` on one command, with
+**one idempotency key per action of the user**:
+
+- Trying the same request again after an error reuses its key. A command
+  that committed before its answer was lost is not run twice: the database
+  replays its answer (`meta.replayed`).
+- A success, or a different request, starts a new action with a new key.
+- A key in `params` wins, for a screen that keeps its own (an outbox).
+
+After it commits, the queries it changes are refetched, here and in every
+other tab.
+
+## Errors
+
+- `useErrorText(error)` gives `{ message, hint }` in the app's language. It
+  is written again when the language changes, so show it, not
+  `error.message`.
+- `isPixaError(error, 'version_conflict')` tells one error from another.
+- `error.details` holds what the database said (`{ field, rule }`,
+  `{ entity }`…), for a screen that points at the field.
+
+The words come from `private.error_catalog`, exported to
+`src/i18n/catalogs/errors.{ar,en}.generated.ts`. A key the catalog lacks,
+as from a newer server, reads as `internal_error`.
+
+## Time
+
+Screens count «منذ 5 دقائق», today and countdowns from the database's clock,
+never `Date.now()` (contracts 1.8, D25).
+
+- `useNow(everyMs = 60_000)` is the database's now as a `Date`. It moves
+  every `everyMs` and stands still while the demo's clock is frozen.
+- `useClock()` gives the clock itself (`now()`, `offsetMs`, `frozenAt`), for
+  code outside render.
+
+`<ClockProvider>` reads `api.get_clock` once, and again after
+`demo_set_clock` and `demo_reset`. Until it answers, and in production
+(offset 0, never frozen), it is the device's clock.
+
+## Scope
+
+`<ShopScopeProvider shopId branchId>` says where the member is working. The
+frame sets it from `get_session` and the branch the member picked, and the
+hooks below it send both. `shopId={null}` means outside a shop (sign-up,
+choosing a shop). Pass only an `operable` branch from `get_session`: the
+database refuses a branch the member may not use now.
+
+`useShopScope()` reads it. `withShopScope(name, params, scope)` does what the
+hooks do, for a call outside them (`usePort().rpc(…)`).
+
+## Setting it up: the frame (plan 2.5)
+
+The frame owns `src/app/session.ts` (`useFrameSession()`, `useActiveBranch()`
+and `now`). Wired to the port, it reads:
+
+```tsx
+import {
+  BackendProvider, ClockProvider, createPort, ShopScopeProvider,
+  useErrorText, useNow, useRpcQuery, useShopScope,
+} from '@/backend';
+import { demoAdapter } from '@/backend/adapters/pglite/client';
+import { NowProvider } from '@/design';
+
+// In a lazy route's module, never the main bundle's: demoAdapter() starts the
+// demo's worker, which downloads its engine and snapshot (about 6 MB over the
+// wire the first time, docs/spikes/pglite.md).
+const port = createPort(demoAdapter());
+
+export function SessionRoot({ children }: { children: ReactNode }) {
+  return (
+    <BackendProvider port={port}>        {/* under the app's QueryClientProvider */}
+      <ClockProvider>
+        <DatabaseNow>
+          <SessionGate>{children}</SessionGate>
+        </DatabaseNow>
+      </ClockProvider>
+    </BackendProvider>
+  );
+}
+
+/** The design system's «today» (DataTable, periods) from the database's clock. */
+function DatabaseNow({ children }: { children: ReactNode }) {
+  return <NowProvider now={useNow()}>{children}</NowProvider>;
+}
+
+function SessionGate({ children }: { children: ReactNode }) {
+  const chosenShop = useChosenShop(); // the frame's: the shop the member picked, or null
+  const session = useRpcQuery<FrameSession>('get_session', chosenShop ? { shop_id: chosenShop } : {});
+  const error = useErrorText(session.error);
+  if (session.isPending) return <BootScreen />;
+  if (error) return <ErrorState title={error.message} fix={error.hint ?? ''} />;
+  const active = session.data.active ?? null;
+  // The branch the member picked, if it is still operable; else the first operable one.
+  const branchId = pickBranch(active?.branches ?? []);
+  return (
+    <FrameSessionContext value={session.data}>
+      <ShopScopeProvider shopId={active?.shop_id ?? null} branchId={branchId}>
+        {children}
+      </ShopScopeProvider>
+    </FrameSessionContext>
+  );
+}
+
+export const useFrameSession = () => use(FrameSessionContext);
+export const useActiveBranch = () => useShopScope()?.branchId ?? null;
+export { useNow };
+```
+
+- `get_session` is the caller's own endpoint: the port adds no scope to it,
+  so the frame passes the shop it picked (`in: { shop_id?: uuid }`).
+- It is refetched after the commands that change it (`update_shop_profile`,
+  `update_role`, and every command not in `INVALIDATES`), and after a demo
+  reset or persona switch. A new `perm_version` arrives that way.
+- Switching branch is a new `branchId` on `<ShopScopeProvider>`: every query
+  below is keyed by it, so it refetches and never shows the other branch's
+  answer.
+
+`src/app/dev/demo-page.tsx` is the same wiring, small, with a test in two
+browsers (`tests/e2e/demo.spec.ts`).
+
+## Adding an endpoint
+
+1. Write `api.<name>` in a migration (contracts 1.5), and its row in
+   contracts 6.
+2. `npm run demo-db` regenerates `api.generated.ts` (kind and scope), the
+   error catalogs and the demo's snapshot. Commit the TypeScript. CI runs
+   `npm run demo-db -- --check` and fails on a stale file.
+3. If the command changes only some queries, add a row to `INVALIDATES`
+   (`invalidation.ts`). Without one it refetches everything: always right,
+   only slower. A test checks each row names a command and queries.
+
+## Files
+
+| File | What |
+|---|---|
+| `port.ts` | `createPort(adapter)`, the allow-list, the envelope, retries, changes |
+| `context.ts` | the hooks: `useRpcQuery`, `useRpcMutation`, `useNow`, `useErrorText`, `useShopScope` |
+| `provider.tsx` | `BackendProvider`, `ClockProvider`, `ShopScopeProvider` |
+| `api.generated.ts` | the endpoints, and the read-only and wind-down lists (contracts 1.9), from the database |
+| `pixa-error.ts`, `rpc-error.ts` | errors: SQLSTATE to catalog key (contracts 1.3) |
+| `idempotency.ts` | UUIDv7 keys, and the request's stable JSON |
+| `clock.ts` | the database's clock (contracts 1.8) |
+| `invalidation.ts` | which queries a command makes stale |
+| `adapters/pglite/` | the demo: Postgres in a leader worker ([README](adapters/pglite/README.md)) |
+| `adapters/supabase/` | the product, once v2 has a server ([README](adapters/supabase/README.md)) |

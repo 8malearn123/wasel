@@ -1,4 +1,5 @@
 import { pluralAr } from '../plural';
+import { errorsAr } from './errors.ar.generated';
 
 /**
  * The Arabic catalog, and the source of every key. English (en.ts) must have
@@ -412,5 +413,54 @@ export const ar = {
       /** To the owner, on an add-on they never had, in read-only mode: add_addon waits for the payment. */
       addAfterRenew: 'تُضاف بعد دفع الاشتراك.',
     },
+  },
+
+  /**
+   * The error messages, by the database's keys (contracts 2.4): exported from
+   * private.error_catalog at build time (scripts/build-demo-db.ts). Change
+   * them in the migration, not here. PixaError shows them (src/backend).
+   */
+  errors: errorsAr,
+
+  /** What an error names in `{entity}`, as the sentence needs it: «لم نجد الدور». By the database's keys. */
+  entities: {
+    shop: 'المحل',
+    settings: 'الإعدادات',
+    role: 'الدور',
+    attachment: 'المرفق',
+    invoice: 'الفاتورة',
+    order: 'الطلب',
+    product: 'الصنف',
+    unit: 'الجهاز',
+    repair_ticket: 'تذكرة الصيانة',
+    trade_in: 'جهاز الاستبدال',
+    stock_adjustment: 'تسوية المخزون',
+    expense: 'المصروف',
+  },
+
+  /**
+   * The demo (contracts, the demo section): its database in this browser, and
+   * the tools that switch the role, move the clock and start over. Shown at
+   * /v2/dev/demo for now.
+   */
+  demo: {
+    title: 'الديمو',
+    description: 'محل تجريبي في قاعدة Postgres كاملة تعمل في هذا المتصفح. ما تفعله هنا يبقى فيه، ولا يصل إلى أحد.',
+    opening: 'نجهّز الديمو',
+    openTime: 'زمن الفتح',
+    duration: '{duration} ملّي ثانية',
+    fromSnapshot: 'أول فتح: من اللقطة',
+    fromBrowser: 'من بيانات هذا المتصفح',
+    thisTabRuns: 'هذا التبويب يشغّل القاعدة',
+    otherTabRuns: 'تبويب آخر يشغّل القاعدة',
+    shop: 'المحل',
+    role: 'الدور',
+    clock: 'ساعة الديمو',
+    trialEnds: 'تنتهي التجربة {when}',
+    readOnly: 'وضع القراءة',
+    shopName: 'اسم المحل',
+    switchRole: { label: 'بدّل الدور', done: 'تبدّل الدور' },
+    advanceDay: { label: 'قدّم الساعة يومًا', done: 'تقدّمت الساعة يومًا' },
+    reset: { label: 'ابدأ الديمو من جديد', done: 'بدأ الديمو من جديد' },
   },
 } as const;

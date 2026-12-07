@@ -54,6 +54,15 @@ export const routes: RouteObject[] = [
           },
         ],
       },
+      {
+        // The demo's database in this browser (plan 3.4). Its own chunk; PGlite
+        // itself only ever loads in the database worker.
+        path: 'dev/demo',
+        lazy: async () => {
+          const { DemoPage } = await import('./dev/demo-page');
+          return { Component: DemoPage };
+        },
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
