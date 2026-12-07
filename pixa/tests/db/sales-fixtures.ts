@@ -152,7 +152,7 @@ export async function sell(
   const as = options.as ?? shop.owner;
   let payments = options.payments;
   if (!payments) {
-    const priceable = options.extra?.doc_discount ? { doc_discount: options.extra.doc_discount } : {};
+    const priceable: Params = options.extra?.doc_discount ? { doc_discount: options.extra.doc_discount } : {};
     const due = await amountDue(db, shop, as, t.branch, { lines, ...priceable });
     payments = due > 0 ? [{ tender: 'cash', amount: due }] : [];
   }

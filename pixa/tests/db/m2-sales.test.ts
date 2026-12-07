@@ -620,7 +620,7 @@ describe('price_cart', () => {
 
     // The same cart, sold, costs the same.
     const t = await till(db(), shop);
-    const lines = [{ variant_id: charger, qty: 3, discount: { kind: 'amount', value: 777 } }, { variant_id: iphone, qty: 1 }];
+    const lines: Json[] = [{ variant_id: charger, qty: 3, discount: { kind: 'amount', value: 777 } }, { variant_id: iphone, qty: 1 }];
     const priced = await price(shop.owner, { lines, doc_discount: { kind: 'percent', value: 250 } });
     const sold = await sell(db(), shop, t, lines, { extra: { doc_discount: { kind: 'percent', value: 250 } } });
     expect(priced.data.totals).toMatchObject(sold.data.document.totals);

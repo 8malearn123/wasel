@@ -96,7 +96,9 @@ describe('complete_sale issues the vectors', () => {
       });
     }
     const t = await till(db(), shop);
-    const docDiscount = options.doc_discount ? { doc_discount: { kind: 'amount', value: options.doc_discount as number } } : {};
+    const docDiscount: { [key: string]: Json } = options.doc_discount
+      ? { doc_discount: { kind: 'amount', value: options.doc_discount as number } }
+      : {};
     const due = await amountDue(db(), shop, shop.owner, t.branch, { lines: cart, ...docDiscount });
     const sale = await sell(db(), shop, t, cart, {
       payments: due > 0 ? [{ tender: 'card', amount: due, card_network: 'mada' }] : [],
