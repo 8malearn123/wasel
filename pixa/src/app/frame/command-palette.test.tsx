@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../providers';
 import { routes, toRouterBasename } from '../router';
 
+// jsdom has no Worker for the demo's database: the session runs on the fixtures.
+vi.mock('../session-adapter', () => import('@/test/session'));
+
 vi.mock('../session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../session')>()),
   // Records that have not arrived: the list as it is while search_global answers.

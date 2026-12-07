@@ -1,5 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { session as tabStorage } from '@/lib/storage';
+import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_FIXTURE,
   fixtureAddons,
@@ -7,13 +6,8 @@ import {
   fixtureSearch,
   fixtureSession,
   parseFixture,
-  readFixture,
   type FrameFixture,
 } from './frame-fixtures';
-
-afterEach(() => {
-  sessionStorage.clear();
-});
 
 const fixture = (query: string): FrameFixture => {
   const parsed = parseFixture(query);
@@ -41,18 +35,9 @@ describe('the fixture a URL asks for', () => {
     });
   });
 
-  it('is kept for the tab, as its query string', () => {
+  it('is written back as the query string that asks for it', () => {
     const asked = fixture('?as=technician&branches=3&addons=none&ended=repairs');
     expect(parseFixture(fixtureQuery(asked))).toEqual(asked);
-    expect(readFixture('?as=technician&branches=3&addons=none&ended=repairs')).toEqual(asked);
-    // The app's own links carry no fixture: the tab's is used.
-    expect(readFixture('')).toEqual(asked);
-  });
-
-  it('is the default when the tab keeps nothing it can read', () => {
-    expect(readFixture('')).toEqual(DEFAULT_FIXTURE);
-    tabStorage.set('frame-fixture', '{"as":"owner"');
-    expect(readFixture('')).toEqual(DEFAULT_FIXTURE);
   });
 });
 

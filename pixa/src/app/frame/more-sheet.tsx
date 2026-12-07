@@ -80,7 +80,12 @@ export function MoreSheet({ role, open, onOpenChange }: { role: LayoutRole; open
             ) : null}
           </nav>
           <hr className="border-line" />
-          <AccountBlock />
+          <AccountBlock
+            onLeave={() => {
+              leaving.current = true;
+              onOpenChange(false);
+            }}
+          />
         </SheetBody>
       </SheetContent>
     </Sheet>

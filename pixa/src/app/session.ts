@@ -1,5 +1,6 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { keepPreviousData } from '@tanstack/react-query';
+import { createContext, use, useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useNow, useRpcQuery, useShopScope } from '@/backend';
 import type { AddonListing, SessionBranch } from '@/domain/access';
 import {
   GLOBAL_SEARCH_MIN_LENGTH,
@@ -7,90 +8,83 @@ import {
   pickBranch,
   type GlobalSearchResult,
   type SessionOutput,
+  type SystemRole,
 } from '@/domain/session';
 import { local } from '@/lib/storage';
-import {
-  fixtureAddons,
-  fixtureSearch,
-  fixtureSession,
-  readFixture,
-  storeFixture,
-  type FrameFixture,
-} from './dev/frame-fixtures';
 
 /*
  * The frame's one input (plan 2.5): who is signed in and where they work, as
  * `api.get_session` returns it; the shop's add-ons (`api.list_addons`); the
- * branch they work in; the trusted clock; and `api.search_global`. Nothing
- * else in the frame reads the session, the backend or the URL's fixture.
+ * branch they work in; the database's clock; and `api.search_global`.
+ * Nothing else in the frame reads the session or the backend.
  *
- * For now these read the fixtures of ./dev/frame-fixtures.ts, switched by
- * the URL (`/v2/?as=cashier&branches=2&shop=read_only`). Wiring the backend
- * port (`@/backend`, src/backend/README.md) changes this module, and puts the
- * port's providers above the frame (frame/frame-root.tsx, FrameRoot). Every
- * hook keeps its signature, so nothing else in the frame changes:
+ * The hooks read the backend port (`@/backend`, src/backend/README.md). Its
+ * providers sit above the frame in ./session-root.tsx, a lazy module: the
+ * demo's adapter starts the database worker, so it never loads with the
+ * entry chunk. Until the session is in, the frame shows ./frame/boot-screen.tsx.
  *
- * - useFrameSession: `useRpcQuery<SessionOutput>('get_session')`, its data,
- *   under <BackendProvider> and <ClockProvider>, set up in a lazy module:
- *   `demoAdapter()` never in the entry chunk. While it loads, the frame's
- *   Suspense fallback (frame/frame-root.tsx); a failure, `useErrorText`.
- * - useActiveBranch: as it is (the choice is the frame's, kept per shop),
- *   its branch handed to <ShopScopeProvider shopId branchId> around the
- *   frame, so every member call carries both (pickBranch gives only an
- *   operable one, as the port asks).
- * - useFrameAddons: `useRpcQuery('list_addons')`, undefined while it loads
- *   (offers show without a price till then).
+ * - useFrameSession: `get_session`'s output, field for field.
+ * - useActiveBranch: the branch the member chose, kept per shop; its id goes
+ *   to <ShopScopeProvider> above the frame, only while it takes commands.
+ * - useFrameAddons: `list_addons`.
  * - useFrameNow: `useNow()`, the database's clock (D25), not the device's.
- * - useGlobalSearch: `useRpcQuery('search_global', { q })` from two
- *   characters, keeping the last results while the next load.
- * - useFrameSignOut: the port's sign-out, or null where there is none (the
- *   demo has no sign-in: contracts, «الديمو»).
+ * - useGlobalSearch: `search_global` from two characters.
+ * - useFrameSignOut: null in the demo, which has no sign-in.
+ * - useDemoControls: acting as another persona, starting over; null where
+ *   the session is not the demo's.
  */
-
-// ---------------------------------------------------------------------------
-// The fixture in use (goes away with the fixtures)
-// ---------------------------------------------------------------------------
-
-let fixture: FrameFixture = readFixture(window.location.search);
-const fixtureListeners = new Set<() => void>();
-
-function subscribeFixture(onChange: () => void) {
-  fixtureListeners.add(onChange);
-  return () => fixtureListeners.delete(onChange);
-}
-
-const readCurrentFixture = () => fixture;
-
-/** Switches the fixture (tests and development only). Kept for the tab, like a URL's. */
-export function setFrameFixture(next: FrameFixture): void {
-  fixture = next;
-  storeFixture(next);
-  for (const listener of fixtureListeners) listener();
-}
-
-function useFixture(): FrameFixture {
-  return useSyncExternalStore(subscribeFixture, readCurrentFixture);
-}
 
 // ---------------------------------------------------------------------------
 // The session
 // ---------------------------------------------------------------------------
 
+/** `get_session`'s output, set by ./session-root.tsx once it is in. */
+export const FrameSessionContext = createContext<SessionOutput | null>(null);
+
 /** `api.get_session`'s output, field for field. The same object until the session changes. */
 export function useFrameSession(): SessionOutput {
-  const current = useFixture();
-  return useMemo(() => fixtureSession(current), [current]);
+  const session = use(FrameSessionContext);
+  if (session === null) throw new Error('PIXA: the frame reads its session under <SessionRoot> (src/app/session-root.tsx).');
+  return session;
 }
 
 /** `api.list_addons`'s add-ons, with the owner's prices; undefined while they load. */
 export function useFrameAddons(): readonly AddonListing[] | undefined {
-  const current = useFixture();
-  return useMemo(() => fixtureAddons(current), [current]);
+  const scope = useShopScope();
+  // Another branch is another key, but the same add-ons: keep them meanwhile.
+  const { data } = useRpcQuery<{ addons: AddonListing[] }>('list_addons', {}, { enabled: scope !== null, placeholderData: keepPreviousData });
+  return data?.addons;
 }
 
-/** Signs out, or null where there is no sign-in (the demo). */
+/** Signs out, or null where there is no sign-in: the demo (contracts, «الديمو»). Sign-in is the server's (phase 5). */
 export function useFrameSignOut(): (() => void) | null {
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// The demo
+// ---------------------------------------------------------------------------
+
+/** The demo's personas: one user for each built-in role (contracts, «الديمو»). */
+export type DemoPersona = SystemRole;
+
+/** What the account menu offers in the demo. */
+export interface DemoControls {
+  /** The persona every call runs as; null for one that is none of them (the fixtures' custom role). */
+  persona: DemoPersona | null;
+  /** The five, in the order the demo shows them. */
+  personas: readonly DemoPersona[];
+  /** Acts as another persona, in every tab of this browser, then opens where that persona starts. */
+  actAs: (persona: DemoPersona) => void;
+  /** Starts the demo over from its first state, as the owner, in every tab. Cannot be undone. */
+  startOver: () => Promise<void>;
+}
+
+export const DemoControlsContext = createContext<DemoControls | null>(null);
+
+/** The demo's controls, or null where the session is not the demo's. */
+export function useDemoControls(): DemoControls | null {
+  return use(DemoControlsContext);
 }
 
 // ---------------------------------------------------------------------------
@@ -99,27 +93,14 @@ export function useFrameSignOut(): (() => void) | null {
 
 const MINUTE_MS = 60_000;
 
-function subscribeMinute(onTick: () => void) {
-  let timer: ReturnType<typeof setTimeout>;
-  const schedule = () => {
-    timer = setTimeout(() => {
-      onTick();
-      schedule();
-    }, MINUTE_MS - (Date.now() % MINUTE_MS));
-  };
-  schedule();
-  return () => clearTimeout(timer);
-}
-
-/** The minute it is now: the same number until the next minute starts. */
-const readMinute = () => Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS;
-
 /**
  * Now, in milliseconds, to the minute: for <NowProvider>, so «اليوم» follows
- * the shop past midnight. The device's clock until the port's arrives.
+ * the shop past midnight. The database's clock (`useNow()`, D25): it stands
+ * still while the demo's clock is frozen, and is the device's until it is read.
  */
 export function useFrameNow(): number {
-  return useSyncExternalStore(subscribeMinute, readMinute);
+  const now = useNow(MINUTE_MS);
+  return Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS;
 }
 
 // ---------------------------------------------------------------------------
@@ -148,7 +129,8 @@ export interface ActiveBranch {
  * The branch the member works in (ia.md rule 5): the one chosen last in this
  * browser for this shop (localStorage, `pixa2:branch:<shop_id>`) if it is
  * still one of theirs and operable, else the first operable one (pickBranch).
- * The backend port sends its id in every call's envelope (contracts 1.2).
+ * ./session-root.tsx hands its id to <ShopScopeProvider>, so the port sends
+ * it in every call's envelope (contracts 1.2).
  */
 export function useActiveBranch(): ActiveBranch {
   const session = useFrameSession();
@@ -186,17 +168,16 @@ export type GlobalSearch =
 
 const IDLE: GlobalSearch = { status: 'idle', results: [] };
 
+/** What the member may see of the shop, by IMEI, serial, name, SKU or barcode (contracts M0, M1), in the active branch's envelope. */
 export function useGlobalSearch(query: string): GlobalSearch {
-  const current = useFixture();
+  const scope = useShopScope();
   const q = query.trim();
-  const enabled = q.length >= GLOBAL_SEARCH_MIN_LENGTH;
-  const result = useQuery({
-    queryKey: ['search_global', current, q],
-    queryFn: () => Promise.resolve({ results: fixtureSearch(current, q) }),
-    enabled,
-    placeholderData: keepPreviousData,
-    staleTime: 30_000,
-  });
+  const enabled = scope !== null && q.length >= GLOBAL_SEARCH_MIN_LENGTH;
+  const result = useRpcQuery<{ results: GlobalSearchResult[] }>(
+    'search_global',
+    { q },
+    { enabled, placeholderData: keepPreviousData, staleTime: 30_000 },
+  );
   if (!enabled) return IDLE;
   if (result.isError) return { status: 'error', results: [], retry: () => void result.refetch() };
   const results = result.data?.results ?? [];

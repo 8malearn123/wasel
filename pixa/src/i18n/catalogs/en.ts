@@ -379,5 +379,25 @@ export const en: Catalog = {
     switchRole: { label: 'Switch role', done: 'Role switched' },
     advanceDay: { label: 'Move the clock a day ahead', done: 'The clock moved a day ahead' },
     reset: { label: 'Start the demo over', done: 'The demo started over' },
+    boot: 'Getting the sample shop ready…',
+    reload: 'Reload',
+    tryAs: {
+      owner: 'Try as the owner',
+      manager: 'Try as a manager',
+      cashier: 'Try as a cashier',
+      technician: 'Try as a technician',
+      accountant: 'Try as an accountant',
+    },
+    actingAs: {
+      owner: 'You’re now trying it as the owner',
+      manager: 'You’re now trying it as a manager',
+      cashier: 'You’re now trying it as a cashier',
+      technician: 'You’re now trying it as a technician',
+      accountant: 'You’re now trying it as an accountant',
+    },
+    resetConfirm: {
+      title: 'Start the demo over?',
+      description: 'The sample shop goes back to how it was at first, in every tab, and you’re the owner again. What you changed in it is erased for good.',
+    },
   },
 };

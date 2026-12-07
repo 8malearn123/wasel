@@ -1,0 +1,179 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
+import {
+  BackendProvider,
+  ClockProvider,
+  createPort,
+  rpcKey,
+  ShopScopeProvider,
+  useErrorText,
+  usePort,
+  type PixaError,
+  type Port,
+} from '@/backend';
+import { DEMO_PERSONAS } from '@/backend/adapters/pglite/client';
+import { Button, useToast } from '@/design';
+import type { SessionOutput } from '@/domain/session';
+import { useT } from '@/i18n';
+import { BootFailed, BootScreen } from './frame/boot-screen';
+import { DemoControlsContext, FrameSessionContext, useActiveBranch, useFrameSession, type DemoControls, type DemoPersona } from './session';
+import { sessionAdapter, type SessionAdapter } from './session-adapter';
+
+/*
+ * The frame's session (./session.ts), wired to the backend port as
+ * src/backend/README.md sets it up. A lazy module, loaded with the frame:
+ * the demo's adapter starts the database worker, so it never loads with
+ * the entry chunk (npm run check:bundle). From the top:
+ *
+ * - <BackendProvider>, always, so starting over reaches the cache while the
+ *   database reopens;
+ * - the boot screen while the database opens the first time, or why it
+ *   could not (demo_unavailable), with «أعد التحميل»;
+ * - <ClockProvider>, the database's clock (D25);
+ * - `get_session`, the boot screen until it is in;
+ * - <ShopScopeProvider> with the shop and the member's branch, only one that
+ *   takes commands;
+ * - the frame, with the demo's controls (acting as another persona, starting
+ *   over), which open where the member now starts once their session is in.
+ */
+
+/** The demo's personas, in the order it shows them. */
+const PERSONAS = Object.keys(DEMO_PERSONAS) as DemoPersona[];
+
+const ports = new WeakMap<SessionAdapter, Port>();
+
+/** One port per adapter, for the life of the tab: it listens to the adapter's changes. */
+function portOf(adapter: SessionAdapter): Port {
+  let port = ports.get(adapter);
+  if (port === undefined) {
+    port = createPort(adapter);
+    ports.set(adapter, port);
+  }
+  return port;
+}
+
+export function SessionRoot({ children }: { children: ReactNode }) {
+  const t = useT();
+  const adapter = sessionAdapter();
+  const status = useSyncExternalStore(adapter.onStatus, adapter.status);
+  // Once open, the frame stays while the demo starts over: the database reopens under it, and every answer refreshes.
+  const [opened, setOpened] = useState(status.state === 'ready');
+  if (!opened && status.state === 'ready') setOpened(true);
+  // Why it could not open: demo_unavailable, from the adapter (any other failure reads as internal_error).
+  const error = useErrorText(status.state === 'failed' ? (status.error ?? status.state) : null);
+
+  let content: ReactNode;
+  if (error !== null) {
+    content = <BootFailed title={error.message} fix={error.hint ?? ''} action={<ReloadButton label={t('demo.reload')} />} />;
+  } else if (!opened) {
+    content = <BootScreen />;
+  } else {
+    content = (
+      <ClockProvider>
+        <SessionGate adapter={adapter} persona={status.persona}>
+          {children}
+        </SessionGate>
+      </ClockProvider>
+    );
+  }
+  return <BackendProvider port={portOf(adapter)}>{content}</BackendProvider>;
+}
+
+function ReloadButton({ label }: { label: string }) {
+  return (
+    <Button variant="primary" onClick={() => window.location.reload()}>
+      {label}
+    </Button>
+  );
+}
+
+/**
+ * `api.get_session` (contracts M0): the member's shop when they have one,
+ * as the database picks it. A member of several shops gets the first of
+ * them, asked for by `shop_id`, until the frame has a way to choose (with
+ * sign-in, phase 5).
+ *
+ * Keyed, after `rpcKey`, by who the demo acts as and by each start over:
+ * the new answer is told from the last one by its key, never by its time,
+ * while the last one stays on screen until it lands.
+ */
+function useSessionQuery(persona: DemoPersona | null, run: number) {
+  const port = usePort();
+  return useQuery<SessionOutput, PixaError>({
+    queryKey: [...rpcKey('get_session'), { persona, run }],
+    queryFn: async () => {
+      const mine = (await port.rpc<SessionOutput>('get_session')).data;
+      const first = mine.memberships[0];
+      if (mine.active != null || mine.memberships.length < 2 || first === undefined) return mine;
+      return (await port.rpc<SessionOutput>('get_session', { shop_id: first.shop_id })).data;
+    },
+    placeholderData: keepPreviousData,
+  });
+}
+
+function SessionGate({ adapter, persona, children }: { adapter: SessionAdapter; persona: DemoPersona | null; children: ReactNode }) {
+  const t = useT();
+  const toast = useToast();
+  const navigate = useNavigate();
+  // Each start over is a new run: its session is a new answer, even as the same persona.
+  const [run, setRun] = useState(0);
+  const session = useSessionQuery(persona, run);
+  const key = `${persona ?? ''}:${run}`;
+  const error = useErrorText(session.data === undefined ? session.error : null);
+
+  // A new persona (here or in another tab) or a new run: once its session is in, open where the member starts,
+  // before the screen is drawn, so the last screen never shows to someone it is not for.
+  const shownKey = useRef(key);
+  const landed = session.data !== undefined && !session.isPlaceholderData;
+  useLayoutEffect(() => {
+    if (!landed || shownKey.current === key) return;
+    shownKey.current = key;
+    void navigate('/');
+  }, [landed, key, navigate]);
+
+  const controls = useMemo<DemoControls>(
+    () => ({
+      persona,
+      personas: PERSONAS,
+      actAs: (next) => {
+        if (next === persona) return;
+        adapter.setPersona(next);
+        toast.success(t(`demo.actingAs.${next}`));
+      },
+      startOver: async () => {
+        await adapter.reset();
+        setRun((current) => current + 1);
+        toast.success(t('demo.reset.done'));
+      },
+    }),
+    [adapter, persona, t, toast],
+  );
+
+  if (error !== null) {
+    return <BootFailed title={error.message} fix={error.hint ?? ''} action={<ReloadButton label={t('demo.reload')} />} />;
+  }
+  if (session.data === undefined) return <BootScreen />;
+  return (
+    <FrameSessionContext value={session.data}>
+      <BranchScope>
+        <DemoControlsContext value={controls}>{children}</DemoControlsContext>
+      </BranchScope>
+    </FrameSessionContext>
+  );
+}
+
+/**
+ * Where every member call runs (contracts 1.2): the active shop, and the
+ * branch the member works in, only while it takes commands; the port's
+ * envelope carries both (src/backend/README.md, «Scope»).
+ */
+function BranchScope({ children }: { children: ReactNode }) {
+  const session = useFrameSession();
+  const { branch } = useActiveBranch();
+  return (
+    <ShopScopeProvider shopId={session.active?.shop_id ?? null} branchId={branch?.operable ? branch.id : null}>
+      {children}
+    </ShopScopeProvider>
+  );
+}
