@@ -21,7 +21,10 @@ import { errorFromBody, RpcError, toRpcError, type Json, type PostgrestErrorBody
 
 export type ApiRole = 'anon' | 'authenticated' | 'service_role';
 
-/** 'command': SECURITY DEFINER or volatile. 'query': SECURITY INVOKER and stable. */
+/**
+ * 'query': STABLE or IMMUTABLE. PostgREST runs those read-only whatever the
+ * HTTP method, and so does this adapter. 'command': VOLATILE, read-write.
+ */
 export type FnKind = 'command' | 'query';
 
 export interface FnInfo {
@@ -57,7 +60,6 @@ const NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
 
 export const CATALOG_SQL = `
   select p.proname as name,
-         p.prosecdef as definer,
          p.provolatile as volatility,
          has_function_privilege('anon', p.oid, 'execute') as anon,
          has_function_privilege('authenticated', p.oid, 'execute') as authenticated,
@@ -71,9 +73,8 @@ export const CATALOG_SQL = `
 export function catalogFromRows(rows: Record<string, unknown>[]): Catalog {
   const map = new Map<string, FnInfo>();
   for (const row of rows) {
-    const query = row.definer === false && row.volatility !== 'v';
     const roles = (['anon', 'authenticated', 'service_role'] as const).filter((r) => row[r] === true);
-    map.set(String(row.name), { kind: query ? 'query' : 'command', roles });
+    map.set(String(row.name), { kind: row.volatility === 'v' ? 'command' : 'query', roles });
   }
   return map;
 }
@@ -112,11 +113,19 @@ export function planCall(catalog: Catalog, name: string, params: Json, session: 
   };
 }
 
+function isErrorBody(body: unknown): body is PostgrestErrorBody {
+  const b = body as Partial<PostgrestErrorBody> | null;
+  return typeof b === 'object' && b !== null && typeof b.code === 'string' && typeof b.message === 'string';
+}
+
 /** The function's return value: its result, or the error it committed. */
 export function settle<T>(kind: FnKind, resultText: string | null | undefined, status: string | null | undefined): Envelope<T> {
   const body = resultText == null ? null : (JSON.parse(resultText) as unknown);
   if (status && Number(status) >= 400) {
-    throw errorFromBody(body as PostgrestErrorBody);
+    if (!isErrorBody(body)) {
+      throw new RpcError('internal_error', 'PORT', { message: `${kind} answered ${status} without an error body` }, false);
+    }
+    throw errorFromBody(body);
   }
   if (body == null || typeof body !== 'object') {
     throw new RpcError('internal_error', 'PORT', { message: `${kind} returned no envelope` }, false);
