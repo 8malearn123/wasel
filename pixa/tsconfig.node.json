@@ -33,5 +33,13 @@
     "noUncheckedSideEffectImports": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "playwright.config.ts", "tests/e2e", "scripts"]
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    "vitest.db.config.ts",
+    "playwright.config.ts",
+    "tests/e2e",
+    "tests/db",
+    "scripts"
+  ]
 }

@@ -1,0 +1,198 @@
+{
+  "$comment": "Shared VAT vectors (docs/contracts.md 1.7, invariant 8). Amounts in halalas, rates in basis points. Read by the SQL tests (private.price_lines) and by any TypeScript code that shows money. `expected` lists only what each case checks.",
+  "round_half_up": [
+    { "a": 5, "b": 2, "expected": 3 },
+    { "a": 4, "b": 2, "expected": 2 },
+    { "a": 1, "b": 3, "expected": 0 },
+    { "a": 2, "b": 3, "expected": 1 },
+    { "a": 0, "b": 7, "expected": 0 },
+    { "a": 1320000000, "b": 11500, "expected": 114783 },
+    { "a": 58695, "b": 10, "expected": 5870 }
+  ],
+  "cases": [
+    {
+      "id": "retail_guide_1320",
+      "description": "The retail guide example: SAR 1,320 including VAT (contracts 1.7)",
+      "lines": [{ "unit_price": 132000, "qty": 1 }],
+      "options": {},
+      "expected": {
+        "lines": [{ "amount": 132000, "net": 114783, "vat": 17217, "total": 132000 }],
+        "totals": { "net_total": 114783, "vat_total": 17217, "vat_adjustment": 0, "total_with_vat": 132000, "payable_rounding": 0, "amount_due": 132000 }
+      }
+    },
+    {
+      "id": "phone_1299",
+      "description": "A phone at SAR 1,299: the category VAT is one halala above the line VAT; the customer still pays the shelf price (contracts 1.7)",
+      "lines": [{ "unit_price": 129900, "qty": 1 }],
+      "options": {},
+      "expected": {
+        "lines": [{ "net": 112957, "vat": 16943, "total": 129900 }],
+        "categories": [{ "tax_category": "S", "taxable": 112957, "vat": 16944 }],
+        "totals": { "net_total": 112957, "vat_lines_total": 16943, "vat_total": 16944, "vat_adjustment": 1, "total_with_vat": 129901, "payable_rounding": -1, "amount_due": 129900 }
+      }
+    },
+    {
+      "id": "tv_1200_trade_in",
+      "description": "A TV at SAR 1,200 with a SAR 200 trade-in: the trade-in is a tender, so VAT is on the full 1,200 (contracts 1.7, 1.12)",
+      "lines": [{ "unit_price": 120000, "qty": 1 }],
+      "options": {},
+      "expected": {
+        "totals": { "net_total": 104348, "vat_total": 15652, "vat_adjustment": 0, "amount_due": 120000 }
+      }
+    },
+    {
+      "id": "phone_and_two_cases",
+      "description": "Two lines in one category: the halala difference appears once, at document level",
+      "lines": [{ "unit_price": 129900, "qty": 1 }, { "unit_price": 4900, "qty": 2 }],
+      "options": {},
+      "expected": {
+        "lines": [{ "gross": 129900, "net": 112957, "vat": 16943 }, { "gross": 9800, "net": 8522, "vat": 1278 }],
+        "totals": { "gross": 139700, "net_total": 121479, "vat_lines_total": 18221, "vat_total": 18222, "vat_adjustment": 1, "total_with_vat": 139701, "payable_rounding": -1, "amount_due": 139700 }
+      }
+    },
+    {
+      "id": "doc_discount_largest_remainder",
+      "description": "A SAR 10 document discount over 100, 200 and 300: 166.67, 333.33 and 500 by share, the extra halala to the largest remainder",
+      "lines": [{ "unit_price": 10000, "qty": 1 }, { "unit_price": 20000, "qty": 1 }, { "unit_price": 30000, "qty": 1 }],
+      "options": { "doc_discount": 1000 },
+      "expected": {
+        "lines": [
+          { "doc_discount": 167, "amount": 9833, "net": 8550, "vat": 1283 },
+          { "doc_discount": 333, "amount": 19667, "net": 17102, "vat": 2565 },
+          { "doc_discount": 500, "amount": 29500, "net": 25652, "vat": 3848 }
+        ],
+        "totals": { "discount_total": 1000, "net_total": 51304, "vat_total": 7696, "vat_adjustment": 0, "amount_due": 59000 }
+      }
+    },
+    {
+      "id": "doc_discount_tie_by_line_order",
+      "description": "Equal remainders: the extra halala goes to the earlier line",
+      "lines": [{ "unit_price": 100, "qty": 1 }, { "unit_price": 100, "qty": 1 }],
+      "options": { "doc_discount": 1 },
+      "expected": {
+        "lines": [{ "doc_discount": 1, "amount": 99 }, { "doc_discount": 0, "amount": 100 }],
+        "totals": { "discount_total": 1, "amount_due": 199 }
+      }
+    },
+    {
+      "id": "mixed_categories",
+      "description": "Standard with a line discount, zero-rated, exempt and out of scope; the standard category VAT rounds 5869.5 up",
+      "lines": [
+        { "unit_price": 50000, "qty": 1, "line_discount": 5000, "tax_category": "S" },
+        { "unit_price": 20000, "qty": 1, "tax_category": "Z" },
+        { "unit_price": 10000, "qty": 1, "tax_category": "E" },
+        { "unit_price": 3000, "qty": 1, "tax_category": "O" }
+      ],
+      "options": {},
+      "expected": {
+        "lines": [
+          { "amount": 45000, "net": 39130, "vat": 5870 },
+          { "net": 20000, "vat": 0 },
+          { "net": 10000, "vat": 0 },
+          { "net": 3000, "vat": 0 }
+        ],
+        "categories": [
+          { "tax_category": "E", "taxable": 10000, "vat": 0 },
+          { "tax_category": "O", "taxable": 3000, "vat": 0 },
+          { "tax_category": "S", "taxable": 39130, "vat": 5870 },
+          { "tax_category": "Z", "taxable": 20000, "vat": 0 }
+        ],
+        "totals": { "net_total": 72130, "vat_total": 5870, "vat_adjustment": 0, "total_with_vat": 78000, "amount_due": 78000 }
+      }
+    },
+    {
+      "id": "exclusive_prices",
+      "description": "Prices before VAT (PIXA's own subscription invoices)",
+      "lines": [{ "unit_price": 10000, "qty": 3 }],
+      "options": { "prices_include_vat": false },
+      "expected": {
+        "lines": [{ "net": 30000, "vat": 4500, "total": 34500 }],
+        "totals": { "net_total": 30000, "vat_total": 4500, "total_with_vat": 34500, "amount_due": 34500 }
+      }
+    },
+    {
+      "id": "exclusive_halala_lines",
+      "description": "Prices before VAT where the line VAT rounds up three times: the category VAT is one halala lower, and the customer pays the line totals",
+      "lines": [{ "unit_price": 10, "qty": 1 }, { "unit_price": 10, "qty": 1 }, { "unit_price": 10, "qty": 1 }],
+      "options": { "prices_include_vat": false },
+      "expected": {
+        "lines": [{ "vat": 2, "total": 12 }, { "vat": 2, "total": 12 }, { "vat": 2, "total": 12 }],
+        "totals": { "net_total": 30, "vat_lines_total": 6, "vat_total": 5, "vat_adjustment": -1, "total_with_vat": 35, "payable_rounding": 1, "amount_due": 36 }
+      }
+    },
+    {
+      "id": "prepaid_deposit",
+      "description": "An invoice that deducts a SAR 500 deposit already invoiced (386)",
+      "lines": [{ "unit_price": 132000, "qty": 1 }],
+      "options": { "prepaid_amount": 50000 },
+      "expected": {
+        "totals": { "total_with_vat": 132000, "prepaid_amount": 50000, "amount_due": 82000 }
+      }
+    },
+    {
+      "id": "zero_price_line",
+      "description": "A free item",
+      "lines": [{ "unit_price": 0, "qty": 1 }],
+      "options": {},
+      "expected": {
+        "lines": [{ "net": 0, "vat": 0, "total": 0 }],
+        "totals": { "net_total": 0, "vat_total": 0, "amount_due": 0 }
+      }
+    },
+    {
+      "id": "full_line_discount",
+      "description": "A line discounted to zero",
+      "lines": [{ "unit_price": 4900, "qty": 1, "line_discount": 4900 }],
+      "options": {},
+      "expected": {
+        "lines": [{ "amount": 0, "net": 0, "vat": 0 }],
+        "totals": { "discount_total": 4900, "amount_due": 0 }
+      }
+    },
+    {
+      "id": "exact_115",
+      "description": "SAR 1.15 is exactly 1.00 plus 0.15 VAT",
+      "lines": [{ "unit_price": 115, "qty": 1 }],
+      "options": {},
+      "expected": { "lines": [{ "net": 100, "vat": 15 }], "totals": { "vat_total": 15, "vat_adjustment": 0 } }
+    },
+    {
+      "id": "exact_23",
+      "description": "23 halalas: 20 plus 3",
+      "lines": [{ "unit_price": 23, "qty": 1 }],
+      "options": {},
+      "expected": { "lines": [{ "net": 20, "vat": 3 }], "totals": { "vat_total": 3, "vat_adjustment": 0 } }
+    },
+    {
+      "id": "one_halala",
+      "description": "One halala: all of it is net, and the category VAT rounds to zero",
+      "lines": [{ "unit_price": 1, "qty": 1 }],
+      "options": {},
+      "expected": { "lines": [{ "net": 1, "vat": 0 }], "totals": { "net_total": 1, "vat_total": 0, "vat_adjustment": 0, "amount_due": 1 } }
+    },
+    {
+      "id": "monthly_bill_trial",
+      "description": "The monthly bill in the trial: the plan and the four trial add-ons, before VAT",
+      "lines": [
+        { "unit_price": 14900, "qty": 1 },
+        { "unit_price": 4900, "qty": 1 },
+        { "unit_price": 7900, "qty": 1 },
+        { "unit_price": 3900, "qty": 1 },
+        { "unit_price": 4900, "qty": 1 }
+      ],
+      "options": { "prices_include_vat": false },
+      "expected": {
+        "totals": { "net_total": 36500, "vat_total": 5475, "total_with_vat": 41975, "amount_due": 41975 }
+      }
+    }
+  ],
+  "errors": [
+    { "id": "empty", "lines": [], "options": {}, "key": "cart_empty" },
+    { "id": "above_unit_limit", "lines": [{ "unit_price": 10000001, "qty": 1 }], "options": {}, "key": "amount_out_of_range" },
+    { "id": "discount_above_line", "lines": [{ "unit_price": 100, "qty": 1, "line_discount": 101 }], "options": {}, "key": "discount_invalid" },
+    { "id": "doc_discount_above_total", "lines": [{ "unit_price": 100, "qty": 1 }], "options": { "doc_discount": 101 }, "key": "discount_invalid" },
+    { "id": "rate_on_zero_rated", "lines": [{ "unit_price": 100, "qty": 1, "tax_category": "Z", "vat_rate_bp": 1500 }], "options": {}, "key": "validation_failed" },
+    { "id": "standard_rate_not_15", "lines": [{ "unit_price": 100, "qty": 1, "tax_category": "S", "vat_rate_bp": 500 }], "options": {}, "key": "validation_failed" },
+    { "id": "zero_qty", "lines": [{ "unit_price": 100, "qty": 0 }], "options": {}, "key": "validation_failed" }
+  ]
+}
