@@ -141,8 +141,9 @@ test('a reload opens this browser’s copy of the demo, fast', async ({ page, br
 
   started = Date.now();
   await page.reload();
-  // The engine from the HTTP cache, the database from IndexedDB: no snapshot, and the start screen in seconds.
-  await expect(title(page, 'اليوم')).toBeVisible({ timeout: 5_000 });
+  // The engine from the HTTP cache, the database from IndexedDB: no snapshot, and the start screen in seconds
+  // (under one on a quiet machine; the margin is for a busy one, WebKit's warm reload took 5 s at a load of 30).
+  await expect(title(page, 'اليوم')).toBeVisible({ timeout: 10_000 });
   const warm = Date.now() - started;
   expect((await demoOpening(page)).from).toBe('browser');
   const times = `${browserName}: cold ${cold} ms, reload ${warm} ms to «اليوم»`;

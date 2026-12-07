@@ -309,6 +309,8 @@ for (const size of SIZES) {
     });
 
     test('every control is a 44px target, and axe finds nothing serious, light and dark, read-only too', async ({ page }) => {
+      // Some twenty axe runs on one opening of the demo: WebKit on a busy machine takes most of the usual 30 s.
+      test.setTimeout(90_000);
       await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
       await page.goto('/v2/');
       await expect(title(page, 'اليوم')).toBeVisible(OPENING);
