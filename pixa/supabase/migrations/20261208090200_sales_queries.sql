@@ -267,12 +267,14 @@ $$;
 
 -- ---------------------------------------------------------------------------
 -- api.get_shift · query. The X report of a shift not closed, the Z report of
--- a closed one, from the same totals. Blind (3.4): before the count, whoever
+-- a closed one, from the same totals. Blind (3.4): until the close, whoever
 -- lacks shift.review sees no amount the drawer should hold, nor what came
 -- in and went out of it, nor the amounts of the cash movements or the
--- totals of the shift's documents (from which it would follow); the
--- movements themselves and the documents' number stay. A cashier reads
--- their own shifts; shift.review reads every shift of their branches.
+-- totals of the shift's documents (from which it would follow), nor a
+-- count's variance; the movements themselves, the documents' number and
+-- whether each count was within tolerance stay. Every count stays in the
+-- history. A cashier reads their own shifts; shift.review reads every shift
+-- of their branches.
 -- ---------------------------------------------------------------------------
 create function api.get_shift(p jsonb) returns jsonb
 language plpgsql stable security invoker set search_path = ''
@@ -297,7 +299,7 @@ begin
   if not v_review and s.opened_by <> ctx.member_id then
     perform private.raise('permission_denied', jsonb_build_object('perm', 'shift.review'));
   end if;
-  v_blind := not v_review and s.status in ('open', 'recount_requested');
+  v_blind := not v_review and s.status <> 'closed';
 
   return private.ok(jsonb_build_object(
     'shift', jsonb_build_object(
@@ -324,7 +326,7 @@ begin
       select jsonb_agg(jsonb_build_object(
                'count_no', c.count_no, 'counted', c.counted,
                'variance', case when v_blind then null else c.variance end,
-               'within_tolerance', case when v_blind then null else c.within_tolerance end,
+               'within_tolerance', c.within_tolerance,
                'at', c.at, 'by', (select x.display_name from app.memberships x where x.id = c.member_id))
              order by c.count_no)
         from app.shift_counts c
@@ -576,8 +578,9 @@ $$;
 -- all_branches (or no branch) the caller's branches. Each section answers
 -- to its permission: sales, tenders and returns to sales.view_all or
 -- reports.view; profit to cost.view as well (line_costs); open shifts to
--- the till's roles; low stock to inventory.view; shifts awaiting review to
--- shift.review; e-invoicing to shop.settings or reports.vat in a
+-- the till's roles; low stock to inventory.view; shifts awaiting review
+-- (counted, and private.shift_needs_review) to shift.review; e-invoicing to
+-- shop.settings or reports.vat in a
 -- VAT-registered shop. Repairs (M4) and orders (M9) are null until then.
 -- ---------------------------------------------------------------------------
 create function api.get_today(p jsonb) returns jsonb
@@ -649,8 +652,7 @@ begin
     'pending_approvals', case when v_pos and private.has_perm_in(ctx.shop_id, 'shift.review') then (
       select count(*)
         from app.shifts s
-        join app.shift_counts c on c.shift_id = s.id and c.count_no = s.recount_no + 1
-       where s.shop_id = ctx.shop_id and s.status = 'counted' and not c.within_tolerance
+       where s.shop_id = ctx.shop_id and s.status = 'counted' and private.shift_needs_review(s.id)
          and (v_branch is null or s.branch_id = v_branch)) end,
     'repairs', null,
     'orders', null,

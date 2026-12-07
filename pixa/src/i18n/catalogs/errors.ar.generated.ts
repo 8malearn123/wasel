@@ -478,7 +478,7 @@ export const errorsAr = {
     hint: 'صحّح الحقل المشار إليه وأعد المحاولة.',
   },
   variance_requires_review: {
-    message: 'في العدّ فرق {variance}.',
+    message: 'يقفل المدير هذه الوردية بعد مراجعة عدّها.',
     hint: 'اطلب من المدير مراجعته أو إعادة العدّ.',
   },
   vat_number_invalid: {

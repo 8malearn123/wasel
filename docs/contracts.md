@@ -970,7 +970,7 @@ type Variant = {
 | `shift_already_open` | على هذا الدرج وردية مفتوحة. | تابع الوردية المفتوحة أو أقفلها. |
 | `shift_closed` | الوردية مقفلة، ولا تُفتح من جديد. | صحّح بمستند يشير إليها. |
 | `shift_counted` | عُدَّت الوردية، فلا حركة عليها. | أقفلها وافتح وردية جديدة. |
-| `variance_requires_review` | في العدّ فرق {variance}. | اطلب من المدير مراجعته أو إعادة العدّ. |
+| `variance_requires_review` | يقفل المدير هذه الوردية بعد مراجعة عدّها. | اطلب من المدير مراجعته أو إعادة العدّ. |
 | `register_in_use` | الدرج مستخدم في وردية أخرى. | اختر درجًا آخر. |
 | `cart_empty` | السلة فارغة. | أضف صنفًا بالمسح أو البحث. |
 | `price_changed` | تغيّر الإجمالي من {expected} إلى {actual}. | راجع الإجمالي الجديد ثم أكمل. |
@@ -1215,7 +1215,7 @@ stateDiagram-v2
 
 **المبدأ:** وردية واحدة مفتوحة لكل درج (`registers`). كل بيع في المتجر يمر بها أيًا كانت وسيلته، والنقد كله (الثابت 6)، والمقفلة لا تُفتح (الثابت 7).
 
-**العدّ أعمى:** الكاشير لا يرى المتوقع قبل أن يسلّم عدّه.
+**العدّ أعمى:** الكاشير لا يرى المتوقع ولا الفرق حتى تُقفل الوردية. ويعرف بعد عدّه هل هو ضمن السماح، فإن لم يكن أقفلها المدير.
 
 ```mermaid
 stateDiagram-v2
@@ -1239,11 +1239,12 @@ stateDiagram-v2
 | `open` | `counted` | `submit_shift_count` | `shift.close`. يعدّ عن غيره `shift.review` | عدّ لكل وسيلة: النقد، ومجموع دفعة البطاقات | `shift_counts` (رقم العدّ، والمعدود، ولقطة المتوقع، والفرق). لا بيع بعدها |
 | `counted` | `recount_requested` | `request_shift_recount` | `shift.review` | سبب (`reason_required`) | `shifts.recount_no + 1`، وسطر التدقيق بالسبب. لا صف في `approvals`، لأن المدير يعمل بصلاحيته ولا يوافق عن غيره |
 | `recount_requested` | `counted` | `submit_shift_count` | كالسابق | — | عدّ جديد. القديم يبقى محفوظًا |
-| `counted` | `closed` | `close_shift` | `shift.close` لورديته إن كان الفرق ضمن `shift_variance_tolerance`، وإلا `shift.review` | لا مستندات معلّقة على الوردية | `closed_at`، والرصيد المتروك للوردية التالية، والإيداع، وقيد الوردية في `journal_entries` (القسم 2.1)، `daily_stats` |
+| `counted` | `closed` | `close_shift` | `shift.close` لورديته إن كان عدّها الوحيد ضمن `shift_variance_tolerance`، وإلا `shift.review` | لا مستندات معلّقة على الوردية | `closed_at`، والرصيد المتروك للوردية التالية، والإيداع، وقيد الوردية في `journal_entries` (القسم 2.1)، `daily_stats` |
 
 **في M2:**
 - **الفرق** مجموع فروق الوسائل المعدودة. و«ضمن السماح» حين يكون مجموع الفروق بلا إشارتها ≤ `shift_variance_tolerance`، فلا يخفي نقص النقد زيادةٌ في البطاقة.
-- **العمى:** قبل العدّ لا يرى من لا يملك `shift.review` في `get_shift` ما دخل الدرج وما خرج منه ولا متوقعه، ولا مبالغ حركات النقد، ولا مجاميع مستندات الوردية، ولا فرق عدّ وردية في `recount_requested`. ويرى المتوقع والفرق في جواب `submit_shift_count` بعد أن يسلّم عدّه.
+- **العمى:** حتى الإقفال لا يرى من لا يملك `shift.review` في `get_shift` ما دخل الدرج وما خرج منه ولا متوقعه، ولا مبالغ حركات النقد، ولا مجاميع مستندات الوردية، ولا فرق عدّاته. وجواب `submit_shift_count` يقول له هل عدّه ضمن السماح، بلا متوقع ولا فرق، فإن طُلبت إعادة العدّ لم يعرف ما يعدّ إليه.
+- **المراجعة:** وردية أُعيد عدّها، أو في أحد عدّاتها فرق خارج السماح ولو طابق ما بعده، يقفلها من يملك `shift.review`، وتبقى في `pending_approvals` حتى يقفلها. والعدّات كلها محفوظة، يراها المراجع بفروقها في `get_shift`، فالعدّ الثاني لا يمحو الأول.
 - **حركات الإقفال:** `close_shift` يكتب في `cash_movements` بـ`at_close`: فرق النقد المعدود عن المتوقع، ثم الإيداع، ثم الباقي فوق الرصيد المتروك نقلًا للخزنة. فيبقى في دفتر الدرج الرصيد المتروك وحده، وهو متوقع الوردية التالية.
 - **`float_policy`:** `empty` يمنع رصيدًا متروكًا (`validation_failed`، `float_kept` أقصاه 0)، و`carry` يتركه حتى النقد المعدود.
 - **ما ينتظر M7:** قيد الوردية، فيعود `journal_entry_id: null`. والإقفال يحفظ ما يحتاجه القيد: المجاميع، والفرق، والإيداع.
@@ -2320,12 +2321,12 @@ out: { message_id: uuid, credits_left: int }
 - **الآثار:** `message_credit_ledger` (−1)، `messages` (`queued`)، `outbox` (`receipt_message`) لخدمة الرسائل.
 
 #### `api.submit_shift_count` · أمر · idempotent
-العدّ الأعمى: يسلّم الكاشير المعدود لكل وسيلة قبل أن يرى المتوقع. بعده يرى الفرق، ولا حركة على الوردية.
+العدّ الأعمى: يسلّم الكاشير المعدود لكل وسيلة ولا يرى المتوقع. ويعرف بعده هل عدّه ضمن السماح، ولا حركة على الوردية.
 - **من:** `shift.close` لورديته، و`shift.review` لوردية غيره · **الميزة:** `pos` · **الثوابت:** 6، 7 · مسموح في وضع القراءة
 ```ts
 in:  { shift_id: uuid, counts: { tender: 'cash'|'card'|'bank_transfer', counted: money }[] /* cash required */,
        note?: string }
-out: { count_no: int, expected: { tender: string, amount: money }[], variance: money,
+out: { count_no: int, expected: { tender: string, amount: money }[] | null, variance: money | null,
        within_tolerance: boolean }
 ```
 - **الأخطاء:** `shift_closed`، و`state_conflict` (وردية `counted`)، و`not_found` (وردية في فرع غير فرع الطلب)، و`validation_failed` (وسيلة مكررة، أو بلا `cash`: القاعدة `required_tender`).
@@ -2333,7 +2334,7 @@ out: { count_no: int, expected: { tender: string, amount: money }[], variance: m
   - الوردية `open` أو `recount_requested`.
   - `shift.close` لورديته، و`shift.review` لوردية فتحها غيره.
   - العدّ تحت قفل الوردية، فينتظر بيعًا جاريًا عليها، ولا بيع بعده (1.11).
-- **المخرجات:** `expected` لكل وسيلة فيها حركة، والنقد دائمًا. و`variance` مجموع فروق الوسائل المعدودة، و`within_tolerance` كما في 3.4.
+- **المخرجات:** `expected` لكل وسيلة فيها حركة، والنقد دائمًا. و`variance` مجموع فروق الوسائل المعدودة، و`within_tolerance` كما في 3.4. ولمن لا يملك `shift.review` `expected` و`variance` كلاهما `null`، و`within_tolerance` وحده (3.4).
 - **الآثار:** `shift_counts` (لقطة المتوقع والفرق)، `shifts` (`counted`).
 
 #### `api.request_shift_recount` · أمر · idempotent
@@ -2348,18 +2349,18 @@ out: { status: 'recount_requested', recount_no: int }
 
 #### `api.close_shift` · أمر · idempotent
 يقفل الوردية نهائيًا، ويحدد الرصيد المتروك والإيداع، ويكتب قيد الوردية.
-- **من:** `shift.close` إن كان الفرق ضمن السماح، وإلا `shift.review` · **الميزة:** `pos` · **الثوابت:** 6، 7، 11 · مسموح في وضع القراءة
+- **من:** `shift.close` لورديته بعدّ واحد ضمن السماح، وإلا `shift.review` · **الميزة:** `pos` · **الثوابت:** 6، 7، 11 · مسموح في وضع القراءة
 ```ts
 in:  { shift_id: uuid, float_kept: money /* <= counted cash */, bank_deposit?: money, note?: string }
 out: { shift_id: uuid, closed_at: ts, variance: money, journal_entry_id: uuid | null /* null until M7 */ }
 ```
 - **الأخطاء:**
-  - `variance_requires_review` (`{ variance, shift_id }`): الكاشير يقفل ورديته وفرقها خارج السماح، ولا يملك `shift.review`.
+  - `variance_requires_review` (`{ shift_id }`): الكاشير يقفل ورديته وقد أُعيد عدّها أو كان في أحد عدّاتها فرق خارج السماح، ولا يملك `shift.review`. ولا يسمّي الفرق، فالعدّ أعمى.
   - `shift_closed`، و`state_conflict` (الوردية ليست `counted`).
   - `validation_failed`: `float_kept` فوق النقد المعدود، أو فوق الصفر مع `float_policy = 'empty'`، أو `bank_deposit` فوق ما بقي بعد الرصيد المتروك (القاعدة `max`).
 - **الشروط:**
   - الوردية `counted`.
-  - `shift.close` لورديته وفرقها ضمن السماح. وما عدا ذلك `shift.review`: وردية فتحها غيره، أو فرق خارج السماح.
+  - `shift.close` لورديته إن كان عدّها الوحيد ضمن السماح. وما عدا ذلك `shift.review`: وردية فتحها غيره، أو إعادة عدّ، أو عدّ خارج السماح ولو طابق ما بعده (3.4).
 - **الآثار:**
   - `shifts` (`closed`، ولا تُفتح بعدها).
   - `cash_movements` بـ`at_close`: فرق العدّ، والإيداع، والنقل للخزنة (3.4).
@@ -2425,7 +2426,7 @@ out: { carts: { id: uuid, label: string | null, note: string | null, customer_na
 - سلال فرع الطلب، أو فروع العضو بلا `branch_id`، الأحدث أولًا. و`items` أسطرها كما عُلّقت لتعود إلى السلة. و`customer_name` `null` حتى M3.
 
 #### `api.get_shift` · استعلام · بلا أثر
-تقرير X للوردية المفتوحة، أو Z للمقفلة، من التجميع نفسه. المتوقع `null` قبل تسليم العدّ لمن لا يملك `shift.review`.
+تقرير X للوردية المفتوحة، أو Z للمقفلة، من التجميع نفسه. المتوقع `null` حتى الإقفال لمن لا يملك `shift.review`.
 - **من:** `shift.open` لورديته، و`shift.review` · **الميزة:** `pos` · **الثوابت:** 6، 7
 ```ts
 in:  { shift_id: uuid }
@@ -2435,8 +2436,8 @@ out: { shift: { id: uuid, shift_no: string, status: string, register_id: uuid, o
        counts: { count_no: int, counted: object, variance: money | null, at: ts }[],
        documents: { type_code: int, count: int, amount: money | null }[] }
 ```
-- **من يقرأ:** الكاشير ورديته وحدها (`permission_denied` لغيرها)، ومن يملك `shift.review` كل ورديات فروعه.
-- **العمى:** للوردية `open` أو `recount_requested`، ولمن لا يملك `shift.review`: `in` و`out` و`expected` كلها `null`، لأن المتوقع يُستنتج منها، وكذلك `amount` في `movements` وفي `documents`، وفرق العدّ و`within_tolerance` في `counts` (3.4). فالرصيد الافتتاحي وبيع نقدي وصرف بمبالغها تعطي المتوقع. ويبقى عدد المستندات، وحركات النقد بلا مبالغها. وبعد تسليم العدّ يرى ما يراه المراجع. **مقبول:** جمع مبالغ البيوع واحدًا واحدًا من الدفتر (`list_sales_documents`)، فالفرق مدقَّق.
+- **من يقرأ:** الكاشير ورديته وحدها (`permission_denied` لغيرها)، ومن يملك `shift.review` كل ورديات فروعه، وفيها كل عدّاتها بفروقها.
+- **العمى:** للوردية التي لم تُقفل (`open` و`counted` و`recount_requested`)، ولمن لا يملك `shift.review`: `in` و`out` و`expected` كلها `null`، لأن المتوقع يُستنتج منها، وكذلك `amount` في `movements` وفي `documents`، وفرق العدّ في `counts` (3.4). فالرصيد الافتتاحي وبيع نقدي وصرف بمبالغها تعطي المتوقع، والفرق مع المعدود يعطيه. ويبقى عدد المستندات، وحركات النقد بلا مبالغها، و`within_tolerance` لكل عدّ كما عرفه من جوابه. وبعد الإقفال يرى ما يراه المراجع. **مقبول:** جمع مبالغ البيوع واحدًا واحدًا من الدفتر (`list_sales_documents`)، فالفرق مدقَّق.
 - **حقول أخرى في M2:** في `shift`: `register_name`، و`branch_id`، و`opened_by`، و`opening_counted`، و`expected_opening`، و`recount_no`، و`closed_by`، و`float_kept`، و`bank_deposit`، و`variance`. وفي `movements`: `direction` و`at_close`. وفي `counts`: `within_tolerance` و`by`.
 
 #### `api.list_shifts` · استعلام · بلا أثر
@@ -2505,7 +2506,7 @@ out: { date: date,
   | `profit` | كالسابق، ومعها `cost.view`: صافي اليوم ناقص تكلفة أسطر فواتيره (`line_costs`) |
   | `open_shifts` | كل عضو في محل فيه `pos`، لورديات فروعه التي لم تُقفل. ومعها `shift_no`، و`status`، و`branch_id`، و`opened_at` |
   | `low_stock` | `inventory.view`: الأنواع المتاح منها عند حد إعادة الطلب أو تحته، تُعدّ لكل فرع من فروعه |
-  | `pending_approvals` | `shift.review`: الورديات المعدودة وفرقها خارج السماح، تنتظر المراجعة |
+  | `pending_approvals` | `shift.review`: الورديات المعدودة التي يقفلها المراجع (أُعيد عدّها، أو في أحد عدّاتها فرق خارج السماح، 3.4) |
   | `einvoicing` | محل مسجل في الضريبة، و`shop.settings` أو `reports.vat`: ما لم يُبلَّغ بعد 12 ساعة من إصداره، والمرفوض، بحالة آخر محاولة |
   | `repairs`، `orders` | `null` حتى M4 وM9 |
 

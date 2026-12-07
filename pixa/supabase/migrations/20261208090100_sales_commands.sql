@@ -910,13 +910,15 @@ end
 $$;
 
 -- ---------------------------------------------------------------------------
--- api.submit_shift_count · command · idempotent (3.4). Blind: the counts go
--- in before the expected amounts come out. The snapshot of what was
--- expected is kept with the count, and nothing lands on the shift after it
--- (invariant 7). The variance is the sum over the tenders counted; within
--- tolerance when the sum of their differences, each taken whole, is within
--- shift_variance_tolerance (a shortage in cash is not hidden by an excess
--- on card). Allowed in read-only mode.
+-- api.submit_shift_count · command · idempotent (3.4). Blind: a counter
+-- without shift.review learns only whether the count is within tolerance,
+-- never the expected amounts nor the variance, so a recount cannot aim at
+-- them. The snapshot of what was expected is kept with the count, and
+-- nothing lands on the shift after it (invariant 7). The variance is the
+-- sum over the tenders counted; within tolerance when the sum of their
+-- differences, each taken whole, is within shift_variance_tolerance (a
+-- shortage in cash is not hidden by an excess on card). Allowed in
+-- read-only mode.
 -- ---------------------------------------------------------------------------
 create function api.submit_shift_count(p jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = ''
@@ -933,6 +935,7 @@ declare
   v_abs bigint := 0;
   v_diff bigint;
   v_within boolean;
+  v_review boolean;
   v_no int;
   s app.shifts;
   i int;
@@ -995,15 +998,17 @@ begin
     shop_id, branch_id, shift_id, count_no, counted, expected, variance, within_tolerance, note, member_id)
   values (ctx.shop_id, s.branch_id, s.id, v_no, v_counted, v_expected, v_variance, v_within, v_note, ctx.member_id);
   update app.shifts x set status = 'counted', counted_at = private.clock_now() where x.id = s.id;
+  v_review := private.has_perm_in(ctx.shop_id, 'shift.review');
 
   return private.finish_command(
     ctx,
     jsonb_build_object(
       'count_no', v_no,
-      'expected', (select coalesce(jsonb_agg(jsonb_build_object('tender', e ->> 'tender', 'amount', (e ->> 'expected')::bigint)
-                                             order by o.n), '[]'::jsonb)
-                     from jsonb_array_elements(v_expected) with ordinality as o(e, n)),
-      'variance', v_variance,
+      'expected', case when v_review then (
+                    select coalesce(jsonb_agg(jsonb_build_object('tender', e ->> 'tender', 'amount', (e ->> 'expected')::bigint)
+                                              order by o.n), '[]'::jsonb)
+                      from jsonb_array_elements(v_expected) with ordinality as o(e, n)) end,
+      'variance', case when v_review then v_variance end,
       'within_tolerance', v_within),
     jsonb_build_object(
       'entity_type', 'shift', 'entity_id', s.id, 'summary', 'submit_shift_count',
@@ -1065,9 +1070,11 @@ $$;
 -- api.close_shift · command · idempotent (3.4). Final. Its own movements
 -- bring the drawer's ledger to the float it keeps: the count's difference
 -- in cash, the bank deposit, and the rest to the safe (invariant 7). The
--- cashier closes their own shift within tolerance with shift.close;
--- anything else needs shift.review. The shift's journal entry is M7's.
--- Allowed in read-only mode.
+-- cashier closes their own shift with shift.close when its one count is
+-- within tolerance; anything else needs shift.review: another's shift, a
+-- recount, or any count outside tolerance (private.shift_needs_review). The
+-- refusal names no amount: the cashier counts blind. The shift's journal
+-- entry is M7's. Allowed in read-only mode.
 -- ---------------------------------------------------------------------------
 create function api.close_shift(p jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = ''
@@ -1110,12 +1117,12 @@ begin
   select * into c from app.shift_counts x where x.shift_id = s.id and x.count_no = s.recount_no + 1;
   if s.opened_by <> ctx.member_id then
     perform private.require_perm('shift.review');
-  elsif c.within_tolerance then
+  elsif not private.shift_needs_review(s.id) then
     perform private.require_perm('shift.close');
   elsif private.has_perm_in(ctx.shop_id, 'shift.review') then
     perform private.require_perm('shift.review');
   else
-    perform private.raise('variance_requires_review', jsonb_build_object('variance', c.variance, 'shift_id', s.id));
+    perform private.raise('variance_requires_review', jsonb_build_object('shift_id', s.id));
   end if;
 
   v_counted := (c.counted ->> 'cash')::bigint;

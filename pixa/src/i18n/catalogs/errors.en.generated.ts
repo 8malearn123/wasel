@@ -480,7 +480,7 @@ export const errorsEn: Catalog['errors'] = {
     hint: 'Correct the highlighted field and try again.',
   },
   variance_requires_review: {
-    message: 'The count has a variance of {variance}.',
+    message: 'The manager closes this shift after reviewing its count.',
     hint: 'Ask the manager to review it or recount.',
   },
   vat_number_invalid: {

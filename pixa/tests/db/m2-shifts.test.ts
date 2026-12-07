@@ -34,7 +34,12 @@ async function team(shop?: Shop): Promise<Team> {
 const own = (shop: Shop) => ({ branch_id: shop.branchId });
 
 function count(shop: Shop, as: Caller, shiftId: string, counts: Json[], key?: string) {
-  return command<{ count_no: number; expected: { tender: string; amount: number }[]; variance: number; within_tolerance: boolean }>(
+  return command<{
+    count_no: number;
+    expected: { tender: string; amount: number }[] | null;
+    variance: number | null;
+    within_tolerance: boolean;
+  }>(
     db(),
     as,
     'submit_shift_count',
@@ -241,16 +246,13 @@ describe('count and close (3.4)', () => {
       { tender: 'cash', counted: 58000 },
       { tender: 'card', counted: 10000 },
     ]);
-    expect(counted.data).toEqual({
-      count_no: 1,
-      expected: [
-        { tender: 'cash', amount: 58000 },
-        { tender: 'card', amount: 10000 },
-      ],
-      variance: 0,
-      within_tolerance: true,
-    });
-    expect((await getShift(shop, cashier.caller, drawer.shiftId)).totals_by_tender[0]).toEqual({
+    // The answer says whether the count is within tolerance, and nothing the drawer should hold.
+    expect(counted.data).toEqual({ count_no: 1, expected: null, variance: null, within_tolerance: true });
+    // Blind until the close, or get_shift would give what the answer does not.
+    const after = await getShift(shop, cashier.caller, drawer.shiftId);
+    expect(after.totals_by_tender[0]).toEqual({ tender: 'cash', in: null, out: null, expected: null });
+    expect(after.counts).toEqual([expect.objectContaining({ count_no: 1, variance: null, within_tolerance: true })]);
+    expect((await getShift(shop, manager.caller, drawer.shiftId)).totals_by_tender[0]).toEqual({
       tender: 'cash',
       in: 60000,
       out: 2000,
@@ -277,11 +279,11 @@ describe('count and close (3.4)', () => {
     const drawer = await till(db(), shop, { as: cashier.caller, float: 10000 });
     await sell(db(), shop, drawer, [{ variant_id: t.charger, qty: 1 }], { as: cashier.caller });
     const short = await count(shop, cashier.caller, drawer.shiftId, [{ tender: 'cash', counted: 19000 }]);
-    expect(short.data).toMatchObject({ count_no: 1, variance: -1000, within_tolerance: false });
-    await expectError(close(shop, cashier.caller, drawer.shiftId), 'variance_requires_review', {
-      variance: -1000,
-      shift_id: drawer.shiftId,
-    });
+    expect(short.data).toEqual({ count_no: 1, expected: null, variance: null, within_tolerance: false });
+    // The refusal names no amount either.
+    const refused = await close(shop, cashier.caller, drawer.shiftId).catch((error: unknown) => error);
+    expect(refused).toMatchObject({ name: 'RpcError', key: 'variance_requires_review' });
+    expect((refused as { details: unknown }).details).toEqual({ shift_id: drawer.shiftId });
     const today = await query<{ pending_approvals: number | null }>(db(), manager.caller, 'get_today', shop.shopId, own(shop));
     expect(today.data.pending_approvals).toBe(1);
     const recount = (as: Caller, reason: Json) =>
@@ -294,13 +296,24 @@ describe('count and close (3.4)', () => {
     // Blind again for the recount: the documents' totals too.
     expect((await getShift(shop, cashier.caller, drawer.shiftId)).documents).toEqual([{ type_code: 388, count: 1, amount: null }]);
     const again = await count(shop, cashier.caller, drawer.shiftId, [{ tender: 'cash', counted: 20000 }]);
-    expect(again.data).toMatchObject({ count_no: 2, variance: 0, within_tolerance: true });
-    await close(shop, cashier.caller, drawer.shiftId);
+    expect(again.data).toEqual({ count_no: 2, expected: null, variance: null, within_tolerance: true });
+    // A recount that matches does not let the cashier close alone: the first count
+    // stays, and the manager closes with both in view.
+    await expectError(close(shop, cashier.caller, drawer.shiftId), 'variance_requires_review', { shift_id: drawer.shiftId });
+    const pending = await query<{ pending_approvals: number | null }>(db(), manager.caller, 'get_today', shop.shopId, own(shop));
+    expect(pending.data.pending_approvals).toBe(1);
+    expect((await getShift(shop, cashier.caller, drawer.shiftId)).counts.map((c) => [c.count_no, c.variance, c.within_tolerance])).toEqual([
+      [1, null, false],
+      [2, null, true],
+    ]);
     const view = await getShift(shop, manager.caller, drawer.shiftId);
     expect(view.counts.map((c) => [c.count_no, c.variance, c.within_tolerance])).toEqual([
       [1, -1000, false],
       [2, 0, true],
     ]);
+    await close(shop, manager.caller, drawer.shiftId, { note: 'الفكة في الدرج الثاني' });
+    const cleared = await query<{ pending_approvals: number | null }>(db(), manager.caller, 'get_today', shop.shopId, own(shop));
+    expect(cleared.data.pending_approvals).toBe(0);
 
     // Closed with the variance by the manager: the difference leaves the drawer.
     const second = await till(db(), shop, { as: cashier.caller, float: 10000 });
@@ -350,14 +363,19 @@ describe('count and close (3.4)', () => {
       { tender: 'cash', counted: 9900 },
       { tender: 'card', counted: 10100 },
     ]);
-    expect(first.data).toMatchObject({ variance: 0, within_tolerance: false });
+    expect(first.data).toMatchObject({ variance: null, within_tolerance: false });
     await command(db(), manager.caller, 'request_shift_recount', shop.shopId, { ...own(shop), shift_id: drawer.shiftId, reason: 'تحقق' });
     const second = await count(shop, cashier.caller, drawer.shiftId, [
       { tender: 'cash', counted: 10050 },
       { tender: 'card', counted: 10000 },
     ]);
-    expect(second.data).toMatchObject({ count_no: 2, variance: 50, within_tolerance: true });
-    await close(shop, cashier.caller, drawer.shiftId);
+    expect(second.data).toMatchObject({ count_no: 2, variance: null, within_tolerance: true });
+    const view = await getShift(shop, manager.caller, drawer.shiftId);
+    expect(view.counts.map((c) => [c.count_no, c.variance, c.within_tolerance])).toEqual([
+      [1, 0, false],
+      [2, 50, true],
+    ]);
+    await close(shop, manager.caller, drawer.shiftId);
   });
 
   it("the cashier counts and closes their own shift; another's needs shift.review", async () => {
@@ -374,7 +392,8 @@ describe('count and close (3.4)', () => {
     await expectError(count(shop, other.caller, drawer.shiftId, [{ tender: 'cash', counted: 5000 }]), 'permission_denied', {
       perm: 'shift.review',
     });
-    await count(shop, manager.caller, drawer.shiftId, [{ tender: 'cash', counted: 5000 }]);
+    const byManager = await count(shop, manager.caller, drawer.shiftId, [{ tender: 'cash', counted: 5000 }]);
+    expect(byManager.data).toEqual({ count_no: 1, expected: [{ tender: 'cash', amount: 5000 }], variance: 0, within_tolerance: true });
     await expectError(count(shop, cashier.caller, drawer.shiftId, [{ tender: 'cash', counted: 5000 }]), 'state_conflict', {
       state: 'counted',
     });

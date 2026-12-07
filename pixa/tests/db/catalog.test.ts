@@ -326,9 +326,9 @@ const PRIVATE_FOR_MEMBERS = [
   'category_tree', 'day_start', 'document_no', 'get_date', 'get_enums', 'get_uuids', 'imei_valid', 'like_contains',
   'paged', 'read_page', 'shelf_price', 'stocktake_revealed', 'stocktake_scan_states', 'unit_json', 'variant_label',
   // M2's queries: the till prices as the sale will (price_cart), the shift's
-  // totals, the documents.
+  // totals and whether it awaits review, the documents.
   'approvals_needed', 'cart_parse', 'cart_price', 'cart_resolve', 'document_summary', 'document_visible', 'pos_limits',
-  'query_branch', 'read_line_discount', 'settings_defaults', 'shift_totals', 'shop_setting',
+  'query_branch', 'read_line_discount', 'settings_defaults', 'shift_needs_review', 'shift_totals', 'shop_setting',
 ];
 
 describe('functions', () => {

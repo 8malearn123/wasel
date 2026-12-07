@@ -391,7 +391,7 @@ insert into private.error_catalog (key, message_ar, hint_ar, message_en, hint_en
   ('shift_already_open', 'على هذا الدرج وردية مفتوحة.', 'تابع الوردية المفتوحة أو أقفلها.', 'This drawer already has an open shift.', 'Continue the open shift or close it.', 'db'),
   ('shift_closed', 'الوردية مقفلة، ولا تُفتح من جديد.', 'صحّح بمستند يشير إليها.', 'The shift is closed and cannot be reopened.', 'Correct it with a document that refers to it.', 'db'),
   ('shift_counted', 'عُدَّت الوردية، فلا حركة عليها.', 'أقفلها وافتح وردية جديدة.', 'The shift was counted, so it takes no more movements.', 'Close it and open a new shift.', 'db'),
-  ('variance_requires_review', 'في العدّ فرق {variance}.', 'اطلب من المدير مراجعته أو إعادة العدّ.', 'The count has a variance of {variance}.', 'Ask the manager to review it or recount.', 'db'),
+  ('variance_requires_review', 'يقفل المدير هذه الوردية بعد مراجعة عدّها.', 'اطلب من المدير مراجعته أو إعادة العدّ.', 'The manager closes this shift after reviewing its count.', 'Ask the manager to review it or recount.', 'db'),
   ('register_in_use', 'الدرج مستخدم في وردية أخرى.', 'اختر درجًا آخر.', 'The drawer is used by another shift.', 'Pick another drawer.', 'db'),
   ('cart_empty', 'السلة فارغة.', 'أضف صنفًا بالمسح أو البحث.', 'The cart is empty.', 'Add an item by scanning or searching.', 'db'),
   ('price_changed', 'تغيّر الإجمالي من {expected} إلى {actual}.', 'راجع الإجمالي الجديد ثم أكمل.', 'The total changed from {expected} to {actual}.', 'Review the new total, then continue.', 'db'),

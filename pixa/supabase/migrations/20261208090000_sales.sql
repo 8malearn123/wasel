@@ -722,6 +722,19 @@ as $$
     from g
 $$;
 
+-- A shift its cashier may not close alone (3.4): recounted, or with any
+-- count outside the tolerance, even one a later count matched. Every count
+-- stays in the shift's history. As the caller: get_today reads it under row
+-- level security.
+create function private.shift_needs_review(p_shift uuid) returns boolean
+language sql stable set search_path = ''
+as $$
+  select s.recount_no > 0
+         or exists (select 1 from app.shift_counts c where c.shift_id = s.id and not c.within_tolerance)
+    from app.shifts s
+   where s.id = p_shift
+$$;
+
 -- A shop setting (update_settings, M0), else its default.
 create function private.shop_setting(p_shop uuid, p_section text, p_key text) returns jsonb
 language sql stable set search_path = ''
@@ -1605,6 +1618,7 @@ grant execute on function
   private.settings_defaults(),
   private.shop_setting(uuid, text, text),
   private.shift_totals(uuid),
+  private.shift_needs_review(uuid),
   private.read_line_discount(jsonb, text, text),
   private.cart_parse(jsonb),
   private.cart_resolve(uuid, uuid, jsonb, boolean),
