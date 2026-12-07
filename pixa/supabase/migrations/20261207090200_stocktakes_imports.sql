@@ -823,7 +823,7 @@ begin
              else '{}'::jsonb end,
         v_tracking, null);
 
-      v_key :=v_kind || '|' || lower(v_name) || '|' || lower(coalesce(v_brand, '')) || '|' || lower(coalesce(v_model, ''));
+      v_key := v_kind || '|' || lower(v_name) || '|' || lower(coalesce(v_brand, '')) || '|' || lower(coalesce(v_model, ''));
       v_group := v_groups -> v_key;
       if v_group is null then
         if exists (
@@ -865,7 +865,7 @@ begin
         jsonb_build_object('code', v_v ->> 'sku', 'field', 'sku', 'owner', 'row'),
         jsonb_build_object('code', v_v ->> 'barcode', 'field', 'barcode', 'owner', 'row')));
 
-      v_groups :=v_groups || jsonb_build_object(v_key, jsonb_set(v_group, '{variants}',
+      v_groups := v_groups || jsonb_build_object(v_key, jsonb_set(v_group, '{variants}',
         (v_group -> 'variants') || jsonb_build_array(v_v || jsonb_build_object('id', gen_random_uuid()))));
       if v_v ->> 'sku' is not null then
         v_codes := v_codes || jsonb_build_object(upper(v_v ->> 'sku'), i);
@@ -1058,7 +1058,7 @@ $$;
 -- api.import_batch · command · idempotent. validate checks every row and
 -- writes nothing but the command's own record; commit writes all or nothing
 -- (import_rows_invalid). Customers and suppliers arrive with their modules
--- (M4, M5): after the feature and permission checks, validation_failed
+-- (M3, M5): after the feature and permission checks, validation_failed
 -- (kind: not_supported).
 -- ---------------------------------------------------------------------------
 create function api.import_batch(p jsonb) returns jsonb

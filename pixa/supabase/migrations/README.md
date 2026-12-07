@@ -15,6 +15,15 @@ product). Nothing here is ever applied to v1's live database.
 | `…120600_billing.sql` | `api.billing_apply` and PIXA's own invoices |
 | `…120800_invariants.sql` | `private.invariant_violations()` |
 | `…120900_port.sql` | What the app's port needs: `api.get_clock` and the demo's `demo_unavailable` error |
+| `20261207090000_inventory.sql` | M1's 21 tables and their row level security (costs need `cost.view`), the IMEI registry, the stock ledger, the weighted average (D9), M1's document numbers, `private.invariants_m1()` |
+| `20261207090100_inventory_commands.sql` | M1's catalog and stock commands: categories, products, variants, archiving, `receive_goods`, devices, `adjust_stock` |
+| `20261207090200_stocktakes_imports.sql` | The stocktake's six commands (contracts 3.8) and `import_batch` |
+| `20261207090300_inventory_queries.sql` | M1's 13 queries, and `api.search_global` finding devices and products |
+
+M1 also edits two M0 files a little: `…120500_m0_api.sql` gives
+`create_attachment` an extension point (`private.attachment_entity_exists`),
+and `…120800_invariants.sql` turns `private.invariant_violations()` into a
+dispatcher over each module's `private.invariants_<module>()`.
 
 The demo (its tools, state, personas and seed) is not a migration: it lives in
 `db/pglite/demo.sql` and runs on the demo snapshot only (D21). Production has
