@@ -638,14 +638,22 @@ begin
       'doc_line_id', r.id, 'reason', v_resolved ->> r.id::text,
       'unit_cost', (v_avg ->> r.variant_id::text)::bigint));
     v_value := v_value + r.variance::numeric * (v_avg ->> r.variant_id::text)::bigint;
-    perform private.pool_adjust(r.variant_id, r.variance);
   end loop;
   -- The devices' value, before they move.
   select v_value + coalesce(sum(case when x.to_status = 'written_off' then -1 else 1 end * private.unit_cost_of(d)), 0)
     into v_value
     from jsonb_to_recordset(v_unit_moves) as x(unit_id uuid, to_status text)
     join app.device_units d on d.id = x.unit_id;
+  -- The ledger first (insufficient_stock if sales took what is now missing),
+  -- then the pool.
   v_count := private.post_moves(ctx.shop_id, 'stock_adjustment', v_adjustment, v_moves);
+  for r in
+    select (m.value ->> 'variant_id')::uuid as variant_id, (m.value ->> 'qty')::bigint as qty
+      from jsonb_array_elements(v_moves) m
+     order by 1
+  loop
+    perform private.pool_adjust(r.variant_id, r.qty);
+  end loop;
   v_count := v_count + private.move_units(ctx.shop_id, 'stock_adjustment', v_adjustment, v_unit_moves);
 
   v_no := private.next_inventory_no(ctx.shop_id, 'stock_adjustment');

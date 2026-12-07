@@ -379,7 +379,7 @@ begin
             join app.products pr on pr.id = t.product_id
             join app.variants v on v.product_id = pr.id
            where t.shop_id = ctx.shop_id and t.tac = v_tac and pr.archived_at is null and v.archived_at is null
-           order by 2 collate "und-x-icu", 1
+           order by private.variant_label(pr.name, v.storage, v.color, v.region) collate "und-x-icu", v.id
            limit 10
         ) x), '[]'::jsonb),
     'existing_unit', (
@@ -938,7 +938,7 @@ begin
          where u.shop_id = ctx.shop_id
            and (u.imei1 like private.like_contains(v_q) or u.imei2 like private.like_contains(v_q)
                 or lower(u.serial_no) like private.like_contains(v_q))
-         order by 2, 3 desc, 4
+         order by o1, o2 desc, o3
          limit 10
       ) x;
   end if;
@@ -961,7 +961,7 @@ begin
                 or exists (select 1 from app.variants v
                             where v.product_id = pr.id
                               and (upper(v.sku) = upper(v_q) or upper(v.barcode) = upper(v_q))))
-         order by 2, 3 collate "und-x-icu", 4
+         order by o1, pr.name collate "und-x-icu", pr.id
          limit 10
       ) x;
   end if;

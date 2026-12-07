@@ -1388,11 +1388,19 @@ begin
                'variant_id', r.variant_id, 'branch_id', ctx.branch_id, 'reason', v_reason,
                'unit_cost', (v_avg ->> r.variant_id::text)::bigint) end order by m.ord)
         from jsonb_array_elements(v_moves) with ordinality as m(value, ord));
-    if v_reason not in ('mark_faulty', 'cleared') then
-      perform private.pool_adjust(r.variant_id, r.qty);
-    end if;
   end loop;
+  -- The ledger refuses going below zero first (insufficient_stock), then the
+  -- pool follows what left or came into the shop.
   v_count := private.post_moves(ctx.shop_id, 'stock_adjustment', v_adjustment, v_moves);
+  if v_reason not in ('mark_faulty', 'cleared') then
+    for r in
+      select (l.value ->> 'variant_id')::uuid as variant_id, sum((l.value ->> 'qty_delta')::bigint)::bigint as qty
+        from jsonb_array_elements(v_qty_lines) l
+       group by 1 order by 1
+    loop
+      perform private.pool_adjust(r.variant_id, r.qty);
+    end loop;
+  end if;
   -- Devices.
   v_count := v_count + private.move_units(ctx.shop_id, 'stock_adjustment', v_adjustment, v_unit_moves);
 
