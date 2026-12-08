@@ -102,7 +102,7 @@ export function DevicesScreen() {
     },
     [port, scope],
   );
-  const rows = useCursorRows(key, schema, source);
+  const rows = useCursorRows(key, schema, source, { networkMode: port.networkMode });
   const error = useInventoryErrorText(rows.error);
   const [view] = useTableView(schema);
   const query = queryOf(view.q);

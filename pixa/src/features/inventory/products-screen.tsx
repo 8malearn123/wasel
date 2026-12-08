@@ -139,6 +139,8 @@ export function ProductsScreen() {
   const key: QueryKey = rpcKey('list_products', input, actor);
   const now = port.actor();
   const query = useQuery<ListedProduct[], PixaError>({
+    // The demo's adapter needs no network, the server's does (Adapter.networkMode).
+    networkMode: port.networkMode,
     queryKey: key,
     queryFn: async () => {
       const items: ListedProduct[] = [];
