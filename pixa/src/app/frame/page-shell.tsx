@@ -34,9 +34,18 @@ export function PageShell({ variant, exitTo }: { variant: 'standard' | 'fullscre
 
   const tabs = tabLinks(screen.section, access);
   const sectionTitle = t(sectionScreen(screen.section).title);
-  const body = screen.feature === undefined ? <Outlet /> : <AddonGate feature={screen.feature}><Outlet /></AddonGate>;
+  // A record's page has no title of the frame's: the gate's message is then the page's h1.
+  const body =
+    screen.feature === undefined ? (
+      <Outlet />
+    ) : (
+      <AddonGate feature={screen.feature} headingLevel={screen.recordPage ? 1 : 2}>
+        <Outlet />
+      </AddonGate>
+    );
   const sectionTabs = tabs.length > 0 ? <SectionTabs links={tabs} current={screen} label={sectionTitle} /> : null;
 
+  if (screen.recordPage && variant === 'standard') return <RecordPage>{body}</RecordPage>;
   return variant === 'fullscreen' ? (
     <FullscreenPage screen={screen} title={title} exitTo={exitTo} tabs={sectionTabs}>
       {body}
@@ -56,6 +65,19 @@ function StandardPage({ title, tabs, children }: { title: string; tabs: ReactNod
       <PageHeader title={title} className="py-2" />
       {tabs}
       <div className="flex flex-col gap-6 pt-2">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * A record's page (ScreenDef.recordPage): the screen draws its own header,
+ * named by the record, with the way back to its list, and names the tab.
+ */
+function RecordPage({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-4 pt-4 lg:pt-6">
+      <ReadOnlyNotice />
+      <div className="flex flex-col gap-6">{children}</div>
     </div>
   );
 }

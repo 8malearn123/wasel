@@ -59,6 +59,9 @@ async function compileEngine(): Promise<WebAssembly.Module> {
 
 async function gunzip(url: string): Promise<Blob> {
   const response = await fetchOk(url);
+  // Vite's dev server sends a .gz file as gzip-encoded (sirv), and the
+  // browser has already gunzipped it: gunzipping again failed the demo there.
+  if (response.headers.get('content-encoding') === 'gzip') return await response.blob();
   return await new Response(response.body?.pipeThrough(new DecompressionStream('gzip'))).blob();
 }
 

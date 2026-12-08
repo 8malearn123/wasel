@@ -132,6 +132,8 @@ export const ar = {
       invoice: 'الفاتورة',
       customer: 'العميل',
       ticket: 'التذكرة',
+      product: 'الصنف',
+      receipt: 'سند الاستلام',
     },
   },
 
@@ -1076,6 +1078,12 @@ export const ar = {
       /** To the owner, on an add-on they never had, in read-only mode: add_addon waits for the payment. */
       addAfterRenew: 'تُضاف بعد دفع الاشتراك.',
     },
+
+    /** ChipInput: a few short values typed one after another. */
+    chips: {
+      remove: 'احذف «{value}»',
+      suggestions: 'اقتراحات {label}',
+    },
   },
 
   /**
@@ -1111,6 +1119,459 @@ export const ar = {
     trade_in: 'جهاز الاستبدال',
     stock_adjustment: 'تسوية المخزون',
     expense: 'المصروف',
+    variant: 'الخيار',
+    category: 'التصنيف',
+    goods_receipt: 'سند الاستلام',
+    stocktake: 'الجرد',
+    supplier: 'المورد',
+  },
+
+  /**
+   * المخزون (M1): the catalog, the devices and their lifeline. A product is
+   * «صنف»; its variants are «خيارات», as Saudi merchants know them from their
+   * online stores; «النوع» is the product's kind (device, accessory…).
+   */
+  inventory: {
+    /** A product's kind (create_product.kind). */
+    kinds: {
+      device: 'جهاز',
+      accessory: 'إكسسوار',
+      part: 'قطعة غيار',
+      service: 'خدمة',
+    },
+    /** The kind filter's chips, a group of products each. */
+    kindGroups: {
+      device: 'أجهزة',
+      accessory: 'إكسسوارات',
+      part: 'قطع غيار',
+      service: 'خدمات',
+    },
+    /** How a product's stock is kept (create_product.tracking). */
+    tracking: {
+      serialized: 'كل قطعة برقمها',
+      quantity: 'بالعدد',
+      none: 'بلا مخزون',
+    },
+    /** What each device of an option is known by (Variant.identity). */
+    identity: {
+      imei: 'رقم IMEI واحد',
+      imei_dual: 'رقما IMEI',
+      serial: 'رقم تسلسلي',
+      none: 'بلا رقم',
+    },
+    /** A device's condition (UnitSummary.condition). */
+    conditions: {
+      new: 'جديد',
+      open_box: 'مفتوح الكرتون',
+      used: 'مستعمل',
+      refurbished: 'مجدَّد',
+    },
+    /** An option's VAT, by ZATCA's codes (Variant.tax_category). */
+    taxCategories: {
+      S: 'خاضع للضريبة',
+      Z: 'بنسبة صفر',
+      E: 'معفى من الضريبة',
+      O: 'خارج نطاق الضريبة',
+    },
+    /** How a device came to the shop (get_unit: unit.acquisition). */
+    acquisitions: {
+      purchase: 'شراء',
+      opening_balance: 'رصيد افتتاحي',
+      trade_in: 'استبدال من عميل',
+    },
+    /** Why stock moved, by the adjustment's reason (contracts adjust_stock). */
+    reasons: {
+      damaged: 'تالف',
+      lost: 'مفقود',
+      stolen: 'مسروق',
+      found: 'عُثر عليه',
+      correction: 'تصحيح',
+      internal_use: 'للاستعمال في المحل',
+      mark_faulty: 'معيب',
+      cleared: 'سليم بعد الفحص',
+      stocktake: 'الجرد',
+    },
+
+    /** Words for what the database's errors name by a code (contracts 2.4), never the code itself. */
+    errorWords: {
+      /** A field this screen does not name. */
+      field: 'هذا الحقل',
+      archived: 'مؤرشف',
+      /** A state this version does not name. */
+      state: 'حالته الآن',
+      actions: {
+        create_product: 'إضافة الصنف',
+        update_product: 'تعديل الصنف',
+        save_variant: 'حفظ الخيار',
+        archive_catalog_item: 'الأرشفة',
+        save_category: 'حفظ التصنيف',
+        update_unit: 'تعديل الجهاز',
+        correct_unit_imei: 'تصحيح الـIMEI',
+        other: 'هذا',
+      },
+    },
+
+    /** «الأصناف» (screens.inventory.products). */
+    products: {
+      /** Opens the new product's sheet (productForm.create). */
+      add: 'أضف صنفًا',
+      /** Opens the categories' sheet. */
+      categories: 'التصنيفات',
+      search: 'ابحث في الأصناف',
+      searchPlaceholder: 'الاسم، أو العلامة، أو الموديل، أو الرمز، أو الباركود',
+      columns: {
+        name: 'الصنف',
+        category: 'التصنيف',
+        kind: 'النوع',
+        options: 'الخيارات',
+        stock: 'المخزون',
+        price: 'السعر',
+      },
+      filters: {
+        kind: 'النوع',
+        category: 'التصنيف',
+        /** Stock as of one branch, or the shop's (list_products). */
+        stockIn: 'المخزون في',
+        allBranches: 'كل الفروع',
+        show: 'العرض',
+        current: 'القائمة',
+        archived: 'المؤرشفة',
+      },
+      /** Before the lowest of a product's prices, when its options differ. */
+      priceFrom: 'من',
+      archived: 'مؤرشف',
+      noCategory: 'بلا تصنيف',
+      empty: {
+        title: 'لا أصناف بعد',
+        description: 'أضف أول صنف بخياراته وأسعاره، ثم استلم مخزونه.',
+      },
+      optionCount: pluralAr({
+        zero: 'بلا خيارات',
+        one: 'خيار واحد',
+        two: 'خياران',
+        few: '{count} خيارات',
+        many: '{count} خيارًا',
+        other: '{count} خيار',
+      }),
+    },
+
+    /** A product's page (screens.pages.product). */
+    product: {
+      /** Opens the product's sheet. */
+      edit: 'عدّل الصنف',
+      archive: { label: 'أرشف الصنف', done: 'أُرشف الصنف' },
+      restore: { label: 'أعد الصنف إلى القائمة', done: 'أُعيد الصنف إلى القائمة' },
+      archiveConfirm: {
+        title: 'أرشف «{name}»؟',
+        description: 'يختفي من القوائم والبيع والاستلام، وتبقى مستنداته وسيرة أجهزته. وتعيده متى شئت.',
+      },
+      archivedNotice: 'هذا الصنف مؤرشف: لا يُباع ولا يُستلم حتى تعيده إلى القائمة.',
+      /** Stock on hand in every branch: «12 جهازًا في المخزون». */
+      inStock: '{stock} في المخزون',
+      options: 'الخيارات',
+      /** Opens the sheet that adds options (addOptions). */
+      addOptions: 'أضف خيارات',
+      details: 'التفاصيل',
+      fields: {
+        kind: 'النوع',
+        brand: 'العلامة',
+        model: 'الموديل',
+        category: 'التصنيف',
+        tracking: 'التتبع',
+        warranty: 'الضمان',
+        tac: 'رموز الطراز (TAC)',
+      },
+      warrantyMonths: pluralAr({
+        zero: 'بلا ضمان',
+        one: 'شهر واحد',
+        two: 'شهران',
+        few: '{count} أشهر',
+        many: '{count} شهرًا',
+        other: '{count} شهر',
+      }),
+      /** An option with no color, storage or region: the product's one option. */
+      onlyOption: 'الخيار الوحيد',
+      columns: {
+        option: 'الخيار',
+        sku: 'الرمز',
+        barcode: 'الباركود',
+        price: 'السعر',
+        cost: 'التكلفة',
+      },
+      /** One branch's stock, on a phone's row: «فرع العليا: 4». */
+      branchStock: '{branch}: {count}',
+    },
+
+    /** An option's sheet, from the product's page. */
+    option: {
+      save: { label: 'احفظ الخيار', done: 'حُفظ الخيار' },
+      archive: { label: 'أرشف الخيار', done: 'أُرشف الخيار' },
+      restore: { label: 'أعد الخيار', done: 'أُعيد الخيار' },
+      archiveConfirm: {
+        title: 'أرشف «{label}»؟',
+        description: 'لا يُباع ولا يُستلم بعدها، ويبقى في سجلات الصنف. وتعيده متى شئت.',
+      },
+      archived: 'مؤرشف',
+      stock: 'المخزون',
+      buckets: {
+        onHand: 'في المخزون',
+        reserved: 'محجوز',
+        faulty: 'معيب',
+        inTransit: 'قيد التحويل',
+      },
+      priceHistory: 'سجل الأسعار',
+      reorderInvalid: 'اكتب عددًا صحيحًا من 0 إلى مليون، أو اتركه فارغًا.',
+      /** Who set a price, and when: «نورة، 3 ديسمبر 2026». */
+      priceSet: '{by}، {when}',
+      fields: {
+        color: 'اللون',
+        storage: 'السعة',
+        region: 'المنطقة',
+        sku: 'الرمز (SKU)',
+        barcode: 'الباركود',
+        price: 'السعر',
+        cost: 'متوسط التكلفة',
+        tax: 'الضريبة',
+        reorderPoint: 'حد إعادة الطلب',
+        identity: 'رقم الجهاز',
+      },
+      hints: {
+        price: 'يسري على ما يُباع بعد الحفظ.',
+        region: 'إن اختلف الطراز بين البلدان.',
+        barcode: 'كما على العلبة، ليُمسح عند البيع.',
+        reorderPoint: 'ينبّهك PIXA حين يقل المخزون عنه.',
+      },
+    },
+
+    /** A new product, and a product's own fields. */
+    productForm: {
+      createTitle: 'صنف جديد',
+      editTitle: 'عدّل الصنف',
+      create: { label: 'أضف الصنف', done: 'أُضيف الصنف «{name}»' },
+      save: { label: 'احفظ الصنف', done: 'حُفظ الصنف' },
+      kind: 'النوع',
+      name: 'الاسم',
+      nameHint: 'كما يعرفه عملاؤك: «iPhone 16 Pro».',
+      brand: 'العلامة',
+      model: 'الموديل',
+      category: 'التصنيف',
+      noCategory: 'بلا تصنيف',
+      tracking: 'التتبع',
+      trackingHint: '«كل قطعة برقمها» للقطع الغالية التي لكل منها رقم تسلسلي.',
+      identity: 'رقم الجهاز',
+      identityHint: 'الجوال بشريحتين له رقما IMEI، فيُمسح كلاهما عند الاستلام.',
+      warranty: 'الضمان بالأشهر',
+      tac: 'رموز الطراز (TAC)',
+      tacHint: 'أول 8 أرقام من الـIMEI: يقترح PIXA هذا الصنف عند مسح جهاز يبدأ بها.',
+      options: 'الخيارات',
+      optionsHint: 'لكل لون وسعة خيار بسعره: اكتب الألوان والسعات، ثم سعر كل سعة.',
+      colors: 'الألوان',
+      colorsPlaceholder: 'أسود',
+      storages: 'السعات',
+      storagesPlaceholder: '256GB',
+      price: 'السعر',
+      /** The price of every option of one storage. */
+      priceOf: 'سعر {storage}',
+      sku: 'الرمز (SKU)',
+      barcode: 'الباركود',
+      /** The options it will add, each removable. */
+      preview: 'ستُضاف هذه الخيارات',
+      removeOption: 'احذف «{label}»',
+      restoreRemoved: pluralAr({
+        zero: 'لا محذوف',
+        one: 'أعد الخيار المحذوف',
+        two: 'أعد الخيارين المحذوفين',
+        few: 'أعد الخيارات المحذوفة ({count})',
+        many: 'أعد الخيارات المحذوفة ({count})',
+        other: 'أعد الخيارات المحذوفة ({count})',
+      }),
+      /** An option the product has already, left out. */
+      exists: 'موجود',
+      errors: {
+        nameRequired: 'اكتب اسم الصنف.',
+        priceRequired: 'اكتب السعر.',
+        priceInvalid: 'اكتب السعر بالأرقام، مثل 3499 أو 3499.50.',
+        priceOver: 'السعر أكثر من الحد، وهو {max} ريال.',
+        noOptions: 'أبقِ خيارًا واحدًا على الأقل.',
+        tooMany: 'مئة خيار على الأكثر في الصنف الواحد، وهنا {count}.',
+        tacInvalid: 'رمز الطراز 8 أرقام، و«{value}» ليس كذلك.',
+        warrantyInvalid: 'الضمان من 0 إلى 120 شهرًا.',
+        duplicate: 'خياران بالصفات نفسها: «{label}».',
+        codeFormat: 'بلا مسافات، و64 حرفًا على الأكثر.',
+      },
+    },
+
+    /** Options added to a product that has some. */
+    addOptions: {
+      title: 'أضف خيارات',
+      submit: {
+        label: 'أضف الخيارات',
+        done: pluralAr({
+          zero: 'لم يُضف خيار',
+          one: 'أُضيف خيار واحد',
+          two: 'أُضيف خياران',
+          few: 'أُضيفت {count} خيارات',
+          many: 'أُضيف {count} خيارًا',
+          other: 'أُضيف {count} خيار',
+        }),
+      },
+      nothingNew: 'كل هذه الخيارات في الصنف من قبل.',
+      /** After a failure part of the way: the rest stays in the sheet, to send again. */
+      partly: 'أُضيف {done} من {total}، وبقي الباقي هنا.',
+    },
+
+    /** The categories' sheet (save_category, archive_catalog_item). */
+    categories: {
+      title: 'التصنيفات',
+      description: 'رتّب الأصناف في شجرة: «جوالات»، وتحته «آيفون».',
+      new: 'تصنيف جديد',
+      name: 'الاسم',
+      parent: 'تحت',
+      topLevel: 'في الأعلى',
+      add: { label: 'أضف التصنيف', done: 'أُضيف التصنيف «{name}»' },
+      save: { label: 'احفظ التصنيف', done: 'حُفظ التصنيف' },
+      edit: 'عدّل «{name}»',
+      archive: { label: 'أرشف «{name}»', done: 'أُرشف التصنيف «{name}»' },
+      restore: { label: 'أعد «{name}»', done: 'أُعيد التصنيف «{name}»' },
+      show: 'العرض',
+      current: 'القائمة',
+      archived: 'المؤرشفة',
+      empty: 'لا تصنيفات بعد. أضف أولها أعلاه.',
+      emptyArchived: 'لا تصنيفات مؤرشفة.',
+      nameRequired: 'اكتب اسم التصنيف.',
+      cycle: 'لا يكون التصنيف تحت نفسه، ولا تحت ما تحته.',
+    },
+
+    /** «الأجهزة» (screens.inventory.devices). */
+    devices: {
+      search: 'ابحث في الأجهزة',
+      searchPlaceholder: 'IMEI أو الرقم التسلسلي',
+      /** The search runs from 4 digits (list_units). */
+      shortQuery: 'اكتب 4 أرقام أو أكثر من الـIMEI أو الرقم التسلسلي.',
+      columns: {
+        number: 'الرقم',
+        device: 'الجهاز',
+        status: 'الحالة',
+        branch: 'الفرع',
+        received: 'الاستلام',
+        price: 'السعر',
+        cost: 'التكلفة',
+      },
+      filters: {
+        status: 'الحالة',
+        branch: 'الفرع',
+        allBranches: 'كل الفروع',
+        condition: 'جديد أو مستعمل',
+        anyCondition: 'الكل',
+      },
+      empty: {
+        title: 'لا أجهزة بعد',
+        description: 'الأجهزة تدخل المخزون بالاستلام، كل جهاز برقمه.',
+      },
+      serial: 'الرقم التسلسلي {serial}',
+    },
+
+    /** A device's page (screens.pages.device), and its lifeline (screens.pages.deviceHistory). */
+    unit: {
+      conditionGrade: '{condition}، الدرجة {grade}',
+      in: 'في {branch}',
+      price: 'سعر البيع',
+      /** The price of a device that has left the shop: what it was listed at. */
+      listedPrice: 'السعر المعروض',
+      /** Under a sold device's listed price: it may have sold for less. */
+      soldPriceOn: 'سعر بيعه في فاتورته',
+      cost: 'التكلفة',
+      /** Under the cost of a new device: its option's average (D9). */
+      costOfNew: 'متوسط تكلفة خياره',
+      /** Under the cost of any other: what this one cost. */
+      costOfOwn: 'تكلفة هذا الجهاز بعينه',
+      numbers: 'أرقام الجهاز',
+      imei1: 'IMEI',
+      imei2: 'IMEI الثاني',
+      serial: 'الرقم التسلسلي',
+      details: 'التفاصيل',
+      fields: {
+        product: 'الصنف',
+        condition: 'جديد أو مستعمل',
+        grade: 'الدرجة',
+        battery: 'صحة البطارية',
+        acquisition: 'مصدره',
+        received: 'استُلم',
+        supplierWarranty: 'ضمان المورد حتى',
+        customerWarranty: 'ضمان العميل حتى',
+        notes: 'ملاحظات',
+      },
+      /** Opens the device's sheet (unitEdit). */
+      edit: 'عدّل الجهاز',
+      /** Opens the IMEI's correction (imeiFix). */
+      correct: 'صحّح الـIMEI',
+      /** correct_unit_imei runs in the device's branch only. */
+      correctInBranch: 'يُصحَّح الرقم في فرع الجهاز: انتقل إلى {branch} لتصحيحه.',
+      /** Each event of the lifeline: one word on the track, and a title in the list. */
+      events: {
+        received: { label: 'استلام', title: 'استُلم في {branch}' },
+        updated: { label: 'تعديل', title: 'عُدّلت صفاته' },
+        imeiCorrected: { label: 'تصحيح', title: 'صُحّح رقمه' },
+        markedFaulty: { label: 'عطل', title: 'سُجّل معيبًا في {branch}' },
+        cleared: { label: 'فحص', title: 'عاد سليمًا إلى المخزون في {branch}' },
+        writtenOff: { label: 'شطب', title: 'شُطب من المخزون في {branch}' },
+        found: { label: 'عثور', title: 'عُثر عليه في {branch}' },
+        sold: { label: 'بيع', title: 'بِيع في {branch}' },
+        /** A kind of event this version does not know: what it became. */
+        other: { label: 'تغيّر', title: 'صار «{status}» في {branch}' },
+      },
+      /** The hollow step, while the device is the shop's to sell. */
+      next: { label: 'بيع', title: 'البيع', detail: 'لم يُبع بعد' },
+      by: 'بواسطة {name}',
+      reason: 'السبب: {reason}',
+      priceChange: 'السعر من {from} إلى {to}',
+      gradeChange: 'الدرجة من {from} إلى {to}',
+      numberChange: 'كان {before}، وصار {after}',
+      /** A price or grade that was empty. */
+      noValue: 'بلا',
+      /** A device without a price of its own, in a price change: it sells at its option's. */
+      optionPrice: 'سعر خياره',
+      acquisitionCost: 'تكلفة الشراء',
+      documents: {
+        goods_receipt: 'سند الاستلام {no}',
+        stock_adjustment: 'تسوية المخزون {no}',
+        sale: 'الفاتورة {no}',
+        other: 'المستند {no}',
+      },
+      /** A document of a branch the member does not work in (D32): shown, not opened. */
+      otherBranch: 'في {branch}، وليس من فروعك، فلا يُفتح من هنا.',
+    },
+
+    /** update_unit's sheet. */
+    unitEdit: {
+      title: 'عدّل الجهاز',
+      save: { label: 'احفظ', done: 'حُفظت صفات الجهاز' },
+      grade: 'الدرجة',
+      gradeHint: 'كما تصنّف الأجهزة في محلك: A أو B أو C.',
+      price: 'سعر البيع',
+      newPrice: 'سعر الجهاز الجديد سعر خياره، ويُعدَّل من صفحة الصنف.',
+      priceHint: 'اتركه فارغًا ليُباع بسعر خياره.',
+      battery: 'صحة البطارية (%)',
+      batteryInvalid: 'صحة البطارية من 0 إلى 100.',
+      supplierWarranty: 'ضمان المورد حتى',
+      notes: 'ملاحظات',
+    },
+
+    /** correct_unit_imei's sheet, with check_imei as the number is typed. */
+    imeiFix: {
+      title: 'صحّح الـIMEI',
+      description: 'لرقم أُدخل خطأ عند الاستلام. ويبقى الرقم القديم في سيرة الجهاز.',
+      submit: { label: 'صحّح الـIMEI', done: 'صُحّح الـIMEI' },
+      reason: 'السبب',
+      reasonHint: 'ما الذي حدث: «خطأ في المسح عند الاستلام».',
+      imeiHint: '15 رقمًا، كما على العلبة أو بطلب ‎*#06#‎ على الجهاز.',
+      checking: 'نفحص الرقم…',
+      valid: 'رقم صحيح، وغير مسجل لجهاز آخر.',
+      taken: 'هذا الرقم مسجل لجهاز آخر في محلك.',
+      openTaken: 'افتح ذلك الجهاز',
+      same: 'هذا رقمه الآن.',
+      unchanged: 'لم يتغير شيء: اكتب الرقم الصحيح.',
+    },
   },
 
   /**

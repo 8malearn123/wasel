@@ -151,7 +151,7 @@ describe('LifeLine', () => {
   ];
 
   it('reads as a list that ends with the next step, and hides the track from screen readers', () => {
-    const { container } = render(<LifeLine events={events} next={{ label: 'بيع', title: 'البيع', detail: 'لم يُبع بعد' }} />);
+    const { container } = renderWithDesign(<LifeLine events={events} next={{ label: 'بيع', title: 'البيع', detail: 'لم يُبع بعد' }} />);
     const items = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
       'شراء من عميل12 نوفمبرسجّله فهد',
@@ -164,7 +164,7 @@ describe('LifeLine', () => {
   });
 
   it('draws one square per step: filled for what happened, hollow for what is next', () => {
-    const { container } = render(<LifeLine events={events} next={{ label: 'بيع', title: 'البيع' }} />);
+    const { container } = renderWithDesign(<LifeLine events={events} next={{ label: 'بيع', title: 'البيع' }} />);
     const squares = [...container.querySelectorAll('.rounded-pixel')];
     const hollow = squares.filter((square) => square.classList.contains('border-2'));
     expect(squares).toHaveLength(6); // 3 on the track, 3 in the list
@@ -172,8 +172,23 @@ describe('LifeLine', () => {
   });
 
   it('ends at the last event once the device is sold', () => {
-    render(<LifeLine events={events} />);
+    renderWithDesign(<LifeLine events={events} />);
     expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('keeps a long life’s track to seven steps: the first, «+n», and the last ones; the list keeps them all', () => {
+    const long = Array.from({ length: 10 }, (_, index) => ({
+      id: String(index),
+      label: `حدث ${index + 1}`,
+      title: `الحدث ${index + 1}`,
+      date: '1 ديسمبر',
+    }));
+    const { container } = renderWithDesign(<LifeLine events={long} next={{ label: 'بيع', title: 'البيع' }} />);
+    const track = container.querySelector('[data-slot="lifeline-track"]');
+    // 11 steps: the first, +5, then events 7 to 10 and the sale.
+    expect(track?.children).toHaveLength(7);
+    expect(track?.textContent).toBe('حدث 1+5\u00a0حدث 7حدث 8حدث 9حدث 10بيع');
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(11);
   });
 });
 

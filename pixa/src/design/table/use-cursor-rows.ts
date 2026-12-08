@@ -24,6 +24,8 @@ export interface CursorRows<T> {
   data: T[];
   /** For DataTable's `status`. */
   status: 'loading' | 'error' | 'ready';
+  /** Why the first page failed, for the screen to say in its words (DataTable's `error`); null otherwise. */
+  error: Error | null;
   /** For DataTable's `server`. */
   server: DataTableServer;
   /** Loads the first page again (after an error). */
@@ -78,6 +80,7 @@ export function useCursorRows<T>(
   return {
     data,
     status: query.isPending ? 'loading' : query.isError && !failedMore ? 'error' : 'ready',
+    error: query.isError && !failedMore ? query.error : null,
     server: {
       hasMore: query.hasNextPage,
       loadingMore: query.isFetchingNextPage,

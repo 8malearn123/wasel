@@ -36,6 +36,7 @@ export interface DesignStrings {
   numPad: NumPadStrings;
   scan: ScanStrings;
   access: AccessStrings;
+  chips: ChipStrings;
 }
 
 export interface DesignFormat {
@@ -122,6 +123,15 @@ export interface ScanStrings {
   imeiInvalid: string;
   /** And what to check. */
   imeiInvalidFix: string;
+}
+
+export interface ChipStrings {
+  /** The button beside the field: «أضف». */
+  add: string;
+  /** A chip's remove button: «احذف «أسود»». */
+  remove: (value: string) => string;
+  /** The suggestions' group, from the values' name: «اقتراحات السعات». */
+  suggestions: (label: string) => string;
 }
 
 export interface AccessStrings {

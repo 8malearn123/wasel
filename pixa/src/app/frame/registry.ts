@@ -106,6 +106,13 @@ export interface ScreenDef {
   /** `fullscreen`: no sidebar and no tab bar, one way out (ia.md rule 6). */
   layout?: 'fullscreen';
   /**
+   * A record's page (a device, a product): the screen draws its own
+   * PageHeader, titled by the record («iPhone 15 Pro») with the way back to
+   * its list, and names the browser's tab (useDocumentTitle). The frame
+   * draws no title and no section tabs around it.
+   */
+  recordPage?: true;
+  /**
    * A page named by its address: an add-on's page is the add-on's name.
    * Null when the address names nothing, which is then not found.
    */
@@ -173,8 +180,28 @@ export const screens: readonly ScreenDef[] = [
 
   // المخزون. التحويلات with «فرع إضافي».
   { id: 'inventory', path: '/inventory', title: 'nav.inventory', section: 'inventory', kind: 'section', icon: Package, index: 'first-tab' },
-  { id: 'inventory.products', path: '/inventory/products', title: 'screens.inventory.products', section: 'inventory', kind: 'tab', icon: Package, anyOf: ['catalog.view'], feature: 'inventory' },
-  { id: 'inventory.devices', path: '/inventory/devices', title: 'screens.inventory.devices', section: 'inventory', kind: 'tab', icon: Smartphone, anyOf: ['inventory.view'], feature: 'inventory' },
+  {
+    id: 'inventory.products',
+    path: '/inventory/products',
+    title: 'screens.inventory.products',
+    section: 'inventory',
+    kind: 'tab',
+    icon: Package,
+    anyOf: ['catalog.view'],
+    feature: 'inventory',
+    load: async () => (await import('@/features/inventory/products-screen')).ProductsScreen,
+  },
+  {
+    id: 'inventory.devices',
+    path: '/inventory/devices',
+    title: 'screens.inventory.devices',
+    section: 'inventory',
+    kind: 'tab',
+    icon: Smartphone,
+    anyOf: ['inventory.view'],
+    feature: 'inventory',
+    load: async () => (await import('@/features/inventory/devices-screen')).DevicesScreen,
+  },
   {
     id: 'inventory.receiving',
     path: '/inventory/receiving',
@@ -198,7 +225,32 @@ export const screens: readonly ScreenDef[] = [
     feature: 'purchasing',
   },
   { id: 'inventory.transfers', path: '/inventory/transfers', title: 'screens.inventory.transfers', section: 'inventory', kind: 'tab', icon: Boxes, anyOf: TRANSFERS, feature: 'transfers' },
-  { id: 'inventory.unit', path: '/inventory/units/:id', title: 'screens.pages.device', section: 'inventory', kind: 'page', icon: Smartphone, anyOf: ['inventory.view'], feature: 'inventory' },
+  {
+    id: 'inventory.unit',
+    path: '/inventory/units/:id',
+    title: 'screens.pages.device',
+    section: 'inventory',
+    kind: 'page',
+    icon: Smartphone,
+    anyOf: ['inventory.view'],
+    feature: 'inventory',
+    recordPage: true,
+    load: async () => (await import('@/features/inventory/unit-screen')).UnitScreen,
+  },
+  {
+    id: 'inventory.product',
+    path: '/inventory/products/:id',
+    title: 'screens.pages.product',
+    section: 'inventory',
+    kind: 'page',
+    icon: Package,
+    anyOf: ['catalog.view'],
+    feature: 'inventory',
+    recordPage: true,
+    load: async () => (await import('@/features/inventory/product-screen')).ProductScreen,
+  },
+  // A goods receipt, from a device's lifeline. Its screen comes with receiving (M1, the second PR).
+  { id: 'inventory.receipt', path: '/inventory/receiving/:id', title: 'screens.pages.receipt', section: 'inventory', kind: 'page', icon: PackagePlus, anyOf: ['inventory.view'], feature: 'inventory' },
 
   // العملاء. الولاء والحملات with «الولاء والتسويق».
   { id: 'customers', path: '/customers', title: 'nav.customers', section: 'customers', kind: 'section', icon: Users, anyOf: ['customers.view'], feature: 'customers' },

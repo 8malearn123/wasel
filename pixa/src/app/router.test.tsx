@@ -25,6 +25,9 @@ function renderAt(url: string, basename = toRouterBasename('/v2/')) {
 
 const NOT_FOUND = 'الصفحة غير موجودة';
 
+/** «الأصناف» is M1's screen, its code a chunk of its own: on a busy machine it arrives after the usual second, and the test's five. */
+const PRODUCTS_LOAD = { timeout: 5000 };
+
 afterEach(async () => {
   await act(() => setLanguage('ar'));
   startOn();
@@ -56,9 +59,9 @@ describe('router', () => {
 
   it('leads a section’s address to its first tab', async () => {
     const router = renderAt('/v2/inventory');
-    expect(await screen.findByRole('heading', { level: 1, name: 'الأصناف' })).toBeDefined();
+    expect(await screen.findByRole('heading', { level: 1, name: 'الأصناف' }, PRODUCTS_LOAD)).toBeDefined();
     expect(router.state.location.pathname).toBe('/v2/inventory/products');
-  });
+  }, 15_000);
 
   it('says a screen is not the member’s, with the way back to where they start', async () => {
     startOn({ as: 'cashier' });
@@ -146,16 +149,16 @@ describe('the session under the frame', () => {
 
   it('names who is acting, as what, in which shop, at the foot of «المزيد»', async () => {
     renderAt('/v2/inventory/products');
-    await screen.findByRole('heading', { level: 1, name: 'الأصناف' });
+    await screen.findByRole('heading', { level: 1, name: 'الأصناف' }, PRODUCTS_LOAD);
     fireEvent.click(screen.getByRole('button', { name: 'المزيد' }));
     const more = await screen.findByRole('dialog', { name: 'المزيد' });
     expect(within(more).getByText('عبدالله')).toBeDefined();
     expect(within(more).getByText('مالك · النخبة للجوالات')).toBeDefined();
-  });
+  }, 15_000);
 
   it('acts as the cashier from the demo’s toolbar, and opens where the cashier starts', async () => {
     const router = renderAt('/v2/inventory/products');
-    await screen.findByRole('heading', { level: 1, name: 'الأصناف' });
+    await screen.findByRole('heading', { level: 1, name: 'الأصناف' }, PRODUCTS_LOAD);
     // The toolbar says who the demo acts as, the one now ticked.
     fireEvent.click(await roleMenu('مالك'));
     const owner = await screen.findByRole('menuitemradio', { name: 'جرّب كمالك' });
@@ -165,7 +168,7 @@ describe('the session under the frame', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'البيع' })).toBeDefined();
     expect(router.state.location.pathname).toBe('/v2/sell');
     expect(screen.getByText('تجرّب الآن ككاشير')).toBeDefined();
-  });
+  }, 15_000);
 
   it('never shows the cashier the owner’s screen they cannot open, and gives them their own way out of selling', async () => {
     const router = renderAt('/v2/reports/vat');

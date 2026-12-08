@@ -24,6 +24,8 @@ import {
   LifeLine,
   Money,
   MoneySurface,
+  Notice,
+  Panel as RecordPanel,
   Spinner,
   StatGroup,
   StatTile,
@@ -205,6 +207,50 @@ function PageParts() {
   );
 }
 
+function RecordParts() {
+  return (
+    <GallerySection
+      id="record"
+      title="أقسام السجل والتنبيهات"
+      description="صفحة السجل (جهاز، صنف، فاتورة) أقسام على لوحات: لكل قسم عنوانه وأفعاله. والتنبيه رسالة داخل الصفحة أو الورقة بلون حالته."
+    >
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <RecordPanel title="التفاصيل" actions={<Button icon={<Pencil />}>عدّل</Button>}>
+          <dl className="flex flex-col">
+            <div className="flex min-h-11 items-center justify-between gap-4 border-b border-line py-2">
+              <dt className="text-13 text-ink-2">جديد أو مستعمل</dt>
+              <dd className="text-15 text-ink">مستعمل، الدرجة A</dd>
+            </div>
+            <div className="flex min-h-11 items-center justify-between gap-4 py-2">
+              <dt className="text-13 text-ink-2">صحة البطارية</dt>
+              <dd className="text-15 text-ink">87%</dd>
+            </div>
+          </dl>
+          <Caption>
+            Panel قسم باسم عنوانه لقارئ الشاشة (<Code>h2</Code>، و<Code>headingLevel=&#123;3&#125;</Code> داخل قسم آخر)، وأفعاله في نهاية
+            سطر العنوان.
+          </Caption>
+        </RecordPanel>
+        <Panel title="Notice">
+          <Notice title="يُصحَّح الرقم في فرع الجهاز: انتقل إلى فرع الملز لتصحيحه." />
+          <Notice tone="wait" title="هذا الصنف مؤرشف." description="لا يظهر في البيع ولا في الاستلام حتى تعيده." />
+          <Notice
+            tone="bad"
+            alert
+            title="عدّل شخص آخر هذا السجل قبلك."
+            description="حدّث الصفحة وأعد التعديل."
+            action={<Button icon={<RotateCw />}>حدّث</Button>}
+          />
+          <Caption>
+            <Code>neutral</Code> لما يُعرف قبل الفعل، و<Code>wait</Code> لما يوقف الصفحة، و<Code>bad</Code> لما فشل بعد فعل، مع{' '}
+            <Code>alert</Code> فيُقرأ فور ظهوره. أخطاء الصفحة نفسها لـErrorState، وأخطاء الحقل لـField.
+          </Caption>
+        </Panel>
+      </div>
+    </GallerySection>
+  );
+}
+
 const life: readonly LifeLineEvent[] = [
   {
     id: 'buy',
@@ -270,6 +316,16 @@ function DeviceLife() {
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Panel title="iPhone 15 Pro، مستعمل">
           <LifeLine events={life} next={{ label: 'بيع', title: 'البيع', detail: 'لم يُبع بعد' }} />
+        </Panel>
+        <Panel title="حياة طويلة">
+          <LifeLine
+            events={[
+              ...life,
+              ...life.map((event) => ({ ...event, id: `${event.id}-again`, date: '2 ديسمبر', dateTime: '2026-12-02' })),
+            ]}
+            next={{ label: 'بيع', title: 'البيع', detail: 'لم يُبع بعد' }}
+          />
+          <Caption>أكثر من 7 خطوات: المسار يرسم الأولى، ثم «+n»، ثم الأخيرة. والقائمة تحته فيها كل حدث.</Caption>
         </Panel>
         <Panel title="بعد البيع">
           <LifeLine
@@ -379,6 +435,7 @@ export function SurfacesDemo() {
     <>
       <MoneySurfaces />
       <PageParts />
+      <RecordParts />
       <DeviceLife />
       <FloatingLayers />
     </>

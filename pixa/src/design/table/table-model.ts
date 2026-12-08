@@ -44,6 +44,11 @@ const filterSearch: FilterFn<TableFeatures, RowData> = (row, columnId, query: st
 const filterOneOf: FilterFn<TableFeatures, RowData> = (row, columnId, values: readonly string[]) =>
   values.includes(String(row.getValue(columnId)));
 
+/** One of the row's values (TableColumn.filterValues) is one of the picked values. */
+function filterAnyOf<T extends RowData>(valuesOf: (row: T) => readonly string[]): FilterFn<TableModelFeatures, T> {
+  return (row, _columnId, picked: readonly string[]) => valuesOf(row.original).some((value) => picked.includes(value));
+}
+
 /** The row's business day is in the range. */
 const filterPeriod: FilterFn<TableFeatures, RowData> = (row, columnId, range: DateRange) => {
   const day = row.getValue(columnId);
@@ -114,7 +119,8 @@ export function useTableModel<T extends RowData>({ data, columns, getRowId, view
       sortFn: column.kind === 'text' || column.kind === 'status' ? 'collated' : 'basic',
       sortDescFirst: firstSortIsDescending(column.kind),
       sortUndefined: 'last',
-      filterFn: filterTypes.get(column.id) === 'period' ? 'period' : 'oneOf',
+      filterFn:
+        filterTypes.get(column.id) === 'period' ? 'period' : column.filterValues ? filterAnyOf(column.filterValues) : 'oneOf',
     }));
     defs.push({
       id: SEARCH_COLUMN,

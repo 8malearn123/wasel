@@ -127,13 +127,18 @@ silently), conflicting, duplicate and deprecated classes. It reads `className`,
 |---|---|
 | `Button`, `IconButton`, `buttonClasses()` | Actions. `primary` (orange, one per area), `secondary`, `quiet`; `md` 44px, `lg` 52px; `loading` keeps the label and focus and ignores clicks. `buttonClasses()` styles a link or a Base UI trigger as a button |
 | `Field`, `Input` | A label, a control, a hint and an error, wired with `aria-describedby` and `aria-invalid`. Errors say how to fix it |
+| `MoneyInput`, `readAmount()`, `amountText()` | An amount typed in riyals in a form (a price, a cost), kept as typed: `readAmount` reads it into halalas when the form is sent (Latin or Arabic digits, up to two decimals, at most 100,000 riyals), `amountText` writes a saved amount back for editing. The till's amounts are `NumPad`'s |
+| `Select` | A choice among a few known values, on the platform's own picker; looks like `Input` |
+| `ChipInput` | A few short values typed one after another (colors, storages, TAC codes): Enter, a comma or «أضف» adds, a pasted list adds each, no value twice whatever its case; `suggestions` add with one press, `normalize` refuses what is not a value |
+| `Panel` | A section of a record's page on a panel, named by its heading (`h2`, or `headingLevel={3}`), with its actions beside the heading |
+| `Notice` | A message inside a page or a sheet on its tone's tint: `neutral` before acting, `wait` for what holds the page, `bad` for what failed (`alert` reads it out at once) |
 | `Money` | An amount from halalas: `<Money halalas={634600} className="text-40 font-semibold" />` |
 | `MoneySurface` | The navy surface for money: the drawer, the cart, a bill |
 | `StatTile`, `StatGroup` | Figures with their labels, as one definition list |
 | `StatusBadge` | Every status, in words and in the tone's color on its tint (`ok`, `wait`, `bad`, `neutral`) |
 | `ImeiChip` | An IMEI in its printed groups, with a copy button that falls back to selecting the number |
-| `LifeLine` | «سيرة الجهاز»: a track of logo squares, then the events as a list ending with the hollow next step |
-| `PageHeader` | A page's h1, one line about it, and its actions |
+| `LifeLine` | «سيرة الجهاز»: a track of logo squares, then the events as a list ending with the hollow next step. Past seven steps the track keeps the first, «+n» and the last ones; the list keeps every event |
+| `PageHeader` | A page's h1, one line about it, and its actions. On a record's page, `back` links to its list above the title and `eyebrow` says what kind it is |
 | `EmptyState`, `ErrorState` | What is missing and the way forward; what failed and how to fix it (`role="alert"`) |
 | `Spinner` | The only loading indicator. On its own it is a status with a name |
 | `ConfirmDialog` | The question before an action: the confirm button names the action, the text says what follows. See [Overlays](#overlays) |
@@ -195,8 +200,12 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
   (halalas), `imei`, `status`, `date`. The kind sets the cell (`<Money>`,
   `<ImeiChip>`, `<StatusBadge>`), the sort, and the alignment: figures and
   money at the end of the cell in digits of one width, the rest at the start.
-  `from: 'lg'` keeps a column for wider screens; `hidden` keeps it for
-  filtering only.
+  `width` sets the column's grid track (`'minmax(12rem, 3fr)'`) when the
+  kind's does not fit its header or its values. `from: 'lg'`, then
+  `from: 'xl'`, marks a column the table can spare (see the grid below);
+  `hidden` keeps a column for searching and filtering only. `filterValues`
+  matches an options filter by several values of a row: a product's
+  category and every one above it.
 - **The view lives in the URL**, so a filtered list can be shared, reloaded
   and kept across Back: `?q=…&sort=-total&status=paid&status=returned&day=this_week`
   (`day=2026-12-01..2026-12-06` for a custom range; `prefix` when two tables
@@ -217,11 +226,19 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
   `useShopToday()` gives the same day to anything else that needs it.
   «مخصص» uses the browser's own date fields. Days and plain numbers in
   cells, chips and counts come from `useFormat()` (`strings.format`).
-- **From md (768px) a grid, below it a list of rows.** At 834 (iPad portrait)
-  the six columns of the sales ledger fit with room to spare (screenshots);
-  at 390 they would need sideways scrolling, so a phone gets rows of a
-  primary line, a muted secondary line and a trailing value instead, and a
-  sort menu for the headers it lacks. On a phone the filters open in a Sheet.
+- **A grid from 45rem (720px) of the table's own width, below it a list of
+  rows** (`layout.ts`, measured with `useElementWidth`). The table's width,
+  not the window's: beside the 240px sidebar a 1024px window leaves the page
+  720px, the room a 768px tablet gives it. The columns without `from` must
+  fit their minimum widths, or the table is rows; then the `lg` columns join
+  while they fit, then the `xl` ones, and the first that does not stops the
+  rest, so nothing scrolls sideways. A phone gets rows of a primary line, a
+  muted secondary line and a trailing value instead, and a sort menu for the
+  headers it lacks.
+- **The filters sit in the bar from 50rem (800px) of its own width**, a
+  laptop's or a wide tablet's; narrower, a 1024px tablet beside the sidebar
+  included, they open in a Sheet from «الفلاتر», which counts the active
+  ones, so the first rows are on the first screen.
 - **The grid** is an ARIA grid after the APG pattern: one Tab stop, the
   arrows move between cells (← towards the end, as Arabic reads), Home/End,
   Ctrl+Home/End, PageUp/Down, Space ticks the row, Ctrl+A ticks every row the
@@ -241,6 +258,11 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
   end, with a retry when a page fails. The pages are cached under the
   caller's key alone, so a backend list keys them with its scope and actor
   and passes the port's `networkMode` (src/backend/README.md, «The actor»).
+  `useCursorRows` gives the first page's failure as `error`, for the screen
+  to put in words (`useErrorText`) in the table's ErrorState.
+- **An options filter of one value** (`single: { all: 'كل الفروع' }`), for
+  what the server filters by one value at most (a branch): radio chips led
+  by the choice of none; the URL keeps the first value only.
 - **States**: `status="loading"` shows the one Spinner; `status="error"` an
   ErrorState with `onRetry`; no rows at all shows `empty` (the way to the
   first one); filters that leave nothing say so, with «مسح الكل».

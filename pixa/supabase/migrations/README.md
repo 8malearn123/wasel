@@ -22,6 +22,7 @@ product). Nothing here is ever applied to v1's live database.
 | `20261208090000_sales.sql` | M2's 14 tables and their row level security (a branch's sales, shifts and cash for its members, line costs with `cost.view`, the outbox for the services only), the guards (append-only ledgers, the shift's moves, nothing on a counted or closed shift, payments equal to the amount due at commit), the cart's pricing through `private.price_lines()`, the content hash and the demo's simulated ZATCA chain, `private.invariants_m2()` |
 | `20261208090100_sales_commands.sql` | M2's 10 commands: drawers, shifts and their cash, parked carts, `complete_sale`, `send_receipt` |
 | `20261208090200_sales_queries.sql` | M2's 9 queries, and `api.search_global` finding documents |
+| `20261208100000_list_units_label.sql` | `api.list_units` names each device: its label, product and arrival, for the devices' list |
 
 M1 also edits three M0 files a little: `…120200_tenancy.sql` adds
 `private.my_branch_ids()`, the branches whose documents a member reads, and

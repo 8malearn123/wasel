@@ -1,6 +1,6 @@
 import type { RowData } from '@tanstack/react-table';
 import { ArrowDownUp, RotateCw, SearchX, X } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Button, IconButton } from '../button';
 import { buttonClasses } from '../button-classes';
@@ -16,8 +16,10 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
+import { remInPx, useElementWidth } from '../use-element-width';
 import { useBreakpoint } from '../use-media-query';
 import { firstSortIsDescending, isSortable, sortWording, type TableColumn } from './columns';
+import { layoutTable, type TableLayout } from './layout';
 import { GridView } from './grid-view';
 import { ListView, type PhoneRow } from './list-view';
 import type { IsoDate } from './period';
@@ -84,9 +86,12 @@ export interface DataTableProps<T extends RowData> {
 /**
  * A list of records: invoices, devices, customers, movements.
  *
- * - From md (768px) it is a grid with a sticky header and sortable columns;
- *   below, a list of rows with a sort menu. Either way it is virtualized
- *   against the window, so 2,000 rows scroll like 20.
+ * - It lays out by its own width, not the window's (./layout.ts): from 45rem
+ *   (720px) it is a grid with a sticky header and sortable columns, and
+ *   `from` columns join while they fit; narrower, a list of rows with a sort
+ *   menu. Beside the sidebar at 1024px the page is 720px: a grid of the
+ *   columns that fit there. Either way it is virtualized against the
+ *   window, so 2,000 rows scroll like 20.
  * - Its search, sort and filters live in the URL (useTableView), shared with
  *   the FilterBar above it.
  * - Client mode searches, filters and sorts in the browser. Server mode
@@ -114,9 +119,12 @@ export function DataTable<T extends RowData>({
   className,
 }: DataTableProps<T>) {
   const strings = useDesignStrings();
-  const wide = useBreakpoint('md');
-  const lg = useBreakpoint('lg');
-  const xl = useBreakpoint('xl');
+  const rootRef = useRef<HTMLDivElement>(null);
+  const width = useElementWidth(rootRef);
+  // Before the table is measured, and where nothing can measure it (jsdom): the window's breakpoints.
+  const windowMd = useBreakpoint('md');
+  const windowLg = useBreakpoint('lg');
+  const windowXl = useBreakpoint('xl');
   const [view, actions] = useTableView(schema);
   const shopToday = useShopToday(today);
 
@@ -136,17 +144,28 @@ export function DataTable<T extends RowData>({
   const someSelected = selection ? table.getIsSomeRowsSelected() : false;
   const clearSelection = () => table.toggleAllRowsSelected(false);
 
-  // The same array while nothing changes, so the rows on screen are not drawn again.
-  const shown = useMemo(
-    () =>
-      columns.filter((column) => {
-        if (column.hidden) return false;
-        if (column.from === 'lg') return lg;
-        if (column.from === 'xl') return xl;
-        return true;
-      }),
-    [columns, lg, xl],
-  );
+  // The layout drawn last, so a grid at the edge of 45rem stays one (layout.ts).
+  const [wasGrid, setWasGrid] = useState(false);
+  const selectable = Boolean(selection);
+  // The same columns while nothing changes, so the rows on screen are not drawn again.
+  const layout = useMemo<TableLayout<T>>(() => {
+    if (width === null) {
+      return {
+        grid: windowMd,
+        columns: columns.filter((column) => {
+          if (column.hidden) return false;
+          if (column.from === 'lg') return windowLg;
+          if (column.from === 'xl') return windowXl;
+          return true;
+        }),
+      };
+    }
+    return layoutTable(columns, { widthRem: width / remInPx(), selectable, wasGrid });
+  }, [columns, width, windowMd, windowLg, windowXl, selectable, wasGrid]);
+  // Kept while rendering, as React advises for what the last render decided.
+  if (layout.grid !== wasGrid) setWasGrid(layout.grid);
+  const wide = layout.grid;
+  const shown = layout.columns;
 
   function sortBy(column: TableColumn<T>) {
     const next: SortState =
@@ -227,8 +246,9 @@ export function DataTable<T extends RowData>({
   const sortValue = view.sort ? `${view.sort.desc ? '-' : ''}${view.sort.id}` : '';
 
   return (
-    <div data-slot="data-table" className={cn('flex flex-col gap-3', className)}>
-      <div className="flex min-h-11 items-center justify-between gap-3">
+    <div ref={rootRef} data-slot="data-table" data-layout={wide ? 'grid' : 'list'} className={cn('flex flex-col gap-3', className)}>
+      {/* As tall as the phone's sort button; on a grid, only the count's line (none for a list from the server). */}
+      <div className={cn('flex items-center justify-between gap-3', !wide && 'min-h-11')}>
         {/* Says how many rows the search and filters leave, when they change. */}
         <p role="status" data-slot="data-table-count" className="text-13 text-ink-2">
           {status === 'ready' && total !== undefined ? strings.table.rowCount(rows.length, total) : null}

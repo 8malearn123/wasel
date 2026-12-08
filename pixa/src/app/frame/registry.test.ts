@@ -37,6 +37,8 @@ const IA_SCREENS = {
     'inventory.purchaseOrders',
     'inventory.transfers',
     'inventory.unit',
+    'inventory.product',
+    'inventory.receipt',
   ],
   customers: ['customers', 'customers.loyalty', 'customers.campaigns', 'customers.customer'],
   reports: ['reports', 'reports.salesProfit', 'reports.vat', 'reports.inventoryValuation', 'reports.shifts', 'reports.finance'],

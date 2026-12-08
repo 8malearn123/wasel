@@ -1,3 +1,5 @@
+import type { StatusTone } from '@/design';
+
 /**
  * The database's status codes (contracts 1.13 and 3). The app names them from
  * the catalog's `statuses`; the code itself never shows.
@@ -20,6 +22,18 @@ export type UnitStatus = (typeof UNIT_STATUSES)[number];
 export function isUnitStatus(code: string): code is UnitStatus {
   return (UNIT_STATUSES as readonly string[]).includes(code);
 }
+
+/** A device's status as its badge colors it, in ⌘K and in the inventory alike (direction.md rule 3). */
+export const UNIT_STATUS_TONES: Readonly<Record<UnitStatus, StatusTone>> = {
+  in_stock: 'ok',
+  reserved: 'wait',
+  sold: 'neutral',
+  in_repair: 'wait',
+  in_transfer: 'wait',
+  faulty: 'bad',
+  returned_to_supplier: 'wait',
+  written_off: 'neutral',
+};
 
 /**
  * A tax document's at ZATCA, its last attempt's (contracts 3.1:
