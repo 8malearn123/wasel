@@ -1,15 +1,17 @@
 import { Minus, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
+  amountText,
   Button,
   ChoiceChips,
   Field,
   formatImei,
-  formatMoney,
   IconButton,
   Input,
   Money,
+  MoneyInput,
   parseAmount,
+  readAmount,
   Sheet,
   SheetBody,
   SheetContent,
@@ -23,7 +25,7 @@ import { useFormat, useT } from '@/i18n';
 import type { LineDiscount, PosContext } from './api';
 import { MAX_QTY, type CartLine } from './cart';
 
-/** A discount as typed: an amount in riyals, or a percent. */
+/** A discount as typed: an amount in riyals (a <MoneyInput>'s text), or a percent. */
 interface DiscountDraft {
   kind: LineDiscount['kind'];
   text: string;
@@ -34,25 +36,32 @@ function draftOf(discount: LineDiscount | null): DiscountDraft {
   if (!discount) return { kind: 'percent', text: '', reason: '' };
   return {
     kind: discount.kind,
-    text: discount.kind === 'percent' ? String(discount.value / 100) : formatMoney(discount.value, 'auto').text,
+    text: discount.kind === 'percent' ? String(discount.value / 100) : amountText(discount.value),
     reason: discount.reason ?? '',
   };
+}
+
+/** A typed amount in halalas: null for none, undefined when it is no amount. */
+function typedAmount(text: string): number | null | undefined {
+  const reading = readAmount(text);
+  if (reading.kind === 'empty') return null;
+  return reading.kind === 'amount' ? reading.halalas : undefined;
 }
 
 /** The draft as `LineDiscount`: null for none, undefined when it cannot be read. */
 function readDiscount(draft: DiscountDraft): LineDiscount | null | undefined {
   const text = toAsciiDigits(draft.text).trim();
   if (text === '') return null;
-  let value: number | null;
+  let value: number | null | undefined;
   if (draft.kind === 'percent') {
     // A percent to two decimals reads as an amount does: its hundredths are basis points, the
     // contracts' unit for a percent (12.5 is 1250). The percent sign, Latin or Arabic (U+066A), may follow.
     const bp = parseAmount(text.replace(/[%٪]/g, '').trim(), 'halalas');
     value = bp !== null && bp <= 10_000 ? bp : null;
   } else {
-    value = parseAmount(text, 'halalas');
+    value = typedAmount(text);
   }
-  if (value === null || value <= 0) return undefined;
+  if (value === null || value === undefined || value <= 0) return undefined;
   const reason = draft.reason.trim();
   return reason === '' ? { kind: draft.kind, value } : { kind: draft.kind, value, reason };
 }
@@ -89,14 +98,18 @@ function DiscountFields({
         hint={limit}
         error={invalid ? t('sell.line.discountInvalid') : undefined}
       >
-        <Input
-          inputMode="decimal"
-          autoComplete="off"
-          value={draft.text}
-          onChange={(event) => onChange({ ...draft, text: event.target.value })}
-          dir="ltr"
-          className="text-end"
-        />
+        {draft.kind === 'amount' ? (
+          <MoneyInput value={draft.text} onChange={(event) => onChange({ ...draft, text: event.target.value })} />
+        ) : (
+          <Input
+            inputMode="decimal"
+            autoComplete="off"
+            value={draft.text}
+            onChange={(event) => onChange({ ...draft, text: event.target.value })}
+            dir="ltr"
+            className="text-end tabular-nums"
+          />
+        )}
       </Field>
       <Field label={t('sell.line.reason')} hint={t('sell.line.reasonHint')}>
         <Input value={draft.reason} maxLength={500} onChange={(event) => onChange({ ...draft, reason: event.target.value })} />
@@ -128,22 +141,21 @@ function LineForm({ line, shelfPrice, context, onApply, onRemove }: Omit<LineShe
   const t = useT();
   const [qty, setQty] = useState(String(line.qty));
   const [discount, setDiscount] = useState(() => draftOf(line.discount));
-  const [price, setPrice] = useState(line.priceOverride === null ? '' : formatMoney(line.priceOverride, 'auto').text);
+  const [price, setPrice] = useState(line.priceOverride === null ? '' : amountText(line.priceOverride));
   const [tried, setTried] = useState(false);
   const overrides = context?.my_limits.price_override ?? null;
 
   const qtyValue = Number(toAsciiDigits(qty).trim());
   const qtyValid = line.serialized || (Number.isInteger(qtyValue) && qtyValue >= 1 && qtyValue <= MAX_QTY);
   const discountValue = readDiscount(discount);
-  const priceText = toAsciiDigits(price).trim();
-  const priceValue = priceText === '' ? null : parseAmount(priceText, 'halalas');
-  const priceValid = priceText === '' || (priceValue !== null && priceValue >= 0);
+  const priceValue = typedAmount(price);
+  const priceValid = priceValue !== undefined;
 
   function submit(event: FormEvent) {
     event.preventDefault();
     setTried(true);
     if (!qtyValid || discountValue === undefined || !priceValid) return;
-    onApply(line, { qty: line.serialized ? 1 : qtyValue, discount: discountValue, priceOverride: priceValue });
+    onApply(line, { qty: line.serialized ? 1 : qtyValue, discount: discountValue, priceOverride: priceValue ?? null });
   }
 
   const subtitle = line.imei ? formatImei(line.imei) : line.serialNo;
@@ -193,7 +205,7 @@ function LineForm({ line, shelfPrice, context, onApply, onRemove }: Omit<LineShe
             }
             error={tried && !priceValid ? t('sell.line.priceInvalid') : undefined}
           >
-            <Input inputMode="decimal" autoComplete="off" value={price} onChange={(event) => setPrice(event.target.value)} dir="ltr" className="text-end" />
+            <MoneyInput value={price} onChange={(event) => setPrice(event.target.value)} />
           </Field>
         )}
       </SheetBody>

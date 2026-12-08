@@ -23,7 +23,7 @@ product). Nothing here is ever applied to v1's live database.
 | `20261208090100_sales_commands.sql` | M2's 10 commands: drawers, shifts and their cash, parked carts, `complete_sale`, `send_receipt` |
 | `20261208090200_sales_queries.sql` | M2's 9 queries, and `api.search_global` finding documents |
 | `20261208100000_list_units_label.sql` | `api.list_units` names each device: its label, product and arrival, for the devices' list |
-| `20261208110000_till.sql` | What the till's screens read: `api.price_cart` again, with the tenders (`private.plan_payments`: what each pays, what remains, the change), `api.list_sellables` (the branch's catalog for the screen's own search) and `api.list_approvers` (who may approve here, contracts 1.6) |
+| `20261208110000_till.sql` | What the till's screens read: `api.price_cart` again, with the tenders (`private.plan_payments`: what each pays, what remains, the change), `api.list_sellables` (the branch's catalog for the screen's own search) and `api.list_approvers` (who may approve here, contracts 1.6); `private.read_tender`, which tenders a sale takes, for `price_cart` and `complete_sale` (`private.read_payment` again) alike |
 
 M1 also edits three M0 files a little: `…120200_tenancy.sql` adds
 `private.my_branch_ids()`, the branches whose documents a member reads, and
