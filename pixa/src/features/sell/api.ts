@@ -4,6 +4,11 @@
  * database (contracts 1.7), never from arithmetic here.
  */
 
+/**
+ * The tenders the till takes, in the order «الدفع» offers them: the screen's
+ * one list of them (the database's is private.read_tender). A new one is
+ * added here, with its icon and its words.
+ */
 export type Tender = 'cash' | 'card' | 'bank_transfer';
 export const TENDERS: readonly Tender[] = ['cash', 'card', 'bank_transfer'];
 

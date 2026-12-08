@@ -124,7 +124,11 @@ describe('price_cart: the tenders', () => {
       field: 'payments[0].tendered',
       rule: 'min',
     });
-    await expectError(tryPlan([{ tender: 'store_credit' }]), 'validation_failed', { field: 'payments[0].tender', rule: 'one_of' });
+    // Which tenders a sale takes is said once (private.read_tender), for both.
+    await expectError(tryPlan([{ tender: 'cash' }, { tender: 'store_credit' }]), 'customer_required', { field: 'payments[1].tender' });
+    await expectError(tryPlan([{ tender: 'trade_in' }]), 'customer_required', { field: 'payments[0].tender' });
+    await expectError(tryPlan([{ tender: 'online_card' }]), 'tender_not_allowed', { tender: 'online_card', field: 'payments[0].tender' });
+    await expectError(tryPlan([{ tender: 'cheque' }]), 'validation_failed', { field: 'payments[0].tender', rule: 'one_of' });
     await expectError(tryPlan([{ tender: 'card', card_network: 'mada' }]), 'validation_failed', {
       field: 'payments[0].card_network',
       rule: 'unknown_field',

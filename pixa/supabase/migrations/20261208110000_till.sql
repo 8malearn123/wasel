@@ -11,16 +11,94 @@
 --   api.search_sellables, which finds a device anywhere in the shop.
 -- - api.list_approvers: who may approve a request here and now (contracts
 --   1.6), for the screen to offer when an action needs a manager's PIN.
+-- - private.read_tender: which tenders a sale takes, in one place, for
+--   price_cart and complete_sale alike.
+
+-- ---------------------------------------------------------------------------
+-- The tender a payment names (1.12), when a sale takes it now: the one place
+-- that says which do, for complete_sale (private.read_payment) and
+-- price_cart (private.plan_payments) alike. Store credit and trade-ins need
+-- a customer (M3); the online tenders are the store's (M9), and tabby and
+-- tamara phase 6's. A new tender is let in here; what else it carries (the
+-- cash handed over, a card's network) is for the function that reads it.
+-- p_path is the payment's, with its dot: 'payments[0].'.
+-- ---------------------------------------------------------------------------
+create function private.read_tender(p jsonb, p_path text) returns text
+language plpgsql immutable set search_path = ''
+as $$
+declare
+  v_tender text;
+begin
+  v_tender := private.get_enum(p, 'tender', true, array[
+    'cash', 'card', 'bank_transfer', 'store_credit', 'trade_in', 'online_card', 'cod', 'tabby', 'tamara'], p_path);
+  if v_tender in ('online_card', 'cod', 'tabby', 'tamara') then
+    perform private.raise('tender_not_allowed', jsonb_build_object('tender', v_tender, 'field', p_path || 'tender'));
+  end if;
+  if v_tender in ('store_credit', 'trade_in') then
+    perform private.raise('customer_required', jsonb_build_object('field', p_path || 'tender'));
+  end if;
+  return v_tender;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- private.read_payment, again: as in 20261208090100_sales_commands.sql, with
+-- its tender read by private.read_tender.
+-- ---------------------------------------------------------------------------
+create or replace function private.read_payment(p jsonb, p_path text) returns jsonb
+language plpgsql immutable set search_path = ''
+as $$
+declare
+  v_path text := p_path || '.';
+  v_tender text;
+  v_amount bigint;
+  v_tendered bigint;
+  v_reference text;
+  v_network text;
+begin
+  perform private.require_object(p, p_path);
+  perform private.check_fields(p, array['tender', 'amount', 'tendered', 'reference', 'card_network', 'trade_in_id'], v_path);
+  v_tender := private.read_tender(p, v_path);
+  v_amount := private.get_int(p, 'amount', true, 1, 1000000000, v_path);
+  v_tendered := private.get_int(p, 'tendered', false, 1, 1000000000, v_path);
+  if v_tendered is not null and v_tender <> 'cash' then
+    perform private.invalid(v_path || 'tendered', 'unexpected');
+  end if;
+  if v_tendered is not null and v_tendered < v_amount then
+    perform private.invalid(v_path || 'tendered', 'min', to_jsonb(v_amount));
+  end if;
+  if v_tender = 'cash' then
+    v_tendered := coalesce(v_tendered, v_amount);
+  end if;
+  v_reference := private.get_text(p, 'reference', false, 120, v_path);
+  if v_tender = 'bank_transfer' and v_reference is null then
+    perform private.invalid(v_path || 'reference', 'required');
+  end if;
+  v_network := private.get_enum(p, 'card_network', false, array['mada', 'visa', 'mastercard', 'amex', 'other'], v_path);
+  if v_tender = 'card' and v_network is null then
+    perform private.invalid(v_path || 'card_network', 'required');
+  end if;
+  if v_tender <> 'card' and v_network is not null then
+    perform private.invalid(v_path || 'card_network', 'unexpected');
+  end if;
+  if coalesce(jsonb_typeof(p -> 'trade_in_id'), 'null') <> 'null' then
+    perform private.invalid(v_path || 'trade_in_id', 'unexpected');
+  end if;
+  return jsonb_build_object(
+    'tender', v_tender, 'amount', v_amount, 'tendered', v_tendered, 'change', v_tendered - v_amount,
+    'reference', v_reference, 'card_network', v_network);
+end
+$$;
 
 -- ---------------------------------------------------------------------------
 -- The tenders against the amount due, in their order: [{ tender, amount?,
--- tendered? }] (cash, card, bank_transfer; ten at most, as complete_sale).
--- A tender without its amount takes what is left at its turn, cash up to
--- what was handed over (tendered); the change is what cash handed over
--- above its amount. Returns { payments: [{ tender, due, amount, tendered,
--- change }], paid, remaining, over, change }: due is what was left when its
--- turn came, remaining what is still to pay, over what the amounts given
--- pay above the amount due.
+-- tendered? }] (ten at most), each tender read as complete_sale reads it
+-- (private.read_tender). A tender without its amount takes what is left at
+-- its turn, cash up to what was handed over (tendered); the change is what
+-- cash handed over above its amount. Returns { payments: [{ tender, due,
+-- amount, tendered, change }], paid, remaining, over, change }: due is what
+-- was left when its turn came, remaining what is still to pay, over what
+-- the amounts given pay above the amount due.
 -- ---------------------------------------------------------------------------
 create function private.plan_payments(p_due bigint, p_payments jsonb) returns jsonb
 language plpgsql immutable set search_path = ''
@@ -48,7 +126,7 @@ begin
       v_path := 'payments[' || i || '].';
       v_entry := private.require_object(p_payments -> i, 'payments[' || i || ']');
       perform private.check_fields(v_entry, array['tender', 'amount', 'tendered'], v_path);
-      v_tender := private.get_enum(v_entry, 'tender', true, array['cash', 'card', 'bank_transfer'], v_path);
+      v_tender := private.read_tender(v_entry, v_path);
       v_amount := private.get_int(v_entry, 'amount', false, 1, 1000000000, v_path);
       v_tendered := private.get_int(v_entry, 'tendered', false, 1, 1000000000, v_path);
       if v_tendered is not null and v_tender <> 'cash' then
@@ -291,5 +369,6 @@ grant execute on function
 to authenticated;
 
 grant execute on function
+  private.read_tender(jsonb, text),
   private.plan_payments(bigint, jsonb)
 to authenticated;

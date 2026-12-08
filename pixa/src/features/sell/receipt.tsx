@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { Money, QrCode, type MoneyProps } from '@/design';
 import type { Translate } from '@/i18n';
 import { cn } from '@/lib/utils';
-import type { ReceiptSettings, SaleDocument } from './api';
+import { TENDERS, type ReceiptSettings, type SaleDocument } from './api';
 import type { ReceiptWords } from './receipt-words';
 
 /** The paper a receipt prints on: the 80 mm roll of a receipt printer, or A4. */
@@ -231,7 +231,7 @@ export function Receipt({ doc, settings, paper, words, className }: ReceiptProps
 }
 
 function TenderName({ payment, ar }: { payment: SaleDocument['payments'][number]; ar: Translate }) {
-  const tender = payment.tender === 'cash' || payment.tender === 'card' || payment.tender === 'bank_transfer' ? payment.tender : null;
+  const tender = TENDERS.find((known) => known === payment.tender);
   const name = tender ? ar(`sell.pay.tender.${tender}`) : payment.tender;
   const network = payment.card_network;
   const known = network === 'mada' || network === 'visa' || network === 'mastercard' || network === 'amex' || network === 'other';

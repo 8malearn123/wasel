@@ -22,7 +22,7 @@ import {
 } from '@/design';
 import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
-import { CARD_NETWORKS, type Approval, type CompletedSale, type PlannedPayment, type Tender } from './api';
+import { CARD_NETWORKS, TENDERS, type Approval, type CompletedSale, type PlannedPayment, type Tender } from './api';
 import { ApprovalDialog } from './approval-dialog';
 import { cartLineInputs, type Cart } from './cart';
 import { entriesFor, missingReference, newEntry, planInput, planOrder, salePayments, type PayMode, type TenderEntry } from './payments';
@@ -261,7 +261,7 @@ function PayForm({
             {t('sell.pay.add')}
           </span>
           <div className="flex flex-wrap gap-2" role="group" aria-labelledby="add-tender">
-            {(['cash', 'card', 'bank_transfer'] as const).map((tender) => (
+            {TENDERS.map((tender) => (
               <Button key={tender} icon={<Plus className="size-5" aria-hidden />} onClick={() => add(tender)} disabled={entries.length >= 10}>
                 {t(`sell.pay.tender.${tender}`)}
               </Button>

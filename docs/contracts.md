@@ -2380,7 +2380,7 @@ out: { shift_id: uuid, closed_at: ts, variance: money, journal_entry_id: uuid | 
 ```ts
 in:  { lines: CartLineInput[], customer_id?: uuid, doc_discount?: LineDiscount, coupon_code?: string,
        redeem_points?: int, trade_in_ids?: uuid[],
-       payments?: { tender: 'cash'|'card'|'bank_transfer', amount?: money, tendered?: money }[] /* <= 10 */ }
+       payments?: { tender: Tender, amount?: money, tendered?: money }[] /* <= 10 */ }
 out: { lines: PricedLine[], totals: Totals,
        promotions: { id: uuid, name: string, discount: money }[],
        coupon: { code: string, valid: boolean, reason: string | null, discount: money } | null,
@@ -2399,8 +2399,8 @@ out: { lines: PricedLine[], totals: Totals,
   - `due` لكل دفعة ما بقي حين جاء دورها، فتعرض الواجهة منه المبالغ السريعة (D30).
   - `remaining` ما بقي ليُدفع، و`over` ما زادت به المبالغ المكتوبة على المستحق، و`change` مجموع الباقي.
   - الدفعة بعد اكتمال الدفع مبلغها 0، فلا تُرسل. وما سواها يُرسل إلى `complete_sale` بمبالغه هذه، ومعه `expected_amount_due`.
-  - الوسائل `cash` و`card` و`bank_transfer`، و`tendered` للنقد وحده، ولا يقل عن مبلغ مكتوب، كما في `complete_sale`. وبطاقة الشبكة والمرجع لا تُرسل هنا.
-- **في M2:** `customer_id` يعيد `not_found`، و`redeem_points` و`trade_in_ids` `customer_required`. والكوبون `{ code, valid: false, reason: 'not_found', discount: 0 }`، و`promotions: []`، و`points: null`، و`trade_in_credit: 0`.
+  - الوسيلة تُقرأ كما يقرؤها `complete_sale`، في مكان واحد لهما (`private.read_tender`)، فوسيلة جديدة تُضاف هناك. و`tendered` للنقد وحده، ولا يقل عن مبلغ مكتوب. وبطاقة الشبكة والمرجع لا تُرسل هنا.
+- **في M2:** `customer_id` يعيد `not_found`، و`redeem_points` و`trade_in_ids` `customer_required`. والوسائل `cash` و`card` و`bank_transfer`: و`store_credit` و`trade_in` تعيدان `customer_required`، والوسائل الإلكترونية `tender_not_allowed`، كما في `complete_sale`. والكوبون `{ code, valid: false, reason: 'not_found', discount: 0 }`، و`promotions: []`، و`points: null`، و`trade_in_credit: 0`.
 
 #### `api.search_sellables` · استعلام · بلا أثر
 بحث البيع بالباركود أو الـIMEI أو النص، والهدف أقل من 100ms على 2,000 صنف.
