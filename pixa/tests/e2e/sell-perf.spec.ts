@@ -10,6 +10,9 @@ import { demoScope, OPENING, runDemoTool } from './support';
  * median must stay under 100ms in Chromium. The numbers are printed, and
  * again with the CPU slowed 4× (Chromium), as on a mid-range tablet.
  *
+ * Chromium only: headless WebKit draws at 30 frames a second even when idle,
+ * so its numbers say little, and the import costs CI a minute.
+ *
  * The search runs in the browser, on the list the till loads once
  * (`api.list_sellables`, src/features/sell/sellables.ts): no request per key.
  */
@@ -107,6 +110,7 @@ test.describe('the till’s search on 2,000 things to sell', () => {
   test.use({ viewport: { width: 1180, height: 820 } });
 
   test(`shows what it finds in under ${BUDGET_MS}ms`, async ({ page, browserName }, testInfo) => {
+    test.skip(browserName !== 'chromium', 'Timed in Chromium: headless WebKit paints at 30 frames a second.');
     test.setTimeout(240_000);
     await page.goto('/v2/');
     await expect(page.getByRole('heading', { level: 1, name: 'اليوم', exact: true })).toBeVisible(OPENING);
@@ -123,23 +127,17 @@ test.describe('the till’s search on 2,000 things to sell', () => {
     await page.locator('input[data-sell-search]').focus();
 
     const steps = await measure(page, all);
-    const report: Record<string, unknown> = { browser: browserName, sellables: total, steps };
-    if (browserName === 'chromium') {
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-      report.cpuSlowed4x = await measure(page, all);
-      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    }
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    const cpuSlowed4x = await measure(page, all);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 
-    const text = JSON.stringify(report, null, 2);
+    const text = JSON.stringify({ sellables: total, steps, cpuSlowed4x }, null, 2);
     console.log(text);
     await testInfo.attach('perf.json', { body: text, contentType: 'application/json' });
 
-    // Asserted in Chromium only: headless WebKit draws at 30 frames a second even when idle.
-    if (browserName === 'chromium') {
-      for (const [name, result] of Object.entries(steps)) {
-        expect(result.median, `${name}: ${result.runs.join(', ')}ms`).toBeLessThan(BUDGET_MS);
-      }
+    for (const [name, result] of Object.entries(steps)) {
+      expect(result.median, `${name}: ${result.runs.join(', ')}ms`).toBeLessThan(BUDGET_MS);
     }
   });
 });
