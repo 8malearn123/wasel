@@ -1875,23 +1875,24 @@ as $$
           else c.line_id is not null end
 
   -- Money (1.12): a note never credits more than its invoice line and its
-  -- invoice carry (with their debits); each tender gives back at most what
-  -- it took on the sale (cash also what trade-in credit paid); a note names
-  -- an invoice (388) and lines of it, of the same tax.
+  -- invoice carry (with their debits), with VAT: the customer never gets
+  -- back more than they paid. (Each note rounds its own VAT, so the credited
+  -- nets of a line priced with VAT may pass its net by a halala; the money
+  -- may not.) Each tender gives back at most what it took on the sale (cash
+  -- also what trade-in credit paid); a note names an invoice (388) and lines
+  -- of it, of the same tax.
   union all
   select 'credit exceeds its invoice line', jsonb_build_object('line_id', l.id)
     from app.tax_document_lines l
     join app.tax_documents d on d.id = l.document_id
     cross join lateral (
       select coalesce(sum(c.total) filter (where n.type_code = 381), 0) as credited,
-             coalesce(sum(c.total) filter (where n.type_code = 383), 0) as debited,
-             coalesce(sum(c.net) filter (where n.type_code = 381), 0) as credited_net,
-             coalesce(sum(c.net) filter (where n.type_code = 383), 0) as debited_net
+             coalesce(sum(c.total) filter (where n.type_code = 383), 0) as debited
         from app.tax_document_lines c
         join app.tax_documents n on n.id = c.document_id
        where c.original_line_id = l.id
     ) x
-   where d.type_code = 388 and (x.credited > l.total + x.debited or x.credited_net > l.net + x.debited_net)
+   where d.type_code = 388 and x.credited > l.total + x.debited
   union all
   select 'credit exceeds its invoice', jsonb_build_object('document_id', d.id)
     from app.tax_documents d
