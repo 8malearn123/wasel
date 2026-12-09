@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bare, renderWithDesign } from '@/test/render';
@@ -369,6 +369,32 @@ describe('DataTable from md (a grid)', () => {
     expect(screen.getByText('المحدد: 2')).toBeDefined();
     const rows = screen.getAllByRole('row').filter((row) => row.getAttribute('aria-selected') === 'true');
     expect(rows).toHaveLength(2);
+  });
+
+  it('has its filters as menus: a choice closes its menu, boxes keep it open, «امسح الفلاتر» keeps the search', async () => {
+    renderWithDesign(<Ledger />, { url: '/?q=فهد' });
+    expect(screen.queryByRole('button', { name: /^الفلاتر/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'امسح الفلاتر' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'التاريخ: كل الأيام' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'هذا الأسبوع' }));
+    expect(url()).toBe('?q=فهد&day=this_week');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'الحالة: الكل' }));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'مسترجعة' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'مدفوعة' }));
+    expect(url()).toBe('?q=فهد&day=this_week&status=paid&status=returned');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'مسترجعة' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(screen.getByRole('button', { name: 'الحالة: مدفوعة، مسترجعة' }).hasAttribute('data-set')).toBe(true);
+    expect(screen.getByRole('button', { name: 'التاريخ: هذا الأسبوع' }).hasAttribute('data-set')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'امسح الفلاتر' }));
+    expect(url()).toBe('?q=فهد');
+    expect(screen.queryByRole('button', { name: 'امسح الفلاتر' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'التاريخ: كل الأيام' }));
   });
 
   it('moves with the arrow keys (← towards the end in Arabic), and Space ticks the row', () => {

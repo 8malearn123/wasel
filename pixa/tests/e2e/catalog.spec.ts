@@ -109,7 +109,8 @@ test.describe('the catalog and the devices', () => {
       await page.getByRole('link', { name: 'الأصناف' }).first().click();
       await expect(page.getByRole('row', { name: /iPhone 15 Pro Max/ })).toBeVisible();
       await expect(page.getByRole('row', { name: /iPhone 16/ })).toHaveCount(0);
-      await page.locator('[data-slot="filter-bar"]').getByText('المؤرشفة', { exact: true }).click();
+      await page.getByRole('button', { name: 'العرض: القائمة' }).click();
+      await page.getByRole('menuitemradio', { name: 'المؤرشفة' }).click();
       await page.getByRole('gridcell', { name: /iPhone 16/ }).click();
       await page.getByRole('button', { name: 'أعد الصنف إلى القائمة' }).click();
       await expect(page.getByText('أُعيد الصنف إلى القائمة')).toBeVisible();
@@ -226,7 +227,9 @@ test.describe('the catalog and the devices', () => {
       await expect(page.getByText('أُضيف التصنيف «سماعات»')).toBeVisible();
       await expect(sheet.getByText('سماعات', { exact: true })).toBeVisible();
       await page.keyboard.press('Escape');
-      await expect(page.getByRole('checkbox', { name: 'إكسسوارات › سماعات' })).toBeAttached();
+      await page.getByRole('button', { name: 'التصنيف: الكل' }).click();
+      await expect(page.getByRole('menuitemcheckbox', { name: 'إكسسوارات › سماعات' })).toBeVisible();
+      await page.keyboard.press('Escape');
     });
 
     await test.step('an option for a product that has some, the ones it has left out', async () => {
@@ -266,9 +269,12 @@ test.describe('the catalog and the devices', () => {
     await test.step('the list: no adding, stock in the cashier’s branch or all', async () => {
       await expect(page.getByRole('button', { name: 'أضف صنفًا' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'التصنيفات' })).toHaveCount(0);
-      const stockIn = page.getByRole('group', { name: 'المخزون في' });
-      await expect(stockIn.getByRole('radio')).toHaveCount(2);
-      await expect(stockIn.getByRole('radio', { name: 'فرع الملز' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'المخزون في: كل الفروع' }).click();
+      const stockIn = page.getByRole('menu');
+      await expect(stockIn.getByRole('menuitemradio')).toHaveCount(2);
+      await expect(stockIn.getByRole('menuitemradio', { name: 'فرع الملز' })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(stockIn).toHaveCount(0);
     });
 
     await test.step('a product: its prices and stock, no cost, nothing to edit', async () => {
@@ -359,6 +365,38 @@ test.describe('the catalog and the devices', () => {
     await expect(title(page, 'الأجهزة')).toBeVisible(OPENING);
     await expect(rowsOf(page, 'الأجهزة').nth(2)).toBeInViewport();
   });
+
+  test('on a landscape iPad the filters are one row of menus, and six rows show under the demo’s toolbar', async ({ page, context }) => {
+    test.setTimeout(TWO_OPENINGS);
+    await actAs(context, 'owner');
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await openProducts(page);
+    await expect(page.getByRole('region', { name: 'أدوات الديمو' })).toBeVisible();
+    const bar = page.locator('[data-slot="filter-bar"]');
+    const filters = bar.getByRole('group', { name: 'الفلاتر', exact: true });
+    await expect(bar.getByRole('button', { name: /^الفلاتر/ })).toHaveCount(0);
+    await expect(filters.getByRole('button')).toHaveCount(4);
+    await expect(rowsOf(page, 'الأصناف').nth(5)).toBeInViewport({ ratio: 1 });
+
+    // Two kinds from one menu: its button names them and looks set, and «امسح الفلاتر» takes them off.
+    await filters.getByRole('button', { name: 'النوع: الكل' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'إكسسوارات' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'قطع غيار' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/[?&]kind=accessory&kind=part/);
+    const kinds = filters.getByRole('button', { name: 'النوع: إكسسوارات، قطع غيار' });
+    await expect(kinds).toBeFocused();
+    await expect(kinds).toHaveAttribute('data-set', '');
+    await filters.getByRole('button', { name: 'امسح الفلاتر' }).click();
+    await expect(page).not.toHaveURL(/kind=/);
+    // It goes with the filters, and leaves focus on the row's first button.
+    await expect(filters.getByRole('button', { name: 'النوع: الكل' })).toBeFocused();
+    await expect(filters.getByRole('button', { name: 'النوع: الكل' })).not.toHaveAttribute('data-set');
+
+    await page.goto('/v2/inventory/devices');
+    await expect(title(page, 'الأجهزة')).toBeVisible(OPENING);
+    await expect(rowsOf(page, 'الأجهزة').nth(5)).toBeInViewport({ ratio: 1 });
+  });
 });
 
 for (const size of [
@@ -374,9 +412,25 @@ for (const size of [
 
     const screens: { name: string; open: () => Promise<void> }[] = [
       { name: 'products', open: async () => {} },
+      // From 50rem the filters are menus: one open, with its boxes to tick.
+      ...(size.width >= 800
+        ? [
+            {
+              name: 'a filter’s menu',
+              open: async () => {
+                await page.getByRole('button', { name: 'التصنيف: الكل' }).click();
+                await expect(page.getByRole('menuitemcheckbox').first()).toBeVisible();
+              },
+            },
+          ]
+        : []),
       {
         name: 'new product',
         open: async () => {
+          if (size.width >= 800) {
+            await page.keyboard.press('Escape');
+            await expect(page.getByRole('menu')).toHaveCount(0);
+          }
           await page.getByRole('button', { name: 'أضف صنفًا' }).click();
           const sheet = page.getByRole('dialog', { name: 'صنف جديد' });
           await sheet.getByRole('textbox', { name: 'الألوان' }).fill('أسود، أبيض');

@@ -187,7 +187,7 @@ export async function smallTargets(page: Page): Promise<string[]> {
   });
   return await page.evaluate(() => {
     const controls = document.querySelectorAll<HTMLElement>(
-      'a[href], button, input:not([type="hidden"]):not(.sr-only):not([aria-hidden="true"]), select, [role="option"], [role="menuitem"], [role="menuitemradio"]',
+      'a[href], button, input:not([type="hidden"]):not(.sr-only):not([aria-hidden="true"]), select, [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]',
     );
     const targetOf = (control: HTMLElement): DOMRect => {
       const after = getComputedStyle(control, '::after');

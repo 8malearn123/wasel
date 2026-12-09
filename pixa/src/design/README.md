@@ -242,7 +242,8 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
   tick for a filter of several (`DropdownMenuCheckboxItem`, the menu stays
   open), one choice for a filter of one value or a period (it closes). A
   custom period's two days come under the row; «امسح الفلاتر» ends it when
-  any is set, the search left as it is. Narrower, a 1024px tablet beside the
+  any is set, the search left as it is, and hands focus to the row's first
+  button as it goes. Narrower, a 1024px tablet beside the
   sidebar included, they open as chips in a Sheet from «الفلاتر», which
   counts the active ones, and a summary under the search names them, with
   «مسح الكل». Either way the first rows are on the first screen: six of

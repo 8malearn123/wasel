@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '../button';
 import { Field } from '../field';
@@ -44,12 +44,20 @@ const isPeriodChoice = (value: unknown): value is PeriodChoice => periodChoices.
  */
 export function FilterMenus({ schema, view, actions }: { schema: TableViewSchema; view: TableView; actions: TableViewActions }) {
   const strings = useDesignStrings();
+  const rowRef = useRef<HTMLDivElement>(null);
   const ranges = schema.filters.filter(
     (filter): filter is PeriodFilter => filter.type === 'period' && view.periods[filter.id]?.preset === 'custom',
   );
+
+  function clearFilters() {
+    actions.clearFilters();
+    // «امسح الفلاتر» goes with the filters: focus stays in the row, on its first button.
+    rowRef.current?.querySelector('button')?.focus();
+  }
+
   return (
     <>
-      <div role="group" aria-label={strings.filters.filters} className="flex flex-wrap items-center gap-2">
+      <div ref={rowRef} role="group" aria-label={strings.filters.filters} className="flex flex-wrap items-center gap-2">
         {schema.filters.map((filter) => {
           if (filter.type === 'period') return <PeriodMenu key={filter.id} filter={filter} value={view.periods[filter.id]} actions={actions} />;
           const picked = view.options[filter.id] ?? [];
@@ -60,7 +68,7 @@ export function FilterMenus({ schema, view, actions }: { schema: TableViewSchema
           );
         })}
         {activeFilterCount(view) > 0 ? (
-          <Button variant="quiet" onClick={actions.clearFilters}>
+          <Button variant="quiet" onClick={clearFilters}>
             {strings.filters.clearFilters}
           </Button>
         ) : null}
@@ -88,8 +96,9 @@ function MenuButton({ label, set, children }: { label: string; set: boolean; chi
       )}
     >
       <span className="max-w-80 min-w-0 truncate">
-        {/* The catalog's «{filter}: {values}» with no values: the name and its punctuation, in the language's order. */}
-        <span className={set ? 'text-panel/75' : 'text-ink-2'}>{strings.filters.chip(label, [])}</span>
+        {/* The catalog's «{filter}: {values}» with no values: the name and its punctuation, in the language's order.
+            The space after it stands between the spans: a name computed span by span drops one that ends a span. */}
+        <span className={set ? 'text-panel/75' : 'text-ink-2'}>{strings.filters.chip(label, []).trimEnd()}</span>{' '}
         <span className="font-semibold">{children}</span>
       </span>
       <ChevronDown aria-hidden className="size-4 shrink-0" />

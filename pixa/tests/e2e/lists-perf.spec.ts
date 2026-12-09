@@ -10,17 +10,20 @@ import { openGallery } from './support';
  */
 const BUDGET_MS = 100;
 
-/** A step and its way back: a sort turns on each click; a chip goes on, then off (or back to «كل الأيام»). */
+/**
+ * A step and its way back: a sort turns on each click; a filter's value, from
+ * its menu, goes on, then off (or back to «كل الأيام»).
+ */
 type Step =
   | { kind: 'sort'; header: string }
-  | { kind: 'chip'; on: string; off: string }
+  | { kind: 'menu'; filter: string; on: string; off: string }
   | { kind: 'search'; text: string };
 
 const steps: { name: string; step: Step }[] = [
   { name: 'sort by amount', step: { kind: 'sort', header: 'الإجمالي' } },
   { name: 'sort by name (Arabic collation)', step: { kind: 'sort', header: 'العميل' } },
-  { name: 'status filter', step: { kind: 'chip', on: 'مسترجعة جزئيًا', off: 'مسترجعة جزئيًا' } },
-  { name: 'period filter (this month)', step: { kind: 'chip', on: 'هذا الشهر', off: 'كل الأيام' } },
+  { name: 'status filter', step: { kind: 'menu', filter: 'الحالة', on: 'مسترجعة جزئيًا', off: 'مسترجعة جزئيًا' } },
+  { name: 'period filter (this month)', step: { kind: 'menu', filter: 'التاريخ', on: 'هذا الشهر', off: 'كل الأيام' } },
   { name: 'search (Enter)', step: { kind: 'search', text: 'عبدالله' } },
 ];
 
@@ -37,14 +40,17 @@ function timeStep(page: Page, step: Step): Promise<number> {
       const before = header.getAttribute('aria-sort');
       act = () => button.click();
       changed = () => header.getAttribute('aria-sort') !== before;
-    } else if (step.kind === 'chip') {
-      const chip = (text: string) =>
-        [...document.querySelectorAll('[data-slot="filter-bar"] label')].find((label) => label.textContent?.trim() === text)?.querySelector('input');
-      const on = chip(step.on);
-      const input = on?.checked ? chip(step.off) : on;
-      if (!input) throw new Error(`no chip ${step.on}`);
+    } else if (step.kind === 'menu') {
+      // The open menu's item, as a click on it (its menu is opened before the clock starts).
+      const item = (text: string) =>
+        [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitemcheckbox"], [role="menu"] [role="menuitemradio"]')].find(
+          (node) => node.textContent?.trim() === text,
+        );
+      const on = item(step.on);
+      const target = on?.getAttribute('aria-checked') === 'true' ? item(step.off) : on;
+      if (!target) throw new Error(`no menu item ${step.on}`);
       const before = count();
-      act = () => input.click();
+      act = () => target.click();
       changed = () => count() !== before;
     } else {
       const input = document.querySelector<HTMLInputElement>('[data-slot="filter-bar"] input[type="search"]');
@@ -107,14 +113,26 @@ function scrollFrames(page: Page) {
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? Number.NaN;
 
+/** One step, timed; a filter's menu is opened before it and closed after, untimed. */
+async function run(page: Page, step: Step): Promise<number> {
+  if (step.kind !== 'menu') return timeStep(page, step);
+  await page.locator('[data-slot="filter-menu-trigger"]').filter({ hasText: step.filter }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  const ms = await timeStep(page, step);
+  // Boxes to tick leave their menu open; a choice has closed its own.
+  if (await page.getByRole('menu').isVisible()) await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  return ms;
+}
+
 async function measure(page: Page) {
   const results: Record<string, { median: number; runs: number[] }> = {};
   for (const { name, step } of steps) {
     // Three runs: on, off, on (or down, up, down).
     const runs: number[] = [];
-    for (let run = 0; run < 3; run += 1) runs.push(Math.round(await timeStep(page, step)));
+    for (let time = 0; time < 3; time += 1) runs.push(Math.round(await run(page, step)));
     // Leave the view as it was for the next step: an odd number of toggles left it on.
-    await timeStep(page, step);
+    await run(page, step);
     results[name] = { median: median(runs), runs };
   }
   return results;
