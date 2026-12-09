@@ -11,6 +11,7 @@ import { addMember, DAY, newShop, pendingInvoice, plus, uuid, type Member, type 
 import { average, imei, item, level, phone, receive, receiveDevices } from './inventory-fixtures.ts';
 import { shiftCash, till, unitStatus, vatShop, type SaleResult, type Till } from './sales-fixtures.ts';
 import { asUser, rawText, SERVICE, sessionFor, setupTestDb, type Caller } from './harness.ts';
+import { assessedTradeIn } from './m3-fixtures.ts';
 
 const target = inject('pixaDb');
 const db = setupTestDb();
@@ -895,5 +896,138 @@ describe.runIf(target.engine === 'pg17')('concurrency (Postgres 17)', () => {
     expect(await level(db(), second, shop.branchId)).toMatchObject({ on_hand: 4 });
     const numbers = outcomes.flatMap((o) => (o.ok ? [o.value.data.document.document_no] : [])).sort();
     expect(numbers).toEqual(Array.from({ length: 8 }, (_, i) => `B01-00000${i + 1}`));
+  });
+
+  // -------------------------------------------------------------------------
+  // After the sale (M3): a device returned once and never sold while its
+  // return is under way (invariants 1, 2; the invoice and the device locked,
+  // 1.11), a trade-in bought once, one row per stored file (S3)
+  // -------------------------------------------------------------------------
+  function returnOf(shop: Shop, t: Till, documentId: string, lines: Json[], amount: number): Json {
+    return {
+      idempotency_key: uuid(),
+      shop_id: shop.shopId,
+      branch_id: t.branch,
+      document_id: documentId,
+      lines,
+      refunds: [{ tender: 'cash', amount }],
+      shift_id: t.shiftId,
+      reason: 'customer_return',
+    };
+  }
+
+  /** A device sold from the till, with its line. */
+  async function soldDevice(shop: Shop, t: Till) {
+    const variant = (await phone(db(), shop)).variantIds[0] ?? '';
+    const devices = await receiveDevices(db(), shop, variant, 1);
+    const unitId = devices.unitIds[0] ?? '';
+    const sold = await db().rpc<SaleResult>('complete_sale', sale(shop, t, [{ unit_id: unitId, qty: 1 }], cash(349900)), shop.owner);
+    const [line] = await db().sql<{ id: string }>('select id from app.tax_document_lines where document_id = $1', [sold.data.document.id]);
+    return { unitId, imei: devices.imeis[0] ?? '', documentId: sold.data.document.id, lineId: line?.id ?? '' };
+  }
+
+  it('returns of the same device at once: one takes it back, the others find nothing left to return', async () => {
+    const shop = await newShop(db());
+    const t = await till(db(), shop);
+    const d = await soldDevice(shop, t);
+    const ready = barrier(4);
+    const outcomes = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        parallel('create_return', returnOf(shop, t, d.documentId, [{ line_id: d.lineId, qty: 1, imei: d.imei, disposition: 'restock' }], 349900), shop.owner, ready),
+      ),
+    );
+    expect(outcomes.filter((o) => o.ok)).toHaveLength(1);
+    expect(outcomes.filter((o) => !o.ok).map((o) => !o.ok && o.key)).toEqual(['return_qty_exceeds', 'return_qty_exceeds', 'return_qty_exceeds']);
+    expect(await unitStatus(db(), d.unitId)).toBe('in_stock');
+    expect(await shiftCash(db(), t.shiftId)).toBe(0);
+    const [n] = await db().sql<{ n: number }>(`select count(*)::int as n from app.tax_documents where shop_id = $1 and type_code = 381`, [shop.shopId]);
+    expect(n?.n).toBe(1);
+  });
+
+  it('a sale of a device while its return is under way waits for it: sold once it is back, refused if the return fails', async () => {
+    for (const end of ['commit', 'rollback'] as const) {
+      const shop = await newShop(db());
+      const t = await till(db(), shop, { float: 400000 });
+      const d = await soldDevice(shop, t);
+      const a = await api.connect();
+      const b = await api.connect();
+      try {
+        await call(a, 'create_return', returnOf(shop, t, d.documentId, [{ line_id: d.lineId, qty: 1, imei: d.imei, disposition: 'restock' }], 349900), shop.owner);
+        const bPid = await pidOf(b);
+        const again = keyOf(call<SaleResult>(b, 'complete_sale', sale(shop, t, [{ unit_id: d.unitId, qty: 1 }], cash(349900)), shop.owner));
+        await waitUntilBlocked(bPid);
+        await a.query(end);
+        expect(await again, end).toBe(end === 'commit' ? 'ok' : 'unit_not_available');
+        await b.query(end === 'commit' ? 'commit' : 'rollback');
+        expect(await unitStatus(db(), d.unitId)).toBe('sold');
+        const [links] = await db().sql<{ active: number; all: number }>(
+          `select count(*) filter (where returned_at is null)::int as active, count(*)::int as all from app.unit_sales where unit_id = $1`,
+          [d.unitId],
+        );
+        expect(links, end).toEqual(end === 'commit' ? { active: 1, all: 2 } : { active: 1, all: 1 });
+      } finally {
+        a.release();
+        b.release();
+      }
+    }
+  });
+
+  it('acceptances of the same trade-in at once: one buys the device, the others find it bought', async () => {
+    const shop = await newShop(db());
+    const variant = (await phone(db(), shop)).variantIds[0] ?? '';
+    const ti = await assessedTradeIn(db(), shop, variant, { offer: 80000 });
+    const ready = barrier(4);
+    const outcomes = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        parallel(
+          'accept_trade_in',
+          { idempotency_key: uuid(), shop_id: shop.shopId, branch_id: shop.branchId, trade_in_id: ti.tradeInId, payout: { method: 'store_credit' } },
+          shop.owner,
+          ready,
+        ),
+      ),
+    );
+    expect(outcomes.filter((o) => o.ok)).toHaveLength(1);
+    expect(outcomes.filter((o) => !o.ok).map((o) => !o.ok && o.key)).toEqual(['state_conflict', 'state_conflict', 'state_conflict']);
+    const [rows] = await db().sql<{ units: number; credit: number }>(
+      `select (select count(*)::int from app.device_units where shop_id = $1) as units,
+              (select coalesce(sum(delta), 0)::int from app.store_credit_ledger where customer_id = $2) as credit`,
+      [shop.shopId, ti.customerId],
+    );
+    expect(rows).toEqual({ units: 1, credit: 80000 });
+  });
+
+  it('saves of one stored file at once: the same member gets one attachment; of two members, one wins', async () => {
+    const shop = await newShop(db());
+    const cashier = await addMember(db(), shop, 'cashier');
+    const attach = (path: string): Json => ({
+      idempotency_key: uuid(),
+      shop_id: shop.shopId,
+      kind: 'photo',
+      entity_type: 'credit_note',
+      storage_path: path,
+      sha256: 'f'.repeat(64),
+      mime: 'image/jpeg',
+      bytes: 2048,
+    });
+    const mine = `${shop.shopId}/returns/${uuid()}.jpg`;
+    const ready = barrier(4);
+    const same = await Promise.all(
+      Array.from({ length: 4 }, () => parallel<{ attachment_id: string }>('create_attachment', attach(mine), cashier.caller, ready)),
+    );
+    const ids = new Set(same.flatMap((o) => (o.ok ? [o.value.data.attachment_id] : [o.key])));
+    expect(ids.size).toBe(1);
+    expect(same.every((o) => o.ok)).toBe(true);
+
+    const contested = `${shop.shopId}/returns/${uuid()}.jpg`;
+    const two = barrier(2);
+    const outcomes = await Promise.all([
+      parallel('create_attachment', attach(contested), cashier.caller, two),
+      parallel('create_attachment', attach(contested), shop.owner, two),
+    ]);
+    expect(outcomes.filter((o) => o.ok)).toHaveLength(1);
+    expect(outcomes.filter((o) => !o.ok).map((o) => !o.ok && o.key)).toEqual(['attachment_path_taken']);
+    const [n] = await db().sql<{ n: number }>('select count(*)::int as n from app.attachments where storage_path = any ($1)', [[mine, contested]]);
+    expect(n?.n).toBe(2);
   });
 });

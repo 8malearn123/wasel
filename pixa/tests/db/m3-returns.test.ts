@@ -489,7 +489,12 @@ describe('the notes', () => {
     });
     expect(deviceUnit.data.links.sale_document_id).toBe(res.data.invoice.id);
     // Asked by either invoice or by the IMEI, the warranty is one, the replacement's.
-    for (const params of [{ document_id: invoice.id }, { document_id: res.data.invoice.id }, { imei: devices.imeis[devices.unitIds.indexOf(unit)] ?? '' }]) {
+    const asked: { [key: string]: Json }[] = [
+      { document_id: invoice.id },
+      { document_id: res.data.invoice.id },
+      { imei: devices.imeis[devices.unitIds.indexOf(unit)] ?? '' },
+    ];
+    for (const params of asked) {
       const w = await query<{ items: { unit_id: string; document_id: string; active: boolean }[] }>(db(), shop.owner, 'check_warranty', shop.shopId, params);
       expect(w.data.items).toEqual([expect.objectContaining({ unit_id: unit, document_id: res.data.invoice.id, active: true })]);
     }

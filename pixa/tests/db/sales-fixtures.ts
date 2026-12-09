@@ -130,6 +130,8 @@ export interface SaleResult {
   lines: PricedLine[];
   change: number;
   receipt_queued: boolean;
+  /** M3: with trade_in_ids, what was left of their credit, paid to the seller. */
+  trade_in_surplus_paid?: number;
 }
 
 /** What the till would charge for the cart, as `as` prices it. */
