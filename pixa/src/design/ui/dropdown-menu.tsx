@@ -16,6 +16,9 @@ import { cn } from '@/lib/utils';
  *       …
  *     </DropdownMenuContent>
  *   </DropdownMenu>
+ *
+ * One choice of several is a DropdownMenuRadioGroup of DropdownMenuRadioItem;
+ * any number of several, DropdownMenuCheckboxItem (a filter's values).
  */
 
 export function DropdownMenu(props: MenuPrimitive.Root.Props) {
@@ -124,6 +127,38 @@ export function DropdownMenuRadioGroup({ className, ...props }: DropdownMenuRadi
 
 export interface DropdownMenuRadioItemProps extends Omit<MenuPrimitive.RadioItem.Props, 'className'> {
   className?: string;
+}
+
+export interface DropdownMenuCheckboxItemProps extends Omit<MenuPrimitive.CheckboxItem.Props, 'className'> {
+  className?: string;
+}
+
+/**
+ * A row turned on or off, one of several that may all be on (a filter's
+ * values): Checkbox's 24px box at its start, filled in ink when ticked. The
+ * menu stays open, so several are ticked in one go.
+ */
+export function DropdownMenuCheckboxItem({ className, children, ...props }: DropdownMenuCheckboxItemProps) {
+  return (
+    <MenuPrimitive.CheckboxItem
+      data-slot="dropdown-menu-checkbox-item"
+      className={cn(
+        'group/item flex h-11 cursor-pointer items-center gap-3 rounded-12 px-3 text-15 select-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-highlighted:bg-surface',
+        className,
+      )}
+      {...props}
+    >
+      <span
+        aria-hidden
+        className="flex size-6 shrink-0 items-center justify-center rounded-8 border border-line-strong bg-panel text-panel transition-colors group-data-checked/item:border-ink group-data-checked/item:bg-ink"
+      >
+        <MenuPrimitive.CheckboxItemIndicator className="flex">
+          <Check size={16} strokeWidth={2.5} />
+        </MenuPrimitive.CheckboxItemIndicator>
+      </span>
+      <span className="flex-1">{children}</span>
+    </MenuPrimitive.CheckboxItem>
+  );
 }
 
 /** A row that is one of the group's choices, ticked at the end when chosen. */

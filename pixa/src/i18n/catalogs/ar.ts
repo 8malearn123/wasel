@@ -996,6 +996,10 @@ export const ar = {
         other: 'الفلاتر، {count} فلتر مفعّل',
       }),
       clearAll: 'مسح الكل',
+      /** From 50rem, after the filters' buttons: the filters go, the search stays. */
+      clearFilters: 'امسح الفلاتر',
+      /** A filter of several values with none picked, on its button: «النوع: الكل». */
+      all: 'الكل',
       /** A summary chip's remove button. */
       remove: 'أزل «{filter}»',
       /** The search, as a summary chip. */

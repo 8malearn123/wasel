@@ -74,12 +74,18 @@ export interface TableStrings {
 }
 
 export interface FilterStrings {
-  /** The filters sheet's title on a phone. */
+  /** The filters sheet's title on a phone, and the name of the filters' row from 50rem. */
   filters: string;
   /** The button that opens it, named with how many are on: «الفلاتر، فلتران مفعّلان». */
   button: (activeCount: number) => string;
   /** Removes every filter and the search. */
   clearAll: string;
+  /** Removes every filter, the search left as it is: «امسح الفلاتر». */
+  clearFilters: string;
+  /** A filter of several values with none picked, on its button: «النوع: الكل». */
+  all: string;
+  /** One filter's picked values, on its button: «مدفوعة، مسترجعة». */
+  values: (values: readonly string[]) => string;
   /** A summary chip's remove button: «أزل «الحالة: مدفوعة»». */
   remove: (chip: string) => string;
   /** The search, as a summary chip: «البحث: أحمد». */
