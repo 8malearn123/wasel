@@ -47,7 +47,8 @@ export function DropdownMenuContent({ side = 'bottom', align = 'start', classNam
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
-            'flex max-h-available min-w-48 origin-anchor flex-col overflow-y-auto rounded-18 bg-panel p-1 text-ink shadow-float outline-none transition data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0',
+            // Its rows keep their 44px when there is less room than rows: the menu scrolls, they do not shrink.
+            'flex max-h-available min-w-48 origin-anchor flex-col overflow-y-auto rounded-18 bg-panel p-1 text-ink shadow-float outline-none transition *:shrink-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0',
             className,
           )}
           {...props}

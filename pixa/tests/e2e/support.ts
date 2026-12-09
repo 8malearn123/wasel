@@ -176,6 +176,10 @@ export async function blockingViolations(page: Page) {
  * Measured at rest: a button just pressed eases back from `active:scale-98`
  * for 150ms, and measures 2% smaller until it has. So what is still moving
  * settles first (a second at most), save what never ends, like a spinner.
+ * A popup Base UI has just opened is also 2% smaller (`scale-98`) until a
+ * frame clears its starting style, with nothing running meanwhile when motion
+ * is reduced: headless WebKit draws at 30 frames a second, so that frame is
+ * waited for too.
  */
 export async function smallTargets(page: Page): Promise<string[]> {
   await page.evaluate(async () => {
@@ -183,7 +187,14 @@ export async function smallTargets(page: Page): Promise<string[]> {
       .getAnimations()
       .filter((animation) => animation.playState === 'running' && animation.effect?.getComputedTiming().endTime !== Infinity)
       .map((animation) => animation.finished.catch(() => undefined));
-    await Promise.race([Promise.all(settling), new Promise((resolve) => setTimeout(resolve, 1_000))]);
+    const placed = new Promise<void>((resolve) => {
+      const check = () => {
+        if (document.querySelector('[data-starting-style], [data-ending-style]') === null) resolve();
+        else requestAnimationFrame(check);
+      };
+      check();
+    });
+    await Promise.race([Promise.all([...settling, placed]), new Promise((resolve) => setTimeout(resolve, 1_000))]);
   });
   return await page.evaluate(() => {
     const controls = document.querySelectorAll<HTMLElement>(
