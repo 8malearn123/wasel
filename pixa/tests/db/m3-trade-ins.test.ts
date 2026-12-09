@@ -340,8 +340,30 @@ describe('accept_trade_in', () => {
       balance: 90000,
       ledger: [expect.objectContaining({ delta: 90000, reason: 'trade_in', trade_in_no: paid.data.purchase_no })],
     });
-    // The credit then pays part of a sale.
+    // The credit then pays part of a sale: price_cart plans it, for the customer only.
     const t = await till(db(), shop);
+    const planned = await query<{ payment: { payments: { tender: string; amount: number }[]; remaining: number } }>(
+      db(),
+      shop.owner,
+      'price_cart',
+      shop.shopId,
+      {
+        branch_id: shop.branchId,
+        lines: [{ variant_id: charger, qty: 1 }],
+        customer_id: credit.customerId,
+        payments: [{ tender: 'store_credit' }],
+      },
+    );
+    expect(planned.data.payment).toMatchObject({ payments: [{ tender: 'store_credit', amount: 10000 }], remaining: 0 });
+    await expectError(
+      query(db(), shop.owner, 'price_cart', shop.shopId, {
+        branch_id: shop.branchId,
+        lines: [{ variant_id: charger, qty: 1 }],
+        payments: [{ tender: 'cash', amount: 100 }, { tender: 'store_credit' }],
+      }),
+      'customer_required',
+      { field: 'payments[1].tender' },
+    );
     const sale = await sell(db(), shop, t, [{ variant_id: charger, qty: 1 }], {
       payments: [{ tender: 'store_credit', amount: 10000 }],
       extra: { customer_id: credit.customerId },
@@ -406,16 +428,19 @@ describe('a trade-in pays part of a sale', () => {
       trade_in_surplus: number;
       to_pay: number;
       approvals_needed: Json[];
+      payment: { payments: { tender: string; due: number; amount: number }[]; paid: number; remaining: number; over: number };
     };
     const price = async (params: { [key: string]: Json }, as?: Caller) =>
       (await query<Priced>(db(), as ?? shop.owner, 'price_cart', shop.shopId, { branch_id: shop.branchId, ...cart, ...params })).data;
-    expect(await price({ customer_id: ti.customerId, trade_in_ids: [ti.tradeInId] })).toMatchObject({
+    expect(await price({ customer_id: ti.customerId, trade_in_ids: [ti.tradeInId], payments: [{ tender: 'card' }] })).toMatchObject({
       totals: { amount_due: 349900 },
       trade_in_credit: 100000,
       trade_in_applied: 100000,
       trade_in_surplus: 0,
       to_pay: 249900,
       approvals_needed: [],
+      // The tenders pay what the trade-in leaves.
+      payment: { payments: [{ tender: 'card', due: 249900, amount: 249900 }], paid: 249900, remaining: 0, over: 0 },
     });
     await expectError(price({ trade_in_ids: [ti.tradeInId] }), 'customer_required', { field: 'trade_in_ids' });
     await expectError(price({ customer_id: other.customerId, trade_in_ids: [ti.tradeInId] }), 'validation_failed', {

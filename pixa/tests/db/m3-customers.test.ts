@@ -401,6 +401,46 @@ describe('a sale to a customer', () => {
   });
 });
 
+describe('a parked cart', () => {
+  it('keeps its customer and its invoice discount, and comes back with them', async () => {
+    const shop = await newShop(db());
+    const charger = (await item(db(), shop, { price: 10000 })).variantIds[0] ?? '';
+    await receive(db(), shop, [{ variant_id: charger, qty: 5, unit_cost: 1500 }]);
+    const { customerId } = await customer(db(), shop, { name: 'عميل الانتظار' });
+    const discount = { kind: 'percent', value: 500, reason: 'عميل دائم' };
+    const parked = await command<{ parked_cart_id: string }>(db(), shop.owner, 'park_cart', shop.shopId, {
+      branch_id: shop.branchId,
+      lines: [{ variant_id: charger, qty: 2 }],
+      customer_id: customerId,
+      doc_discount: discount,
+      label: 'طاولة 2',
+    });
+    await command(db(), shop.owner, 'park_cart', shop.shopId, { branch_id: shop.branchId, lines: [{ variant_id: charger, qty: 1 }] });
+    type Carts = { carts: { id: string; customer_id: string | null; customer_name: string | null; doc_discount: Json }[] };
+    const carts = async () => (await query<Carts>(db(), shop.owner, 'list_parked_carts', shop.shopId, { branch_id: shop.branchId })).data.carts;
+    expect(await carts()).toEqual([
+      expect.objectContaining({ customer_id: null, customer_name: null, doc_discount: null }),
+      expect.objectContaining({ id: parked.data.parked_cart_id, customer_id: customerId, customer_name: 'عميل الانتظار', doc_discount: discount }),
+    ]);
+    await expectError(
+      command(db(), shop.owner, 'park_cart', shop.shopId, {
+        branch_id: shop.branchId,
+        lines: [{ variant_id: charger, qty: 1 }],
+        doc_discount: { kind: 'percent', value: 10001 },
+      }),
+      'validation_failed',
+      { field: 'doc_discount.value' },
+    );
+    // Sold as it was parked: the discount is the sale's.
+    const t = await till(db(), shop);
+    const sale = await sell(db(), shop, t, [{ variant_id: charger, qty: 2 }], {
+      extra: { customer_id: customerId, doc_discount: discount, parked_cart_id: parked.data.parked_cart_id },
+    });
+    expect(sale.data.document.totals.amount_due).toBe(19000);
+    expect(await carts()).toHaveLength(1);
+  });
+});
+
 describe('list_customers', () => {
   it('by name, a page at a time, with their store credit; a tier finds no one before loyalty', async () => {
     const shop = await newShop(db());

@@ -818,7 +818,8 @@ describe('the till', () => {
     // With the drawer every shop starts with.
     expect(ctx.data.registers).toHaveLength(3);
     expect(ctx.data.open_shift).toMatchObject({ id: t.shiftId, status: 'open', opened_by: 'cashier' });
-    expect(ctx.data.tenders).toEqual(['cash', 'card', 'bank_transfer']);
+    // M3 adds store credit, the customer's (trade-ins pay through trade_in_ids).
+    expect(ctx.data.tenders).toEqual(['cash', 'card', 'bank_transfer', 'store_credit']);
     expect(ctx.data.my_limits).toMatchObject({ discount_bp: 500, price_override: 'approval', cash_move: 50000 });
     expect(ctx.data).toMatchObject({ vat_registered: false, prices_include_vat: true });
     expect(ctx.data.receipt).toMatchObject({ paper: '80mm', shop: { trade_name: 'محل الاختبار' }, branch: { code: 'B01' } });

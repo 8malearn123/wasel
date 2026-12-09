@@ -279,8 +279,11 @@ alter table app.unit_sales
                when 'reissue' then ended_document_id is not null and ended_trade_in_id is null
                else ended_document_id is null and ended_trade_in_id is null end);
 
+-- A parked cart keeps its customer, and its invoice discount (a LineDiscount
+-- as complete_sale reads it), to come back to the till as it left.
 alter table app.parked_carts
   add column customer_id uuid,
+  add column doc_discount jsonb check (jsonb_typeof(doc_discount) = 'object'),
   add foreign key (customer_id, shop_id) references app.customers (id, shop_id);
 
 -- ---------------------------------------------------------------------------

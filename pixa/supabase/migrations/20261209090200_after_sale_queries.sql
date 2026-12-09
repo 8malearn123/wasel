@@ -10,8 +10,9 @@
 -- +966 or 0 (private.phone_key). No index serves either: at a shop's scale
 -- a scan is fast; phase 5 may want an expression index or pg_trgm.
 --
--- Replaced here, each whole and otherwise as before: api.price_cart,
--- api.get_pos_context, api.list_parked_carts, api.get_shift,
+-- Replaced here, each whole and otherwise as before: api.price_cart (as
+-- 20261208110000_till.sql left it), api.get_pos_context,
+-- api.list_parked_carts, api.get_shift,
 -- api.list_shifts, api.list_sales_documents, api.get_document,
 -- api.get_today, api.search_global (20261208090200_sales_queries.sql), and
 -- api.search_sellables, api.list_products and api.get_unit (folded search,
@@ -29,14 +30,18 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- api.price_cart · query, M3: the customer (the shop's, not anonymized),
--- and the trade-ins that pay part of the sale (the customer's, assessed, in
--- this branch), as complete_sale takes them. trade_in_credit is what they
--- are worth; trade_in_applied what they pay of this cart, first and up to
--- what is due; trade_in_surplus the rest, paid to the seller as
--- complete_sale's trade_in_surplus says; to_pay what the tenders pay.
--- Accepting them may need an approval (trade_in.accept, the caller's limit).
--- Points arrive with loyalty (M10): no customer has any.
+-- api.price_cart · query, M3: as 20261208110000_till.sql's, the tenders
+-- planned in `payment` (private.plan_payments), with the customer (the
+-- shop's, not anonymized) and the trade-ins that pay part of the sale (the
+-- customer's, assessed, in this branch), as complete_sale takes them.
+-- trade_in_credit is what they are worth; trade_in_applied what they pay of
+-- this cart, first and up to what is due; trade_in_surplus the rest, paid to
+-- the seller as complete_sale's trade_in_surplus says; to_pay what is left
+-- for the tenders, and what `payment` plans them against. Store credit is
+-- the customer's (customer_required without one); complete_sale checks
+-- their balance. Accepting the trade-ins may need an approval
+-- (trade_in.accept, the caller's limit). Points arrive with loyalty (M10):
+-- no customer has any.
 -- ---------------------------------------------------------------------------
 create or replace function api.price_cart(p jsonb) returns jsonb
 language plpgsql stable security invoker set search_path = ''
@@ -53,11 +58,14 @@ declare
   v_applied bigint;
   v_resolved jsonb;
   v_priced jsonb;
+  v_payment jsonb;
   v_approvals jsonb;
+  v_field text;
   v_id uuid;
   t record;
 begin
-  perform private.check_fields(p, array['lines', 'customer_id', 'doc_discount', 'coupon_code', 'redeem_points', 'trade_in_ids']);
+  perform private.check_fields(p, array[
+    'lines', 'customer_id', 'doc_discount', 'coupon_code', 'redeem_points', 'trade_in_ids', 'payments']);
   ctx := private.begin_query('price_cart', p);
   perform private.require_feature_ever('pos');
   perform private.require_any_perm(array['pos.sell']);
@@ -112,6 +120,17 @@ begin
     coalesce((private.shop_setting(ctx.shop_id, 'sales', 'prices_include_vat'))::boolean, true));
   v_due := (v_priced -> 'totals' ->> 'amount_due')::bigint;
   v_applied := least(v_trade_total, v_due);
+  v_payment := private.plan_payments(v_due - v_applied, p -> 'payments');
+  if v_customer is null then
+    select 'payments[' || (e.ord - 1) || '].tender' into v_field
+      from jsonb_array_elements(v_payment -> 'payments') with ordinality as e(x, ord)
+     where e.x ->> 'tender' = 'store_credit'
+     order by e.ord
+     limit 1;
+    if v_field is not null then
+      perform private.raise('customer_required', jsonb_build_object('field', v_field));
+    end if;
+  end if;
   v_approvals := private.approvals_needed(
     ctx.shop_id, (v_priced ->> 'discount_bp')::int, (v_priced ->> 'overrides')::int);
   if v_trade_total > 0 then
@@ -135,7 +154,8 @@ begin
     'trade_in_surplus', v_trade_total - v_applied,
     'to_pay', v_due - v_applied,
     'line_errors', v_resolved -> 'errors',
-    'approvals_needed', v_approvals));
+    'approvals_needed', v_approvals,
+    'payment', v_payment));
 end
 $$;
 
@@ -379,7 +399,8 @@ $$;
 -- ---------------------------------------------------------------------------
 -- api.list_parked_carts · query, M3: each cart's customer, its id to put it
 -- back in the till and its name for customers.view (null otherwise, and
--- once anonymized, which also unlinks it).
+-- once anonymized, which also unlinks it); and its invoice discount, as it
+-- was parked (null for none).
 -- ---------------------------------------------------------------------------
 create or replace function api.list_parked_carts(p jsonb) returns jsonb
 language plpgsql stable security invoker set search_path = ''
@@ -396,7 +417,8 @@ begin
     select jsonb_agg(jsonb_build_object(
              'id', c.id, 'label', c.label, 'note', c.note, 'customer_id', c.customer_id,
              'customer_name', (select cu.name from app.customers cu where cu.id = c.customer_id),
-             'lines', jsonb_array_length(c.lines), 'items', c.lines, 'parked_at', c.parked_at,
+             'lines', jsonb_array_length(c.lines), 'items', c.lines, 'doc_discount', c.doc_discount,
+             'parked_at', c.parked_at,
              'by', (select m.display_name from app.memberships m where m.id = c.member_id), 'branch_id', c.branch_id)
            order by c.parked_at desc, c.id desc)
       from app.parked_carts c

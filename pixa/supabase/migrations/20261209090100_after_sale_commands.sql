@@ -4,6 +4,11 @@
 -- they waited for: the customer, store credit and trade-ins in a sale, its
 -- warranties, and the receipt to the customer's number.
 --
+-- Replaced here, each whole: api.park_cart, api.complete_sale and
+-- api.send_receipt (20261208090100_sales_commands.sql), private.read_tender
+-- (20261208110000_till.sql: store credit lets in) and
+-- private.normalize_phone (the first: folded before it is read).
+--
 -- Locks, in one order for every command (1.11, extended by M3): the
 -- approver; the shop's row (FOR KEY SHARE) when a tax document is issued;
 -- the subscription row when a receipt is sent; the document acted on (the
@@ -238,61 +243,31 @@ begin
 end
 $$;
 
--- PaymentInput (1.13, 1.12) at p_path, as M2 reads it, with M3's store
--- credit: the command checks it against the customer's balance. A trade-in
--- pays through trade_in_ids, not as a tender the client names; the online
--- tenders are the store's (M9) and tabby and tamara phase 6's.
-create or replace function private.read_payment(p jsonb, p_path text) returns jsonb
+-- private.read_tender, again (20261208110000_till.sql, the one place that
+-- lets a tender into a sale, for price_cart and complete_sale alike), with
+-- M3: store credit is a tender now that a sale has a customer; the caller
+-- checks it has one (customer_required) and that their balance covers it
+-- (store_credit_insufficient). A trade-in is not a tender the client names:
+-- trade_in_ids bring trade-ins into a sale, and complete_sale writes their
+-- payments itself (tender_not_allowed). The online tenders are still the
+-- store's (M9), and tabby and tamara phase 6's.
+create or replace function private.read_tender(p jsonb, p_path text) returns text
 language plpgsql immutable set search_path = ''
 as $$
 declare
-  v_path text := p_path || '.';
   v_tender text;
-  v_amount bigint;
-  v_tendered bigint;
-  v_reference text;
-  v_network text;
 begin
-  perform private.require_object(p, p_path);
-  perform private.check_fields(p, array['tender', 'amount', 'tendered', 'reference', 'card_network', 'trade_in_id'], v_path);
   v_tender := private.get_enum(p, 'tender', true, array[
-    'cash', 'card', 'bank_transfer', 'store_credit', 'trade_in', 'online_card', 'cod', 'tabby', 'tamara'], v_path);
+    'cash', 'card', 'bank_transfer', 'store_credit', 'trade_in', 'online_card', 'cod', 'tabby', 'tamara'], p_path);
   if v_tender in ('trade_in', 'online_card', 'cod', 'tabby', 'tamara') then
-    perform private.raise('tender_not_allowed', jsonb_build_object('tender', v_tender, 'field', v_path || 'tender'));
+    perform private.raise('tender_not_allowed', jsonb_build_object('tender', v_tender, 'field', p_path || 'tender'));
   end if;
-  v_amount := private.get_int(p, 'amount', true, 1, 1000000000, v_path);
-  v_tendered := private.get_int(p, 'tendered', false, 1, 1000000000, v_path);
-  if v_tendered is not null and v_tender <> 'cash' then
-    perform private.invalid(v_path || 'tendered', 'unexpected');
-  end if;
-  if v_tendered is not null and v_tendered < v_amount then
-    perform private.invalid(v_path || 'tendered', 'min', to_jsonb(v_amount));
-  end if;
-  if v_tender = 'cash' then
-    v_tendered := coalesce(v_tendered, v_amount);
-  end if;
-  v_reference := private.get_text(p, 'reference', false, 120, v_path);
-  if v_tender = 'bank_transfer' and v_reference is null then
-    perform private.invalid(v_path || 'reference', 'required');
-  end if;
-  v_network := private.get_enum(p, 'card_network', false, array['mada', 'visa', 'mastercard', 'amex', 'other'], v_path);
-  if v_tender = 'card' and v_network is null then
-    perform private.invalid(v_path || 'card_network', 'required');
-  end if;
-  if v_tender <> 'card' and v_network is not null then
-    perform private.invalid(v_path || 'card_network', 'unexpected');
-  end if;
-  if coalesce(jsonb_typeof(p -> 'trade_in_id'), 'null') <> 'null' then
-    perform private.invalid(v_path || 'trade_in_id', 'unexpected');
-  end if;
-  return jsonb_build_object(
-    'tender', v_tender, 'amount', v_amount, 'tendered', v_tendered, 'change', v_tendered - v_amount,
-    'reference', v_reference, 'card_network', v_network, 'path', v_path);
+  return v_tender;
 end
 $$;
 
--- Payments as read, against a customer's store credit (1.11: under the
--- customer's lock): store_credit_insufficient.
+-- Store credit a sale or a note spends (p_items: payments as read, with
+-- their tender and amount): within the customer's balance.
 create function private.check_store_credit(p_customer uuid, p_items jsonb) returns void
 language plpgsql security definer set search_path = ''
 as $$
@@ -313,8 +288,9 @@ end
 $$;
 
 -- ---------------------------------------------------------------------------
--- api.park_cart · command · idempotent (3.2), with M3's customer: the
--- shop's, not anonymized.
+-- api.park_cart · command · idempotent (3.2), with M3's customer (the
+-- shop's, not anonymized) and the invoice discount (doc_discount, as
+-- complete_sale reads it; checked against the cart when it is sold).
 -- ---------------------------------------------------------------------------
 create or replace function api.park_cart(p jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = ''
@@ -325,6 +301,7 @@ declare
   v_label text;
   v_note text;
   v_lines jsonb;
+  v_discount jsonb;
   v_id uuid := gen_random_uuid();
 begin
   ctx := private.begin_command('park_cart', p);
@@ -334,7 +311,7 @@ begin
   perform private.require_writable();
   perform private.require_feature('pos');
   perform private.require_perm('pos.sell');
-  perform private.check_fields(p, array['lines', 'customer_id', 'label', 'note']);
+  perform private.check_fields(p, array['lines', 'customer_id', 'doc_discount', 'label', 'note']);
   perform private.require_branch(ctx.branch_id);
   v_customer := private.get_uuid(p, 'customer_id', false);
   if v_customer is not null then
@@ -343,15 +320,16 @@ begin
   end if;
   v_label := private.get_text(p, 'label', false, 120);
   v_note := private.get_text(p, 'note', false, 500);
+  v_discount := private.read_line_discount(p, 'doc_discount');
   v_lines := private.cart_parse(p -> 'lines');
   perform private.cart_resolve(ctx.shop_id, ctx.branch_id, v_lines, false,
                                (select s.vat_registered from app.shops s where s.id = ctx.shop_id));
 
-  insert into app.parked_carts (id, shop_id, branch_id, lines, label, note, member_id, customer_id)
+  insert into app.parked_carts (id, shop_id, branch_id, lines, label, note, member_id, customer_id, doc_discount)
   values (
     v_id, ctx.shop_id, ctx.branch_id,
     (select jsonb_agg(jsonb_strip_nulls(l - 'line_no') order by (l ->> 'line_no')::int) from jsonb_array_elements(v_lines) l),
-    v_label, v_note, ctx.member_id, v_customer);
+    v_label, v_note, ctx.member_id, v_customer, jsonb_strip_nulls(v_discount));
 
   return private.finish_command(
     ctx,
@@ -359,7 +337,7 @@ begin
     jsonb_build_object(
       'entity_type', 'parked_cart', 'entity_id', v_id, 'summary', 'park_cart',
       'after', jsonb_build_object('lines', jsonb_array_length(v_lines), 'label', v_label,
-                                  'customer', v_customer is not null))
+                                  'customer', v_customer is not null, 'doc_discount', v_discount is not null))
   );
 end
 $$;
@@ -529,7 +507,8 @@ begin
         perform private.invalid('payments', 'max_items', to_jsonb(10));
       end if;
       for i in 0 .. jsonb_array_length(p -> 'payments') - 1 loop
-        v_payments := v_payments || jsonb_build_array(private.read_payment(p -> 'payments' -> i, 'payments[' || i || ']'));
+        v_payments := v_payments || jsonb_build_array(private.read_payment(p -> 'payments' -> i, 'payments[' || i || ']')
+                                                      || jsonb_build_object('path', 'payments[' || i || '].'));
       end loop;
     end if;
     select coalesce(sum((x2 ->> 'amount')::bigint), 0),
@@ -1529,7 +1508,8 @@ begin
   end loop;
   v_items := private.read_items(p, 'payments', 1, 10);
   for n in 0 .. jsonb_array_length(v_items) - 1 loop
-    v_payments := v_payments || jsonb_build_array(private.read_payment(v_items -> n, 'payments[' || n || ']'));
+    v_payments := v_payments || jsonb_build_array(private.read_payment(v_items -> n, 'payments[' || n || ']')
+                                                  || jsonb_build_object('path', 'payments[' || n || '].'));
   end loop;
   select coalesce(sum((z ->> 'amount')::bigint), 0),
          coalesce(sum((z ->> 'amount')::bigint) filter (where z ->> 'tender' = 'store_credit'), 0),
