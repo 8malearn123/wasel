@@ -40,8 +40,9 @@ as $$
   select regexp_replace(regexp_replace(private.fold_ar(p), '[^0-9]', '', 'g'), '^(00966|966|0)', '')
 $$;
 
--- A phone typed in Arabic-Indic digits is the same phone: every phone is
--- stored in one form (+9665XXXXXXXX), as M0 stores it, folded first.
+-- A phone typed in Arabic-Indic digits, or after 00966, is the same phone:
+-- every phone is stored in one form (+9665XXXXXXXX), as M0 stores it,
+-- folded first.
 create or replace function private.normalize_phone(p_value text, p_field text default 'phone') returns text
 language plpgsql immutable set search_path = ''
 as $$
@@ -51,6 +52,7 @@ begin
   if p_value is null then return null; end if;
   t := regexp_replace(private.fold_ar(p_value), '[\s-]', '', 'g');
   if t ~ '^\+9665[0-9]{8}$' then return t; end if;
+  if t ~ '^009665[0-9]{8}$' then return '+' || substr(t, 3); end if;
   if t ~ '^9665[0-9]{8}$' then return '+' || t; end if;
   if t ~ '^05[0-9]{8}$' then return '+966' || substr(t, 2); end if;
   if t ~ '^5[0-9]{8}$' then return '+966' || t; end if;
