@@ -37,8 +37,8 @@ test.describe('the ledger from md: a grid', () => {
     const colCount = Number(await grid.getAttribute('aria-colcount'));
     const selectAll = page.getByRole('checkbox', { name: 'اختر كل النتائج' });
 
-    // Tab from the last filter chip lands on the grid's one stop; the next Tab leaves it.
-    await page.getByRole('checkbox', { name: 'مقسّمة' }).focus();
+    // Tab from the last filter's button lands on the grid's one stop; the next Tab leaves it.
+    await page.getByRole('button', { name: 'طريقة الدفع: الكل' }).focus();
     await page.keyboard.press('Tab');
     await expect(selectAll).toBeFocused();
     await page.keyboard.press('Tab');
@@ -112,15 +112,22 @@ test.describe('the ledger from md: a grid', () => {
   test('keeps the search, filters and sort in the URL, through a reload, without adding history', async ({ page }) => {
     await openGallery(page, '/lists');
     const historyLength = await page.evaluate(() => history.length);
-    const bar = page.locator('[data-slot="filter-bar"]');
+    const filters = page.locator('[data-slot="filter-bar"]').getByRole('group', { name: 'الفلاتر', exact: true });
     const search = page.getByRole('searchbox', { name: 'ابحث في الفواتير' });
     const count = page.locator('[data-slot="data-table-count"]');
 
     await search.fill('عبدالله');
     // The search runs once typing stops.
     await expect(page).toHaveURL(/[?&]q=/);
-    await bar.getByText('مسترجعة جزئيًا', { exact: true }).click();
+    // A filter of several values: its menu stays open for more, and Escape gives focus back to its button.
+    await filters.getByRole('button', { name: 'الحالة: الكل' }).click();
+    const partly = page.getByRole('menuitemcheckbox', { name: 'مسترجعة جزئيًا' });
+    await partly.click();
     await expect(page).toHaveURL(/[?&]status=partially_returned/);
+    await expect(partly).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(filters.getByRole('button', { name: 'الحالة: مسترجعة جزئيًا' })).toBeFocused();
     await page.getByRole('columnheader', { name: 'العميل' }).getByRole('button').click();
     await expect(page).toHaveURL(/[?&]sort=customer/);
     await expect(count).toHaveText(/^\d+ من 2,000$/);
@@ -129,23 +136,46 @@ test.describe('the ledger from md: a grid', () => {
 
     await page.reload();
     await expect(search).toHaveValue('عبدالله');
-    await expect(page.getByRole('checkbox', { name: 'مسترجعة جزئيًا' })).toBeChecked();
+    // The filter's button says what it is set to, and looks set.
+    await expect(filters.getByRole('button', { name: 'الحالة: مسترجعة جزئيًا' })).toHaveAttribute('data-set', '');
     await expect(page.getByRole('columnheader', { name: 'العميل' })).toHaveAttribute('aria-sort', 'ascending');
     await expect(count).toHaveText(narrowed ?? '');
-    // The summary names what narrows the list.
-    // «أزل «البحث: عبدالله»», with the chip's text isolated inside it.
-    await expect(page.getByRole('button', { name: 'البحث: عبدالله' })).toBeVisible();
 
-    // «مسح الكل» clears the search and the filters, and keeps the sort.
-    await bar.getByRole('button', { name: 'مسح الكل' }).click();
-    await expect(search).toHaveValue('');
+    // «امسح الفلاتر» clears the filters, and keeps the search and the sort.
+    await filters.getByRole('button', { name: 'امسح الفلاتر' }).click();
+    await expect(filters.getByRole('button', { name: 'الحالة: الكل' })).not.toHaveAttribute('data-set');
+    await expect(filters.getByRole('button', { name: 'امسح الفلاتر' })).toHaveCount(0);
+    await expect(filters.getByRole('button', { name: 'التاريخ: كل الأيام' })).toBeFocused();
+    await expect(page).not.toHaveURL(/status=/);
+    await expect(search).toHaveValue('عبدالله');
+    await search.fill('');
     await expect(page).toHaveURL(/\/lists\?sort=customer$/);
     await expect(count).toHaveText('2,000 نتيجة');
   });
 
+  test('a period is one choice from its menu, and a custom one’s two days come under the row', async ({ page }) => {
+    await openGallery(page, '/lists');
+    const filters = page.locator('[data-slot="filter-bar"]').getByRole('group', { name: 'الفلاتر', exact: true });
+    // Picking closes the menu.
+    await filters.getByRole('button', { name: 'التاريخ: كل الأيام' }).click();
+    await page.getByRole('menuitemradio', { name: 'هذا الأسبوع' }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page).toHaveURL(/[?&]day=this_week/);
+    await expect(filters.getByRole('button', { name: 'التاريخ: هذا الأسبوع' })).toHaveAttribute('data-set', '');
+
+    await filters.getByRole('button', { name: 'التاريخ: هذا الأسبوع' }).click();
+    await page.getByRole('menuitemradio', { name: 'مخصص' }).click();
+    const range = page.getByRole('group', { name: 'التاريخ', exact: true });
+    await range.getByLabel('من', { exact: true }).fill('2026-12-01');
+    await expect(page).toHaveURL(/[?&]day=2026-12-01\.\./);
+    await expect(filters.getByRole('button', { name: /التاريخ: من / })).toHaveAttribute('data-set', '');
+  });
+
   test('«select all» ticks every row the filters leave, and the bar acts on them', async ({ page }) => {
     await openGallery(page, '/lists');
-    await page.locator('[data-slot="filter-bar"]').getByText('مسترجعة', { exact: true }).click();
+    await page.getByRole('button', { name: 'الحالة: الكل' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'مسترجعة', exact: true }).click();
+    await page.keyboard.press('Escape');
     const count = page.locator('[data-slot="data-table-count"]');
     await expect(count).toHaveText(/^\d+ من 2,000$/);
     const shown = Number((await count.textContent())?.split(' ')[0]);

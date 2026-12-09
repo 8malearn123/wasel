@@ -737,6 +737,8 @@ export const en: Catalog = {
       title: 'Filters',
       button: pluralEn({ zero: 'Filters', one: 'Filters, 1 active', other: 'Filters, {count} active' }),
       clearAll: 'Clear all',
+      clearFilters: 'Clear filters',
+      all: 'All',
       remove: 'Remove “{filter}”',
       search: 'Search: {query}',
       chip: '{filter}: {values}',

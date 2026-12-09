@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowLeftRight, Clock, Ellipsis, Pencil, Printer, ReceiptText, RotateCw, Share2, User } from 'lucide-react';
 import {
   Button,
@@ -11,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -347,6 +349,29 @@ function DeviceLife() {
   );
 }
 
+const STATUSES = ['في المخزون', 'محجوز', 'في الصيانة', 'معطوب'] as const;
+
+/** DropdownMenuCheckboxItem: several of a list, ticked in one go. */
+function StatusPicks() {
+  const [picked, setPicked] = useState<readonly string[]>(['في المخزون']);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={buttonClasses()}>الحالة: {picked.length > 0 ? picked.join('، ') : 'الكل'}</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        {STATUSES.map((status) => (
+          <DropdownMenuCheckboxItem
+            key={status}
+            checked={picked.includes(status)}
+            onCheckedChange={(checked) => setPicked((now) => (checked ? [...now, status] : now.filter((item) => item !== status)))}
+          >
+            {status}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function FloatingLayers() {
   return (
     <GallerySection
@@ -390,6 +415,8 @@ function FloatingLayers() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <StatusPicks />
+          <Caption>وبمربعات: يختار المرء منها ما شاء، والقائمة باقية حتى يغلقها، كقوائم الفلاتر.</Caption>
         </Panel>
         <Panel title="Tooltip">
           <Tooltip>

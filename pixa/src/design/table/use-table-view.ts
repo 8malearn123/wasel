@@ -15,6 +15,8 @@ export interface TableViewActions {
   clearFilter: (filterId: string) => void;
   /** Removes the search and every filter; the sort stays. */
   clearAll: () => void;
+  /** Removes every filter; the search and the sort stay. */
+  clearFilters: () => void;
 }
 
 /**
@@ -79,6 +81,7 @@ export function useTableView(schema: TableViewSchema): [TableView, TableViewActi
           return { ...current, options, periods };
         }),
       clearAll: () => update((current) => ({ ...defaultView(schema), sort: current.sort })),
+      clearFilters: () => update((current) => ({ ...current, options: {}, periods: {} })),
     }),
     [update, schema],
   );

@@ -235,10 +235,19 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
   rest, so nothing scrolls sideways. A phone gets rows of a primary line, a
   muted secondary line and a trailing value instead, and a sort menu for the
   headers it lacks.
-- **The filters sit in the bar from 50rem (800px) of its own width**, a
-  laptop's or a wide tablet's; narrower, a 1024px tablet beside the sidebar
-  included, they open in a Sheet from «الفلاتر», which counts the active
-  ones, so the first rows are on the first screen.
+- **The filters are one row of menus from 50rem (800px) of the bar's own
+  width**, a laptop's or a landscape tablet's: under the search, a button per
+  filter names it and its value («النوع: الكل», «المخزون في: فرع العليا»),
+  in ink once it narrows the list, and opens a menu of its values: boxes to
+  tick for a filter of several (`DropdownMenuCheckboxItem`, the menu stays
+  open), one choice for a filter of one value or a period (it closes). A
+  custom period's two days come under the row; «امسح الفلاتر» ends it when
+  any is set, the search left as it is, and hands focus to the row's first
+  button as it goes. Narrower, a 1024px tablet beside the
+  sidebar included, they open as chips in a Sheet from «الفلاتر», which
+  counts the active ones, and a summary under the search names them, with
+  «مسح الكل». Either way the first rows are on the first screen: six of
+  «الأصناف» on a landscape iPad (1180×820) under the demo's toolbar.
 - **The grid** is an ARIA grid after the APG pattern: one Tab stop, the
   arrows move between cells (← towards the end, as Arabic reads), Home/End,
   Ctrl+Home/End, PageUp/Down, Space ticks the row, Ctrl+A ticks every row the
@@ -261,8 +270,9 @@ const schema = useMemo<TableViewSchema>(() => ({   // changes only with the lang
   `useCursorRows` gives the first page's failure as `error`, for the screen
   to put in words (`useErrorText`) in the table's ErrorState.
 - **An options filter of one value** (`single: { all: 'كل الفروع' }`), for
-  what the server filters by one value at most (a branch): radio chips led
-  by the choice of none; the URL keeps the first value only.
+  what the server filters by one value at most (a branch): one choice led by
+  the choice of none, in its menu or as radio chips; the URL keeps the first
+  value only.
 - **States**: `status="loading"` shows the one Spinner; `status="error"` an
   ErrorState with `onRetry`; no rows at all shows `empty` (the way to the
   first one); filters that leave nothing say so, with «مسح الكل».

@@ -42,6 +42,25 @@ const sheet = (page: Page, name: string) => page.getByRole('dialog', { name });
 
 const states: readonly State[] = [
   { slug: 'products', persona: 'owner', open: openProducts },
+  {
+    // From 50rem the set filters are ink buttons; narrower, «الفلاتر» counts them.
+    slug: 'products-filtered',
+    persona: 'owner',
+    open: async (page) => {
+      await page.goto('/v2/inventory/products?kind=accessory&kind=part&show=archived');
+      await expect(page.locator('[data-slot="data-table-count"]')).toBeVisible(OPENING);
+    },
+  },
+  {
+    // Open at the widest; the menus give way to «الفلاتر» below 50rem.
+    slug: 'products-filter-menu',
+    persona: 'owner',
+    open: async (page) => {
+      await openProducts(page);
+      await page.getByRole('button', { name: 'النوع: الكل' }).click();
+      await page.getByRole('menuitemcheckbox', { name: 'إكسسوارات' }).click();
+    },
+  },
   { slug: 'products-cashier', persona: 'cashier', open: openProducts },
   {
     slug: 'product',
