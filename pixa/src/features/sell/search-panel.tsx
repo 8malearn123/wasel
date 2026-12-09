@@ -9,6 +9,7 @@ import {
   Money,
   ScanInput,
   Spinner,
+  useBreakpoint,
   useMediaQuery,
   type ScanEvent,
 } from '@/design';
@@ -63,6 +64,8 @@ export function SearchPanel({
   const format = useFormat();
   // A keyboard and a pointer that hovers: a computer at the till. A tablet keeps its keyboard down.
   const desktop = useMediaQuery('(hover: hover) and (pointer: fine)');
+  // A phone's field holds the short hint whole; its name, read out, stays in full.
+  const wide = useBreakpoint('sm');
   const deferredQuery = useDeferredValue(query);
   const deferredGroup = useDeferredValue(group);
   const result = useMemo(
@@ -129,7 +132,7 @@ export function SearchPanel({
       <ScanInput
         label={t('sell.search.label')}
         hideLabel
-        placeholder={t('sell.search.label')}
+        placeholder={wide ? t('sell.search.label') : t('sell.search.short')}
         value={query}
         onValueChange={onQueryChange}
         onScan={onScan}

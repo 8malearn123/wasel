@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { expect as expectNow, test, type Locator, type Page } from '@playwright/test';
-import { actAs, demoScope, OPENING, readDemo, runDemoTool } from './support';
+import { actAs, demoScope, OPENING, readDemo, runDemoTool, said } from './support';
 
 /**
  * Screenshots of the till (M2) on the demo, for review: the cashier's till
@@ -59,6 +59,15 @@ function chip(scope: Locator | Page, name: string | RegExp): Locator {
 
 const cartLines = (page: Page) => page.locator('[data-slot="cart-lines"] > li');
 
+/**
+ * The cart holds this many pieces. Beside the search its lines are on the
+ * page; on a phone they wait in the cart's sheet, and the bar says how many.
+ */
+async function expectPieces(page: Page, phone: boolean, lines: number, pieces: string) {
+  if (phone) await expect(page.locator('[data-slot="open-cart"]')).toContainText(said(pieces));
+  else await expect(cartLines(page)).toHaveCount(lines);
+}
+
 test.describe('till screenshots', () => {
   test.skip(!shotsDir, 'Set PIXA_SHOTS_DIR to write the till screenshots.');
 
@@ -91,7 +100,7 @@ test.describe('till screenshots', () => {
         // A cart: a used device, a sealed phone from the list, two chargers.
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await scanWithReader(page, used.imei1);
-        await expect(cartLines(page)).toHaveCount(1);
+        await expectPieces(page, phone, 1, 'قطعة واحدة');
         const search = page.getByRole('textbox', { name: 'امسح الباركود أو الـIMEI، أو اكتب اسم المنتج' });
         await search.fill('iPhone 15');
         await page.locator('button[data-sellable]').filter({ hasText: 'iPhone 15 · 128GB' }).first().click();
@@ -99,7 +108,7 @@ test.describe('till screenshots', () => {
         await scanWithReader(page, charger.barcode);
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await scanWithReader(page, charger.barcode);
-        await expect(cartLines(page)).toHaveCount(3);
+        await expectPieces(page, phone, 3, '4 قطع');
         await expect(page.locator('[data-slot="line-pricing"]')).toHaveCount(0);
         await settle(page);
         await page.screenshot({ path: out(`till-cart-${at}`) });
@@ -132,6 +141,8 @@ test.describe('till screenshots', () => {
         await expect(sheet).toBeVisible();
         await sheet.getByRole('button', { name: 'بطاقة', exact: true }).click();
         await sheet.getByLabel('مبلغ بطاقة').fill('3000');
+        // The cash's quick amounts follow the plan the database sends back, a moment after typing stops.
+        await expect(sheet.getByRole('button', { name: /عدّل دفعة نقد/ })).not.toContainText(said('5,'));
         await sheet.getByRole('button', { name: /عدّل دفعة نقد/ }).click();
         await expect(sheet.getByRole('group', { name: 'مبالغ سريعة' })).toBeVisible();
         await sheet.getByRole('group', { name: 'مبالغ سريعة' }).getByRole('button').nth(1).click();
@@ -171,7 +182,7 @@ test.describe('till screenshots', () => {
         await expect(page.getByRole('heading', { name: 'تم البيع' })).toBeHidden();
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await scanWithReader(page, glass.barcode);
-        await expect(cartLines(page)).toHaveCount(1);
+        await expectPieces(page, phone, 1, 'قطعة واحدة');
         if (phone) {
           await page.locator('[data-slot="open-cart"]').click();
           await expect(page.getByRole('dialog', { name: /السلة/ })).toBeVisible();
@@ -183,6 +194,8 @@ test.describe('till screenshots', () => {
         await page.screenshot({ path: out(`park-${at}`) });
         await park.getByRole('button', { name: 'علّق', exact: true }).click();
         await expect(park).toBeHidden();
+        // Its note gone, so the next pages are seen whole.
+        await expect(page.getByText('عُلّقت السلة')).toBeHidden({ timeout: 10_000 });
         await page.getByRole('link', { name: 'المعلّقة' }).click();
         await expect(page.locator('[data-parked]').first()).toBeVisible();
         await settle(page);
@@ -201,7 +214,7 @@ test.describe('till screenshots', () => {
         await expect(page.getByText('المحل في وضع القراءة لأن الاشتراك متوقف')).toBeVisible();
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await scanWithReader(page, glass.barcode);
-        await expect(cartLines(page)).toHaveCount(1);
+        await expectPieces(page, phone, 1, 'قطعة واحدة');
         await settle(page);
         await page.screenshot({ path: out(`read-only-${at}`) });
       });

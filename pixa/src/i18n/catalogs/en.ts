@@ -1253,6 +1253,7 @@ export const en: Catalog = {
 
     search: {
       label: 'Scan a barcode or an IMEI, or type a product’s name',
+      short: 'Scan, or type a product’s name',
       groups: {
         label: 'Show',
         all: 'All',

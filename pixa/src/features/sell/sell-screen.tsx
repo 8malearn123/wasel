@@ -34,7 +34,7 @@ import { decideCommand } from '@/domain/access';
 import { isolateLtr, useI18n, useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { CompletedSale, PricedCart, Sellable } from './api';
-import { CartPanel } from './cart-panel';
+import { CartPanel, type TouchedLine } from './cart-panel';
 import {
   addSellable,
   cartLineInputs,
@@ -183,6 +183,9 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
   const [parkOpen, setParkOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [done, setDone] = useState<CompletedSale | null>(null);
+  /** The line an add just made or counted again, for the cart to show; and the words a screen reader hears. */
+  const [touched, setTouched] = useState<TouchedLine | null>(null);
+  const [said, setSaid] = useState('');
 
   const context = till.context;
   const editingLine = cart.lines.find((line) => line.id === editing) ?? null;
@@ -194,7 +197,7 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
     priced.current.line_errors.length === 0 &&
     priced.error == null;
 
-  function add(item: Sellable, how: 'scan' | 'pick') {
+  function add(item: Sellable) {
     setDone(null);
     let outcome = undefined as AddOutcome | undefined;
     setCart((current) => {
@@ -204,9 +207,12 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
     });
     if (!outcome) return;
     const label = isolateLtr(outcome.line.label);
-    if (outcome.kind === 'already') toast.success(t('sell.search.already', { label }));
-    // A tap on a tile shows its line in the cart beside it; a scan, or a phone's hidden cart, says so.
-    else if (how === 'scan' || !wide) toast.success(t('sell.search.added', { label }));
+    const message = outcome.kind === 'already' ? t('sell.search.already', { label }) : t('sell.search.added', { label });
+    setTouched({ id: outcome.line.id, at: Date.now() });
+    // Beside the search the cart shows the line, and a toast there would sit on «ادفع»: it is said
+    // aloud only (the same words twice still heard). A phone's cart is a sheet away: a toast says so.
+    if (wide) setSaid((previous) => (previous === message ? `${message}\u00A0` : message));
+    else toast.success(message);
   }
 
   /** A device scanned that is not for sale here: where it is, in the database's words. */
@@ -231,7 +237,7 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
     const here = findByCode(sellables.index, code);
     if (here) {
       setQuery('');
-      add(here, 'scan');
+      add(here);
       return;
     }
     if (result.kind === 'text' && scan.source === 'keyboard') {
@@ -240,7 +246,7 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
       const only = found.total === 1 ? found.items[0] : undefined;
       if (only) {
         setQuery('');
-        add(only, 'pick');
+        add(only);
       } else {
         setQuery(code);
       }
@@ -261,7 +267,7 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
       // Something the till's list does not have yet: added since it loaded.
       if (!sellables.index.byId.has(item.unit_id === null ? `variant:${item.variant_id}` : `unit:${item.unit_id}`)) sellables.refetch();
       setQuery('');
-      add(item, 'scan');
+      add(item);
     } catch (error) {
       const pixa = PixaError.from(error);
       const words = saleErrorText(pixa.key, pixa.details, t, language);
@@ -271,8 +277,14 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
 
   useClaimScans((scan) => void onScan(scan));
 
+  /** On a phone a toast sits on a sheet's footer, its main button: a sheet opening sends it away. */
+  function quiet() {
+    if (!wide) toast.dismiss();
+  }
+
   function openPay() {
     if (!readyToPay) return;
+    quiet();
     setCartOpen(false);
     setPayOpen(true);
   }
@@ -305,12 +317,24 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
   }
 
   const actions = {
-    onEditLine: (line: CartLine) => setEditing(line.id),
+    onEditLine: (line: CartLine) => {
+      quiet();
+      setEditing(line.id);
+    },
     onQty: (line: CartLine, qty: number) => setCart((current) => setQty(current, line.id, qty)),
     onRemove: (line: CartLine) => setCart((current) => removeLine(current, line.id)),
-    onDocDiscount: () => setDocOpen(true),
-    onPark: () => setParkOpen(true),
-    onClear: () => setClearOpen(true),
+    onDocDiscount: () => {
+      quiet();
+      setDocOpen(true);
+    },
+    onPark: () => {
+      quiet();
+      setParkOpen(true);
+    },
+    onClear: () => {
+      quiet();
+      setClearOpen(true);
+    },
     onPay: openPay,
     payMode,
     onPayModeChange: setPayMode,
@@ -393,7 +417,7 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
       group={group}
       onGroupChange={setGroup}
       onScan={(scan) => void onScan(scan)}
-      onPick={(item) => add(item, 'pick')}
+      onPick={add}
       onSubmitEmpty={openPay}
       resultsRef={resultsRef}
       className="min-w-0 flex-1"
@@ -406,8 +430,11 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
         {/* Down to 16px over the window's edge: the page's own padding below is pulled back. */}
         <div ref={fill} className="-mb-8 flex h-fill-viewport min-h-96 gap-4 lg:gap-6" data-slot="till">
           {search}
-          <CartPanel cart={cart} priced={priced} context={context} className="w-80 shrink-0 lg:w-96 xl:w-104" {...actions} />
+          <CartPanel cart={cart} priced={priced} context={context} touched={touched} className="w-80 shrink-0 lg:w-96 xl:w-104" {...actions} />
         </div>
+        <p role="status" className="sr-only" data-slot="cart-said">
+          {said}
+        </p>
         {sheets}
       </>
     );
@@ -418,7 +445,17 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
       <div className="flex flex-col gap-4 pb-12" data-slot="till">
         {search}
       </div>
-      <PhoneBar cart={cart} total={priced.shown?.totals.amount_due} pending={priced.pending} ready={readyToPay} onOpenCart={() => setCartOpen(true)} onPay={openPay} />
+      <PhoneBar
+        cart={cart}
+        total={priced.shown?.totals.amount_due}
+        pending={priced.pending}
+        ready={readyToPay}
+        onOpenCart={() => {
+          quiet();
+          setCartOpen(true);
+        }}
+        onPay={openPay}
+      />
       <Sheet open={cartOpen} onOpenChange={setCartOpen} side="bottom">
         <SheetContent aria-labelledby="cart-title" className="bg-navy">
           <CartPanel
@@ -426,6 +463,7 @@ function TillView({ till, registerId, shiftId }: TillViewProps) {
             priced={priced}
             context={context}
             inSheet
+            touched={touched}
             closeButton={
               <SheetClose aria-label={t('actions.close.label')} className={buttonClasses({ variant: 'quiet', iconOnly: true })}>
                 <X />

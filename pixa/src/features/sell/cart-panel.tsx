@@ -1,5 +1,5 @@
 import { CirclePause, Minus, Percent, Plus, ShoppingCart, Trash2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import {
   Button,
   ChoiceChips,
@@ -31,10 +31,18 @@ export interface CartActions {
   onPayModeChange: (mode: PayMode) => void;
 }
 
+/** The line an add just made or counted again, and when (the same line touched twice is two touches). */
+export interface TouchedLine {
+  id: string;
+  at: number;
+}
+
 interface CartPanelProps extends CartActions {
   cart: Cart;
   priced: PricedView;
   context: PosContext | undefined;
+  /** Brought into sight in the list: a scan's line can be below the fold of a long cart. */
+  touched?: TouchedLine | null;
   /** The phone's sheet: square corners (the sheet's are its own), and its ✕ at the end of the header. */
   inSheet?: boolean;
   closeButton?: ReactNode;
@@ -46,11 +54,18 @@ interface CartPanelProps extends CartActions {
  * added, each priced by the database; the totals, the largest number on the
  * screen; and the way to pay. Nothing here is worked out on the device.
  */
-export function CartPanel({ cart, priced, context, inSheet = false, closeButton, className, ...actions }: CartPanelProps) {
+export function CartPanel({ cart, priced, context, inSheet = false, touched = null, closeButton, className, ...actions }: CartPanelProps) {
   const t = useT();
   const format = useFormat();
   const pieces = pieceCount(cart);
   const empty = cart.lines.length === 0;
+  const list = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    if (!touched) return;
+    // Line ids are the cart's own UUIDs: nothing in them to escape.
+    list.current?.querySelector(`[data-line="${touched.id}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [touched]);
 
   return (
     <MoneySurface
@@ -92,7 +107,7 @@ export function CartPanel({ cart, priced, context, inSheet = false, closeButton,
           <p className="max-w-64 text-13 text-on-navy-2">{t('sell.cart.emptyHint')}</p>
         </div>
       ) : (
-        <ol className="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2" data-slot="cart-lines">
+        <ol ref={list} className="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2" data-slot="cart-lines">
           {cart.lines.map((line) => (
             <CartLineRow key={line.id} line={line} priced={priced} actions={actions} />
           ))}

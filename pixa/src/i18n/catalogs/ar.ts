@@ -1645,6 +1645,8 @@ export const ar = {
 
     search: {
       label: 'امسح الباركود أو الـIMEI، أو اكتب اسم المنتج',
+      /** The field's hint on a phone, where the label does not fit. */
+      short: 'امسح، أو اكتب اسم المنتج',
       /** The chips over the results. */
       groups: {
         label: 'اعرض',
