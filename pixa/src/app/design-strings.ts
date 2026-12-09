@@ -52,7 +52,7 @@ export function designStrings(t: Translate, format: Format): DesignStrings {
       clearAll: t('design.filters.clearAll'),
       clearFilters: t('design.filters.clearFilters'),
       all: t('design.filters.all'),
-      values: (values) => values.join(`${t('design.filters.separator')} `),
+      separator: `${t('design.filters.separator')} `,
       remove: (chip) => t('design.filters.remove', { filter: chip }),
       searchChip: (query) => t('design.filters.search', { query }),
       chip: (filter, values) => t('design.filters.chip', { filter, values: values.join(`${t('design.filters.separator')} `) }),

@@ -8,6 +8,9 @@
  * browser's own time zone or on daylight saving.
  */
 
+import type { DesignStrings } from '../strings';
+import type { PeriodValue } from './view';
+
 export const periodPresets = ['today', 'yesterday', 'this_week', 'this_month', 'custom'] as const;
 export type PeriodPreset = (typeof periodPresets)[number];
 export type RelativePreset = Exclude<PeriodPreset, 'custom'>;
@@ -89,4 +92,9 @@ export function inRange(day: IsoDate, range: DateRange): boolean {
   if (range.from && day < range.from) return false;
   if (range.to && day > range.to) return false;
   return true;
+}
+
+/** A period as words: «هذا الأسبوع», «1 ديسمبر 2026 – 6 ديسمبر 2026», «من 1 ديسمبر 2026». */
+export function describePeriod(value: PeriodValue, strings: DesignStrings): string {
+  return value.preset === 'custom' ? strings.filters.range(value.from, value.to) : strings.filters.period[value.preset];
 }

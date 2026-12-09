@@ -84,8 +84,8 @@ export interface FilterStrings {
   clearFilters: string;
   /** A filter of several values with none picked, on its button: «النوع: الكل». */
   all: string;
-  /** One filter's picked values, on its button: «مدفوعة، مسترجعة». */
-  values: (values: readonly string[]) => string;
+  /** Between one filter's picked values on its button, each isolated: «مدفوعة، مسترجعة». */
+  separator: string;
   /** A summary chip's remove button: «أزل «الحالة: مدفوعة»». */
   remove: (chip: string) => string;
   /** The search, as a summary chip: «البحث: أحمد». */

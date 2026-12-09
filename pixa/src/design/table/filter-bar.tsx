@@ -5,11 +5,12 @@ import { Button } from '../button';
 import { buttonClasses } from '../button-classes';
 import { Field } from '../field';
 import { Input } from '../input';
-import { useDesignStrings, type DesignStrings } from '../strings';
+import { useDesignStrings } from '../strings';
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '../ui/sheet';
 import { useBreakpoint } from '../use-media-query';
 import { remInPx, useElementWidth } from '../use-element-width';
-import { periodPresets, type PeriodPreset } from './period';
+import { FilterMenus } from './filter-menus';
+import { describePeriod, periodPresets, type PeriodPreset } from './period';
 import { useTableView, type TableViewActions } from './use-table-view';
 import {
   activeFilterCount,
@@ -26,10 +27,9 @@ import {
 export const SEARCH_DEBOUNCE_MS = 250;
 
 /**
- * The bar's width, in rem, from which the filters sit in it: a laptop's, or a
- * tablet's beside nothing wider. Narrower (a 1024px tablet beside the
- * sidebar has 45rem), three groups of chips took most of the screen before
- * the first row.
+ * The bar's width, in rem, from which the filters are a row of menus in it: a
+ * laptop's, or a landscape tablet's. Narrower (a 1024px tablet beside the
+ * sidebar has 45rem), they wait behind «الفلاتر».
  */
 export const INLINE_FILTERS_FROM_REM = 50;
 
@@ -45,12 +45,14 @@ export interface FilterBarProps {
 
 /**
  * Above a DataTable: a search (it runs 250ms after typing stops, or on
- * Enter), the filters as chips, and a summary of what narrows the list with
- * «مسح الكل». Everything is in the URL, shared with the table.
+ * Enter) and the filters. Everything is in the URL, shared with the table.
  *
- * From 50rem of its own width the filters sit in the bar; narrower, on a
- * phone or a tablet, they open in a Sheet from a «الفلاتر» button that
- * counts the active ones. Either way a change applies at once.
+ * From 50rem of its own width the filters are one row of buttons under the
+ * search, each naming its filter and value and opening a menu of its values
+ * (FilterMenus), with «امسح الفلاتر» when any is set. Narrower, on a phone or
+ * a tablet, they open as chips in a Sheet from a «الفلاتر» button that counts
+ * the active ones, and a summary under the search names what narrows the
+ * list, with «مسح الكل». Either way a change applies at once.
  */
 export function FilterBar({ schema, searchLabel, searchPlaceholder, className }: FilterBarProps) {
   const strings = useDesignStrings();
@@ -93,8 +95,8 @@ export function FilterBar({ schema, searchLabel, searchPlaceholder, className }:
           </Sheet>
         ) : null}
       </div>
-      {wide && schema.filters.length > 0 ? <FilterGroups schema={schema} view={view} actions={actions} inline /> : null}
-      {isNarrowed(view) ? <ActiveFilters schema={schema} view={view} actions={actions} /> : null}
+      {wide && schema.filters.length > 0 ? <FilterMenus schema={schema} view={view} actions={actions} /> : null}
+      {!wide && isNarrowed(view) ? <ActiveFilters schema={schema} view={view} actions={actions} /> : null}
     </div>
   );
 }
@@ -149,19 +151,10 @@ function SearchField({
 const chipClasses =
   'inline-flex h-11 cursor-pointer items-center gap-2 rounded-12 border border-line bg-panel px-4 text-15 font-medium text-ink-2 transition-colors select-none hover:border-line-strong peer-checked:border-transparent peer-checked:bg-ink peer-checked:text-panel peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus';
 
-function FilterGroups({
-  schema,
-  view,
-  actions,
-  inline = false,
-}: {
-  schema: TableViewSchema;
-  view: TableView;
-  actions: TableViewActions;
-  inline?: boolean;
-}) {
+/** The Sheet's filters: a group of chips each. */
+function FilterGroups({ schema, view, actions }: { schema: TableViewSchema; view: TableView; actions: TableViewActions }) {
   return (
-    <div className={cn('flex', inline ? 'flex-wrap gap-x-8 gap-y-4' : 'flex-col gap-6')}>
+    <div className="flex flex-col gap-6">
       {schema.filters.map((filter) =>
         filter.type === 'options' ? (
           <OptionsGroup key={filter.id} filter={filter} picked={view.options[filter.id] ?? []} actions={actions} />
@@ -300,11 +293,6 @@ function PeriodGroup({
       ) : null}
     </fieldset>
   );
-}
-
-/** A period as words: «هذا الأسبوع», «1 ديسمبر 2026 – 6 ديسمبر 2026», «من 1 ديسمبر 2026». */
-function describePeriod(value: PeriodValue, strings: DesignStrings): string {
-  return value.preset === 'custom' ? strings.filters.range(value.from, value.to) : strings.filters.period[value.preset];
 }
 
 function ActiveFilters({ schema, view, actions }: { schema: TableViewSchema; view: TableView; actions: TableViewActions }) {
