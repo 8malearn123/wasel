@@ -14,6 +14,8 @@ export { LOCALES, SHOP_TIME_ZONE } from './locale';
 
 // Messages
 export { createTranslator } from './translate';
+// A catalog other than the screen's: a receipt prints in the shop's languages, whatever the member reads.
+export { loadCatalog, loadedCatalog } from './catalogs';
 export { errorText, type ErrorText } from './errors';
 export type { Catalog, KeyWithoutParams, MessageKey, MessageParams, ParamValue, Translate } from './types';
 

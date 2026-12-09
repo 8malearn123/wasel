@@ -149,8 +149,20 @@ export const screens: readonly ScreenDef[] = [
     feature: 'pos',
     startFor: ['cashier'],
     layout: 'fullscreen',
+    load: () => import('@/features/sell/sell-screen').then((module) => module.SellScreen),
   },
-  { id: 'sell.parked', path: '/sell/parked', title: 'screens.sell.parked', section: 'sell', kind: 'tab', icon: CirclePause, anyOf: ['pos.sell'], feature: 'pos', layout: 'fullscreen' },
+  {
+    id: 'sell.parked',
+    path: '/sell/parked',
+    title: 'screens.sell.parked',
+    section: 'sell',
+    kind: 'tab',
+    icon: CirclePause,
+    anyOf: ['pos.sell'],
+    feature: 'pos',
+    layout: 'fullscreen',
+    load: () => import('@/features/sell/parked-screen').then((module) => module.ParkedScreen),
+  },
   { id: 'sell.shift', path: '/sell/shift', title: 'screens.sell.shift', section: 'sell', kind: 'tab', icon: Clock, anyOf: ['shift.open', 'shift.review'], feature: 'pos', layout: 'fullscreen' },
 
   // المبيعات: one ledger. A cashier sees their shift's documents (`pos.sell`), the others all (`sales.view_all`).

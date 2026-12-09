@@ -4,12 +4,15 @@ import {
   Button,
   buttonClasses,
   ChipInput,
+  ChoiceChips,
   Field,
   IconButton,
   ImeiChip,
   Input,
   Money,
   MoneyInput,
+  MoneySurface,
+  QrCode,
   RadioGroup,
   RadioItem,
   readAmount,
@@ -295,6 +298,20 @@ function StatusAndNumbers() {
           </div>
           <Caption>مجموعات كما تُطبع على العلبة، من اليسار إلى اليمين، وتُنسخ أرقامًا فقط.</Caption>
         </Panel>
+        <Panel title="ChoiceChips" className="md:col-span-2">
+          <ChoiceChipsDemo />
+          <Caption>
+            خيار واحد من قليل، ظاهرة كلها: أزرار راديو بشكل وسوم، تتنقل بينها الأسهم. المحدد بخلفية <Code>ink</Code>، وداخل
+            سطح المال بخلفية <Code>on-navy</Code>.
+          </Caption>
+        </Panel>
+        <Panel title="QrCode">
+          <QrCode value="AQ7Yp9mE2YbYrtio2Kkg2YTZhNis2YjYp9mE2KfYqgIPMzEwMTIyMzkzNTAwMDAz" label="رمز التحقق من الفاتورة" />
+          <Caption>
+            رمز الفاتورة الإلكترونية على الإيصال (<Code>qr_tlv</Code>): داكن على فاتح في الوضعين (<Code>data-paper</Code>)،
+            ومكتبته تُحمَّل أول مرة يظهر فيها رمز.
+          </Caption>
+        </Panel>
         <Panel title="StatTile" className="md:col-span-2">
           <StatGroup columns={4}>
             <StatTile label="مبيعات اليوم" value={<Money halalas={1842000} />} size="lg" detail="أعلى من أمس بـ12%" />
@@ -305,6 +322,41 @@ function StatusAndNumbers() {
         </Panel>
       </div>
     </GallerySection>
+  );
+}
+
+function ChoiceChipsDemo() {
+  const [group, setGroup] = useState<'all' | 'device' | 'used' | 'accessory'>('all');
+  const [mode, setMode] = useState<'cash' | 'mada' | 'split'>('mada');
+  return (
+    <div className="flex flex-col gap-4">
+      <ChoiceChips
+        label="اعرض"
+        hideLabel
+        scroll
+        value={group}
+        onValueChange={setGroup}
+        options={[
+          { value: 'all', label: 'الكل' },
+          { value: 'device', label: 'أجهزة' },
+          { value: 'used', label: 'مستعمل' },
+          { value: 'accessory', label: 'إكسسوارات' },
+        ]}
+      />
+      <MoneySurface as="div" className="flex flex-col gap-3">
+        <ChoiceChips
+          label="طريقة الدفع"
+          fill
+          value={mode}
+          onValueChange={setMode}
+          options={[
+            { value: 'cash', label: 'نقد' },
+            { value: 'mada', label: 'مدى' },
+            { value: 'split', label: 'قسّم الدفع' },
+          ]}
+        />
+      </MoneySurface>
+    </div>
   );
 }
 

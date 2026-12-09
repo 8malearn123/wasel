@@ -46,6 +46,7 @@ export { minWidthQuery, useBreakpoint, useMediaQuery, type Breakpoint } from './
 export { Button, IconButton, type ButtonProps, type IconButtonProps } from './button';
 export { buttonClasses, type ButtonSize, type ButtonVariant } from './button-classes';
 export { ChipInput, type ChipInputProps } from './chip-input';
+export { ChoiceChips, type ChoiceChip, type ChoiceChipsProps } from './choice-chips';
 export { ConfirmDialog, type ConfirmDialogProps } from './confirm-dialog';
 export { EmptyState, type EmptyStateProps } from './empty-state';
 export { ErrorState, type ErrorStateProps } from './error-state';
@@ -60,6 +61,8 @@ export { MoneySurface, type MoneySurfaceProps } from './money-surface';
 export { Notice, type NoticeProps } from './notice';
 export { PageHeader, type PageHeaderProps } from './page-header';
 export { Panel, type PanelProps } from './panel';
+export { QrCode, type QrCodeProps } from './qr-code';
+export { preloadQrCode, qrCodeReady } from './qr-loader';
 export { RiyalSign, type RiyalSignProps } from './riyal-sign';
 export { Select, type SelectProps } from './select';
 export { Spinner, type SpinnerProps } from './spinner';

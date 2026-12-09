@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link, Outlet, useParams } from 'react-router';
 import { AddonGate, buttonClasses, EmptyState, PageHeader, ReadOnlyNotice, useAccess } from '@/design';
 import { useI18n, useT } from '@/i18n';
+import { cn } from '@/lib/utils';
 import { NotFoundContent } from '../not-found-page';
 import { BranchSwitcher } from './branch-switcher';
 import { useCurrentScreen, useDocumentTitle, useLayoutRole } from './frame-hooks';
@@ -104,9 +105,10 @@ function FullscreenPage({
     <>
       <div data-slot="fullscreen-bar" className="sticky top-0 z-30 border-b border-line bg-panel safe-area-top">
         <div className="mx-auto flex h-16 max-w-page items-center gap-3 px-4 md:px-6">
-          <Link to={exitTo} data-slot="exit-fullscreen" className={buttonClasses()}>
+          {/* On a phone the way out is its arrow alone, still named: the title and the branch keep the room. */}
+          <Link to={exitTo} data-slot="exit-fullscreen" className={cn(buttonClasses(), 'max-sm:w-11 max-sm:px-0')}>
             <Back aria-hidden className="size-5" />
-            {t('frame.sell.exit')}
+            <span className="max-sm:sr-only">{t('frame.sell.exit')}</span>
           </Link>
           <h1 className="min-w-0 truncate text-20 font-semibold text-ink" data-screen={screen.id}>
             {title}

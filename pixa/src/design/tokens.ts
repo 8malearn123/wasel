@@ -257,6 +257,21 @@ function darkBlock(indent: string): string {
   ].join('\n');
 }
 
+/**
+ * Paper (data-paper): a receipt or an invoice, and a QR code, are dark on
+ * light whatever the theme, on screen as when printed. The focus ring is set
+ * again, so it follows the paper's ink rather than the page's.
+ */
+function paperBlock(indent: string): string {
+  return [
+    `${indent}color-scheme: light;`,
+    colorBlock('light', indent),
+    `${indent}--color-focus: ${derivedColors.focus};`,
+    `${indent}--color-scrim: ${scrim.light};`,
+    `${indent}--float-shade: ${floatShade.light};`,
+  ].join('\n');
+}
+
 /** tokens.css, as written by `npm run tokens`. */
 export function renderTokensCss(): string {
   const i = '  ';
@@ -332,6 +347,11 @@ ${i}@media (prefers-color-scheme: dark) {
 ${i}${i}:root:not([data-theme="light"]) {
 ${darkBlock(i + i + i)}
 ${i}${i}}
+${i}}
+
+${i}/* Paper: receipts, invoices and QR codes stay dark on light in either theme. */
+${i}[data-paper] {
+${paperBlock(i + i)}
 ${i}}
 }
 `;

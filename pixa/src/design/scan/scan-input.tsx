@@ -21,6 +21,14 @@ export interface ScanInputProps extends Omit<InputProps, 'size' | 'value' | 'def
   onScan: (scan: ScanEvent) => void;
   /** Empties the field after each scan, ready for the next. True by default. */
   clearOnScan?: boolean;
+  /**
+   * The text in the field, for a screen that searches as one types (selling).
+   * With it the field is controlled: `onValueChange` hears every change,
+   * the emptying after a scan included, and the scan is heard after it, so
+   * `onScan` may put the text back.
+   */
+  value?: string;
+  onValueChange?: (value: string) => void;
   /** A button at the field's end: the camera reader, when it comes. */
   action?: ReactNode;
   /** The scanner's thresholds (./wedge.ts). */
@@ -39,6 +47,8 @@ export function ScanInput({
   hint,
   onScan,
   clearOnScan = true,
+  value,
+  onValueChange,
   action,
   scanner,
   id,
@@ -47,7 +57,8 @@ export function ScanInput({
   ...props
 }: ScanInputProps) {
   const strings = useDesignStrings();
-  const [text, setText] = useState('');
+  const [ownText, setOwnText] = useState('');
+  const text = value ?? ownText;
   const [invalid, setInvalid] = useState(false);
   const { minLength, maxAverageGapMs, maxGapMs, endKeys } = scanner ?? {};
   const ends = endKeys?.join('\n');
@@ -55,6 +66,11 @@ export function ScanInput({
     () => createWedgeDetector({ minLength, maxAverageGapMs, maxGapMs, endKeys: ends?.split('\n') }),
     [minLength, maxAverageGapMs, maxGapMs, ends],
   );
+
+  function setText(next: string) {
+    if (value === undefined) setOwnText(next);
+    onValueChange?.(next);
+  }
 
   function submit(raw: string, source: ScanSource) {
     const result = classifyScan(raw);
@@ -71,14 +87,17 @@ export function ScanInput({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    onKeyDown?.(event);
-    if (event.defaultPrevented) return;
     const step = detector.push(event.nativeEvent);
     if (step.type === 'scan') {
-      // What the scanner meant, from the keys' codes, not what the layout typed.
+      // What the scanner meant, from the keys' codes, not what the layout typed. Its end key is the
+      // scan's, never the screen's own Enter.
       event.preventDefault();
       submit(step.text, 'scanner');
-    } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+      return;
+    }
+    onKeyDown?.(event);
+    if (event.defaultPrevented) return;
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
       event.preventDefault();
       submit(text, 'keyboard');
     }

@@ -202,6 +202,8 @@ end $$;
 type Approval = { approver_member_id: uuid, pin: string /* 4..8 digits */ }
 ```
 
+**من يوافق:** تعرضه الواجهة من `api.list_approvers` (M2): من يمر بالفحص أدناه، وله رمز.
+
 **الفحص:**
 - الموافِق عضو فعّال في المحل والفرع، وليس طالب الموافقة نفسه.
 - يملك الصلاحية نفسها بوضع `allow`، وحده لا يقل عن المطلوب. والمالك يوافق دائمًا.
@@ -2377,19 +2379,28 @@ out: { shift_id: uuid, closed_at: ts, variance: money, journal_entry_id: uuid | 
 - **من:** `pos.sell` · **الميزة:** `pos` · **الثوابت:** 8، 16
 ```ts
 in:  { lines: CartLineInput[], customer_id?: uuid, doc_discount?: LineDiscount, coupon_code?: string,
-       redeem_points?: int, trade_in_ids?: uuid[] }
+       redeem_points?: int, trade_in_ids?: uuid[],
+       payments?: { tender: Tender, amount?: money, tendered?: money }[] /* <= 10 */ }
 out: { lines: PricedLine[], totals: Totals,
        promotions: { id: uuid, name: string, discount: money }[],
        coupon: { code: string, valid: boolean, reason: string | null, discount: money } | null,
        points: { balance: int, redeem_value: money } | null,
        trade_in_credit: money,
        line_errors: { line_no: int, key: string, details: object }[],
-       approvals_needed: { perm: string, limit: int | null, requested: int | null }[] }
+       approvals_needed: { perm: string, limit: int | null, requested: int | null }[],
+       payment: { payments: { tender: string, due: money, amount: money, tendered: money | null, change: money | null }[],
+                  paid: money, remaining: money, over: money, change: money } }
 ```
 - **في فرع الطلب**، فـ`branch_id` لازم.
 - **`line_errors`:** ما لا يُباع هنا يعود فيها ولا يُفشل التسعير: `unit_not_available`، و`unit_wrong_branch`، و`insufficient_stock` (`{ available }`). أما ما ليس من المحل فـ`not_found`، والمؤرشف `state_conflict`، والخصم فوق القيمة `discount_invalid`، كما في `complete_sale`.
 - **`approvals_needed`:** ما لا يغطيه دور المستدعي وتغطيه موافقة: `pos.discount` بحده وبـ`discount_bp` المطلوب (`complete_sale`)، و`pos.price_override` بلا حد ولا مطلوب. ومن لا يملك الصلاحية أصلًا لا تُذكر له، ويرفضه `complete_sale` بـ`permission_denied`.
-- **في M2:** `customer_id` يعيد `not_found`، و`redeem_points` و`trade_in_ids` `customer_required`. والكوبون `{ code, valid: false, reason: 'not_found', discount: 0 }`، و`promotions: []`، و`points: null`، و`trade_in_credit: 0`.
+- **`payment`:** الدفعات كما يدخلها الكاشير، بترتيبها، على المستحق (`private.plan_payments`). فالواجهة تعرض المتبقي والباقي ولا تحسب مبلغًا (1.7):
+  - الدفعة بلا `amount` تأخذ ما بقي عند دورها، والنقد حتى `tendered` (ما سلّمه الزبون). و`change` النقد فوق مبلغه.
+  - `due` لكل دفعة ما بقي حين جاء دورها، فتعرض الواجهة منه المبالغ السريعة (D30).
+  - `remaining` ما بقي ليُدفع، و`over` ما زادت به المبالغ المكتوبة على المستحق، و`change` مجموع الباقي.
+  - الدفعة بعد اكتمال الدفع مبلغها 0، فلا تُرسل. وما سواها يُرسل إلى `complete_sale` بمبالغه هذه، ومعه `expected_amount_due`.
+  - الوسيلة تُقرأ كما يقرؤها `complete_sale`، في مكان واحد لهما (`private.read_tender`)، فوسيلة جديدة تُضاف هناك. و`tendered` للنقد وحده، ولا يقل عن مبلغ مكتوب. وبطاقة الشبكة والمرجع لا تُرسل هنا.
+- **في M2:** `customer_id` يعيد `not_found`، و`redeem_points` و`trade_in_ids` `customer_required`. والوسائل `cash` و`card` و`bank_transfer`: و`store_credit` و`trade_in` تعيدان `customer_required`، والوسائل الإلكترونية `tender_not_allowed`، كما في `complete_sale`. والكوبون `{ code, valid: false, reason: 'not_found', discount: 0 }`، و`promotions: []`، و`points: null`، و`trade_in_credit: 0`.
 
 #### `api.search_sellables` · استعلام · بلا أثر
 بحث البيع بالباركود أو الـIMEI أو النص، والهدف أقل من 100ms على 2,000 صنف.
@@ -2404,6 +2415,23 @@ out: { items: { kind: 'unit'|'variant', variant_id: uuid, unit_id: uuid | null, 
   2. **الـSKU أو الباركود بتمامه:** نوعه.
   3. **النص** (الاسم، أو العلامة، أو الموديل، أو اسم النوع): الأنواع، ثم الأجهزة غير الجديدة المعروضة هنا بسعرها ودرجتها.
 - **`available_here`:** للنوع المتسلسل عدد أجهزته الجديدة `in_stock` هنا، وللكمّي `on_hand - reserved`، و`null` للخدمة. و`price` ما يدفعه الزبون لواحد.
+- **الـIMEI الممسوح** يبحث هنا دائمًا: يجد الجهاز أينما كان. والنص تبحثه شاشة البيع في `list_sellables` عندها.
+
+#### `api.list_sellables` · استعلام · بلا أثر
+كل ما يبيعه الفرع في نداء واحد، لتبحث فيه شاشة البيع عندها وهو يكتب، بلا رحلة إلى الخادم لكل حرف (أقل من 100ms على 2,000 صنف).
+- **من:** `pos.sell` · **الميزة:** `pos`
+```ts
+in:  {}
+out: { items: { kind: 'variant'|'unit', variant_id: uuid, unit_id: uuid | null,
+                product_kind: 'device'|'accessory'|'part'|'service', tracking: 'serialized'|'quantity'|'none',
+                label: string, brand: string | null, model: string | null, sku: string | null, barcode: string | null,
+                price: money, available_here: int | null, condition: string | null, grade: string | null,
+                imei1: string | null, imei2: string | null, serial_no: string | null }[] }
+```
+- **في فرع الطلب**، فـ`branch_id` لازم. مرتبة بالاسم.
+- **`variant`:** كل نوع غير مؤرشف لصنف غير مؤرشف، ولو نفد هنا، و`available_here` كما في `search_sellables`. والجهاز الجديد يُباع بنوعه، ويختار `complete_sale` أقدمه، فلا تُذكر أجهزته.
+- **`unit`:** كل جهاز غير جديد `in_stock` هنا، بسعره ودرجته وأرقامه، و`available_here` 1.
+- **`price`:** ما يدفعه الزبون لواحد، كما في `search_sellables`: السعر نفسه حين تشمل الأسعار الضريبة، وإلا فبضريبته (`private.shelf_price`).
 
 #### `api.get_pos_context` · استعلام · بلا أثر
 كل ما يحتاجه وضع البيع عند فتحه، في نداء واحد.
@@ -2420,6 +2448,19 @@ out: { registers: { id: uuid, name: string, open_shift_id: uuid | null }[],
 - **`my_limits`:** `null` بلا حد (المالك، أو مسموح بلا حد)، والحد بوحدته، و0 حين يحتاج كل استعمال موافقة أو لا يملكها الدور. و`price_override`: `allow` أو `approval` أو `null`.
 - **`receipt`:** `{ paper, language, footer, show_logo }` من إعدادات الإيصال، و`shop` (الاسم التجاري والرسمي، والرقمان، والجوال، والعنوان، والشعار)، و`branch` (الاسم، والرمز، والعنوان).
 - **في M2:** `tenders` هي `cash` و`card` و`bank_transfer` (1.12).
+
+#### `api.list_approvers` · استعلام · بلا أثر
+من يوافق الآن على ما يحتاج موافقة (1.6)، لتعرضه الواجهة حين يطلب الأمر رمز مدير.
+- **من:** أي عضو · **الميزة:** الباقة
+```ts
+in:  { needs: { perm: string, requested?: int }[] /* 1..5 */ }
+out: { approvers: { member_id: uuid, name: string, role_key: string | null, role_name: string,
+                    is_owner: boolean, locked_until: ts | null }[] }
+```
+- **الموافِق** كما يفحصه `private.verify_approval`: عضو فعّال غير المستدعي، يعمل في فرع الطلب (أو كل الأعضاء بلا `branch_id`)، يملك كل صلاحية مطلوبة بوضع `allow` وحدها لا يقل عن المطلوب، أو المالك. وله رمز.
+- **`needs`:** الصلاحية مما يقبل الموافقة (`app.permissions.approvable`)، وإلا `validation_failed` (القاعدة `not_supported`). و`requested` بوحدة حدها، لازم لما له حد، ومرفوض لما ليس له (كـ`price_cart` في `approvals_needed`).
+- **`locked_until`:** رمز مقفل بعد خمس محاولات خاطئة، حتى متى. و`null` لغيره.
+- الأعضاء غير المالك أولًا، ثم بالاسم.
 
 #### `api.list_parked_carts` · استعلام · بلا أثر
 - **من:** `pos.sell` · **الميزة:** `pos`
@@ -4552,7 +4593,7 @@ out: { applied: true, result: object /* billing_apply or store_payment_apply out
 - **الميزة:** «الباقة» يكفيها وضع المحل. و«—» لا تحتاج ميزة.
 - **الصلاحية:** المالك يملكها كلها. التفصيل في مواصفة النقطة.
 
-**العدد:** 230 نقطة: 126 أمرًا، و77 استعلامًا، و4 قراءات مدققة، و10 نقاط عامة (4 أوامر و6 استعلامات)، و9 خدمات، و4 أدوات ديمو.
+**العدد:** 232 نقطة: 126 أمرًا، و79 استعلامًا، و4 قراءات مدققة، و10 نقاط عامة (4 أوامر و6 استعلامات)، و9 خدمات، و4 أدوات ديمو.
 
 | النقطة | النوع | الوحدة | الميزة | الصلاحية |
 |---|---|---|---|---|
@@ -4612,7 +4653,9 @@ out: { applied: true, result: object /* billing_apply or store_payment_apply out
 | `close_shift` | أمر، قراءة | M2 | `pos` | `shift.close`، أو `shift.review` بفرق |
 | `price_cart` | استعلام | M2 | `pos` | `pos.sell` |
 | `search_sellables` | استعلام | M2 | `pos` | `pos.sell` |
+| `list_sellables` | استعلام | M2 | `pos` | `pos.sell` |
 | `get_pos_context` | استعلام | M2 | `pos` | `pos.sell` |
+| `list_approvers` | استعلام | M2 | الباقة | أي عضو |
 | `list_parked_carts` | استعلام | M2 | `pos` | `pos.sell` |
 | `get_shift` | استعلام | M2 | `pos` | `shift.open` لورديته، أو `shift.review` |
 | `list_shifts` | استعلام | M2 | `pos` | `shift.review` أو `reports.view` |

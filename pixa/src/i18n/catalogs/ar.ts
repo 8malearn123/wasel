@@ -1608,6 +1608,292 @@ export const ar = {
   },
 
   /**
+   * Selling (M2, src/features/sell): the till, the cart, paying, the receipt
+   * and the parked carts. Its screens' names are `nav.sell` and
+   * `screens.sell`; the database's errors are `errors`.
+   */
+  sell: {
+    /** The row over the search: which drawer, and its shift. */
+    till: {
+      /** The drawer picker, as read. */
+      chooseRegister: 'اختر الدرج',
+      shift: 'وردية {no}',
+      /** «فتحها فهد 9:02 ص». */
+      openedBy: 'فتحها {name} {time}',
+      loadFailed: 'تعذّر تحميل الدرج',
+      loadFailedFix: 'تأكد من الاتصال، ثم أعد المحاولة.',
+    },
+
+    /** No open shift on the drawer: every in-store sale needs one, whatever the tender (contracts 1.12). */
+    shiftGate: {
+      title: 'لا وردية مفتوحة على {register}',
+      description: 'كل بيع في المحل يحتاج وردية مفتوحة على درجه، نقدًا كان أو بالبطاقة. عُدّ النقد في الدرج، ثم افتح الوردية.',
+      float: 'النقد في الدرج الآن',
+      floatHint: 'عُدّه قبل أول بيع. صفر إن كان الدرج فارغًا.',
+      note: 'ملاحظة',
+      noteHint: 'اختيارية: ما يحتاج المراجع أن يعرفه.',
+      open: { label: 'افتح الوردية', done: 'فُتحت الوردية {no}' },
+      cannotOpen: 'فتح الوردية لمن يملك صلاحيتها.',
+      cannotOpenFix: 'اطلب من المدير أن يفتحها على هذا الدرج، ثم يبدأ البيع.',
+      counted: 'عُدّت وردية {no} على {register} ولم تُقفل، فلا بيع عليها.',
+      countedFix: 'أقفلها من «{screen}»، ثم افتح وردية جديدة.',
+      /** The way to the shift screen. */
+      toShift: 'افتح «{screen}»',
+      noRegisters: 'لا درج في هذا الفرع',
+      noRegistersFix: 'يضيف المالك أو المدير درجًا من الإعدادات، ثم يبدأ البيع.',
+    },
+
+    search: {
+      label: 'امسح الباركود أو الـIMEI، أو اكتب اسم المنتج',
+      /** The field's hint on a phone, where the label does not fit. */
+      short: 'امسح، أو اكتب اسم المنتج',
+      /** The chips over the results. */
+      groups: {
+        label: 'اعرض',
+        all: 'الكل',
+        device: 'أجهزة',
+        used: 'مستعمل',
+        accessory: 'إكسسوارات',
+        other: 'قطع وخدمات',
+      },
+      /** A tile's kind, over its name. */
+      kind: {
+        device: 'جهاز',
+        accessory: 'إكسسوار',
+        part: 'قطعة غيار',
+        service: 'خدمة',
+      },
+      condition: {
+        new: 'جديد',
+        open_box: 'مفتوح العلبة',
+        used: 'مستعمل',
+        refurbished: 'مجدّد',
+      },
+      grade: 'درجة {grade}',
+      available: 'المتوفر {count}',
+      soldOut: 'نفد هنا',
+      /** Under the results when there are more than shown. */
+      more: 'تظهر أول {shown} من {total}. اكتب أكثر لتضييق البحث.',
+      empty: 'لا شيء بهذا الاسم أو الرقم',
+      emptyFix: 'جرّب جزءًا من الاسم، أو امسح الباركود.',
+      nothingHere: 'لا أصناف للبيع في هذا الفرع بعد',
+      nothingHereFix: 'تُضاف الأصناف وتُستلم من «المخزون».',
+      loading: 'نحمّل الأصناف',
+      loadFailed: 'تعذّر تحميل الأصناف',
+      loadFailedFix: 'المسح بالباركود والـIMEI يعمل. أعد المحاولة للبحث بالاسم.',
+      notFound: 'لا صنف بالرقم {code} في المحل',
+      notFoundFix: 'تأكد من الرقم، أو ابحث بالاسم.',
+      /** A device scanned that is not for sale here: the database's reason follows. */
+      notHere: '{label} لا يُباع هنا',
+      added: 'أُضيف {label}',
+      already: '{label} في السلة',
+    },
+
+    cart: {
+      title: 'السلة',
+      empty: 'السلة فارغة',
+      emptyHint: 'امسح جهازًا أو صنفًا، أو اختره من القائمة.',
+      /** A parked cart back in the till. */
+      resumed: 'من المعلّقة: {label}',
+      resumedUnnamed: 'سلة معلّقة',
+      /** Before the database prices a new line. */
+      pricing: 'يُسعَّر',
+      /** «2 × 49.00» under a line: the quantity, then its price for one. */
+      times: '{qty} ×',
+      lineDiscount: 'خصم',
+      subtotal: 'المجموع',
+      discount: 'الخصم',
+      total: 'الإجمالي',
+      /** Prices with their VAT: how much of the total is VAT. */
+      vatIncluded: 'منه ضريبة القيمة المضافة',
+      vat: 'ضريبة القيمة المضافة',
+      approvalDiscount: 'الخصم {requested} فوق حدك {limit}، فيطلب الإتمام موافقة مدير.',
+      approvalDiscountAny: 'الخصم يحتاج موافقة مدير عند الإتمام.',
+      approvalOverride: 'تغيير السعر يحتاج موافقة مدير عند الإتمام.',
+      /** A line's button, as read. */
+      editLine: 'عدّل {label}',
+      decrease: 'أنقص {label}',
+      increase: 'زد {label}',
+      quantityOf: 'كمية {label}',
+      docDiscount: 'خصم على الفاتورة',
+      park: { label: 'علّق', done: 'عُلّقت السلة' },
+      parkTitle: 'علّق السلة',
+      parkDescription: 'تبقى في «{screen}» ليكملها أي جهاز في الفرع. لا تحجز شيئًا من المخزون.',
+      parkDropsDocDiscount: { title: 'الخصم على الفاتورة لا يُعلَّق معها.', description: 'أعده حين تكملها. وخصم كل سطر يبقى معه.' },
+      parkName: 'اسم للسلة',
+      parkNameHint: 'ليعرفها من يكملها: اسم الزبون مثلًا.',
+      clear: { label: 'أفرغ السلة', done: 'أُفرغت السلة' },
+      clearConfirm: {
+        title: 'أفرغ السلة؟',
+        description: 'تُحذف أسطرها من هذا الجهاز. وإن عادت من المعلّقة فتبقى هناك.',
+      },
+      /** The phone's bar: the cart's button. */
+      open: 'السلة، {count}',
+      /** The way to pay picked before «ادفع». */
+      payWith: 'طريقة الدفع',
+      modes: {
+        cash: 'نقد',
+        mada: 'مدى',
+        split: 'قسّم الدفع',
+      },
+      pay: 'ادفع',
+      /** Why «ادفع» waits. */
+      fixLines: 'صحّح الأسطر المعلّمة أولًا.',
+    },
+
+    /** One line's sheet: its quantity, discount and price. */
+    line: {
+      qty: 'الكمية',
+      discount: 'خصم السطر',
+      discountKind: { amount: 'مبلغ', percent: 'نسبة' },
+      discountAmount: 'مبلغ الخصم',
+      discountPercent: 'نسبة الخصم',
+      /** Under the discount: the cashier's own limit (pos.discount). */
+      limit: 'حدك {limit} بلا موافقة.',
+      limitNone: 'كل خصم منك يحتاج موافقة مدير.',
+      reason: 'سبب الخصم',
+      reasonHint: 'اختياري، ويظهر في الفاتورة.',
+      price: 'سعر القطعة',
+      priceHint: 'سعر الرف',
+      priceApproval: 'تغيير السعر يحتاج موافقة مدير عند الإتمام.',
+      apply: { label: 'طبّق', done: 'تغيّر السطر' },
+      remove: { label: 'احذف من السلة', done: 'حُذف من السلة' },
+      qtyInvalid: 'اكتب كمية من 1 إلى 9,999.',
+      discountInvalid: 'اكتب نسبة حتى 100، أو مبلغًا أكبر من صفر.',
+      priceInvalid: 'اكتب السعر بالريال، مثل 3,499 أو 3,499.50.',
+    },
+
+    /** «خصم على الفاتورة». */
+    docDiscount: {
+      title: 'خصم على الفاتورة',
+      description: 'يتوزع على الأسطر بنسبها، بعد خصوماتها.',
+      apply: { label: 'طبّق', done: 'تغيّر الخصم' },
+      remove: { label: 'أزل الخصم', done: 'أُزيل الخصم' },
+    },
+
+    pay: {
+      title: 'الدفع',
+      due: 'المستحق',
+      paid: 'المدفوع',
+      remaining: 'المتبقي',
+      change: 'الباقي للزبون',
+      over: 'المبالغ أكثر من المستحق. صحّح أحدها.',
+      tender: {
+        cash: 'نقد',
+        card: 'بطاقة',
+        bank_transfer: 'تحويل بنكي',
+      },
+      /** The chips that add a tender. */
+      add: 'أضف وسيلة دفع',
+      remove: 'احذف دفعة {tender}',
+      edit: 'عدّل دفعة {tender}',
+      handed: 'المستلم من الزبون',
+      amount: 'مبلغ {tender}',
+      theRestHint: 'اتركه صفرًا ليأخذ كل المتبقي، أو اكتب جزءه لتقسيم الدفع.',
+      network: 'نوع البطاقة',
+      networks: {
+        mada: 'مدى',
+        visa: 'فيزا',
+        mastercard: 'ماستركارد',
+        amex: 'أمريكان إكسبريس',
+        other: 'أخرى',
+      },
+      reference: 'رقم الحوالة',
+      referenceHint: 'كما في إشعار البنك.',
+      referenceRequired: 'اكتب رقم الحوالة.',
+      complete: { label: 'أكمل البيع', done: 'تم البيع' },
+      /** M3 brings customers, and with them the standard (B2B) invoice. */
+      b2b: 'الفاتورة هنا مبسطة. فاتورة المنشأة برقمها الضريبي (القياسية) تأتي مع العملاء.',
+    },
+
+    /** A manager's PIN, when the sale asks more than the cashier may (contracts 1.6). */
+    approval: {
+      title: 'موافقة مدير',
+      discount: 'الخصم {requested} فوق حدك {limit}.',
+      discountAny: 'هذا الخصم يحتاج موافقة.',
+      override: 'تغيير السعر يحتاج موافقة.',
+      how: 'يختار المدير اسمه ويكتب رمزه على هذا الجهاز.',
+      approver: 'من يوافق',
+      pin: 'الرمز',
+      pinHint: 'من 4 إلى 8 أرقام.',
+      confirm: { label: 'وافق وأكمل البيع', done: 'تمت الموافقة' },
+      none: 'لا أحد في هذا الفرع يوافق على هذا الآن',
+      noneFix: 'قلّل الخصم إلى حدك، أو اطلب من المالك أن يوافق.',
+      /** An approver whose PIN is locked (5 wrong tries). */
+      locked: 'مقفل حتى {time}',
+      attemptsLeft: pluralAr({
+        zero: 'قُفل الرمز 15 دقيقة.',
+        one: 'بقيت محاولة واحدة قبل قفل الرمز.',
+        two: 'بقيت محاولتان قبل قفل الرمز.',
+        few: 'بقيت {count} محاولات قبل قفل الرمز.',
+        many: 'بقيت {count} محاولة قبل قفل الرمز.',
+        other: 'بقيت {count} محاولة قبل قفل الرمز.',
+      }),
+    },
+
+    /** After the sale. */
+    done: {
+      title: 'تم البيع',
+      document: 'فاتورة {no}',
+      change: 'الباقي للزبون',
+      print: { label: 'اطبع الإيصال', done: 'أُرسل الإيصال للطباعة' },
+      paper: 'الورق',
+      papers: { roll: 'إيصال 80 مم', a4: 'A4' },
+      newSale: 'بيع جديد',
+      receipt: 'الإيصال',
+      zatca: 'الفوترة الإلكترونية: {status}',
+      loadFailed: 'تعذّر تحميل الإيصال',
+      loadFailedFix: 'البيع تم. أعد المحاولة، أو اطبعه لاحقًا من «المبيعات».',
+    },
+
+    /** The receipt: 80 mm or A4 (settings, «الإيصال»). Words in the receipt's own language. */
+    receipt: {
+      simplified: 'فاتورة ضريبية مبسطة',
+      invoice: 'فاتورة',
+      vatNumber: 'الرقم الضريبي',
+      crNumber: 'السجل التجاري',
+      phone: 'الجوال',
+      number: 'رقم الفاتورة',
+      date: 'التاريخ',
+      cashier: 'الكاشير',
+      register: 'الدرج',
+      item: 'الصنف',
+      qty: 'الكمية',
+      price: 'السعر',
+      amount: 'المبلغ',
+      subtotal: 'المجموع',
+      discount: 'الخصم',
+      net: 'الإجمالي قبل الضريبة',
+      vat: 'ضريبة القيمة المضافة {rate}',
+      total: 'الإجمالي',
+      payments: 'الدفع',
+      tendered: 'المستلم',
+      change: 'الباقي',
+      qr: 'رمز التحقق من الفاتورة',
+    },
+
+    parked: {
+      empty: 'لا سلال معلّقة',
+      emptyHint: 'علّق سلة من «{screen}» ليكملها أي جهاز في الفرع.',
+      unnamed: 'سلة بلا اسم',
+      by: 'علّقها {name} {when}',
+      resume: { label: 'أعدها إلى البيع', done: 'عادت السلة إلى البيع' },
+      discard: { label: 'احذفها', done: 'حُذفت السلة' },
+      discardConfirm: {
+        title: 'احذف «{label}»؟',
+        description: 'تُحذف من المعلّقة لكل الأجهزة، ولا ترجع.',
+      },
+      replaceConfirm: {
+        title: 'في السلة الآن {count}',
+        description: 'إعادة هذه السلة تأخذ مكان ما في السلة الآن، فيُحذف من هذا الجهاز.',
+        confirm: 'خذ مكانها',
+      },
+      loadFailed: 'تعذّر تحميل السلال المعلّقة',
+      loadFailedFix: 'تأكد من الاتصال، ثم أعد المحاولة.',
+    },
+  },
+
+  /**
    * The demo (contracts, the demo section): its database in this browser, and
    * the tools that switch the role, move the clock and start over. Shown at
    * /v2/dev/demo for now.

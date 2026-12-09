@@ -24,4 +24,11 @@ describe('src/design/tokens.css', () => {
       expect(system).toContain(`--color-${role}: ${palette.dark[role]};`);
     }
   });
+
+  it('keeps paper (receipts, QR codes) in the light roles, in either theme', () => {
+    const paper = /\[data-paper\] \{([^}]*)\}/.exec(tokensCss)?.[1] ?? '';
+    expect(paper).toContain('color-scheme: light;');
+    for (const role of colorRoles) expect(paper).toContain(`--color-${role}: ${palette.light[role]};`);
+    expect(paper).toContain('--color-focus: var(--color-ink);');
+  });
 });
