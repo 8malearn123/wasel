@@ -39,6 +39,10 @@ export const errorsEn: Catalog['errors'] = {
     message: 'This member cannot approve this action.',
     hint: 'Pick a manager who has the permission.',
   },
+  attachment_path_taken: {
+    message: 'This file is recorded in another attachment.',
+    hint: 'Choose another file, or ask whoever uploaded it to attach it.',
+  },
   bill_exceeds_received: {
     message: 'The bill exceeds the received, unbilled goods.',
     hint: 'Match the bill to the receipts.',
