@@ -105,6 +105,8 @@ export async function assessedTradeIn(
     needsRefurbishment?: boolean;
     branch?: string;
     as?: Caller;
+    /** Its photos (pendingFile), taken before it starts. */
+    photos?: string[];
   } = {},
 ): Promise<TradeIn> {
   const as = options.as ?? shop.owner;
@@ -121,6 +123,7 @@ export async function assessedTradeIn(
       seller_customer_id: customerId,
       seller_id: { type: 'national_id', number: nationalId() },
       device: { imei1: code, variant_id: variantId },
+      ...(options.photos ? { photo_attachment_ids: options.photos } : {}),
     },
   );
   await command(db, as, 'assess_trade_in', shop.shopId, {
