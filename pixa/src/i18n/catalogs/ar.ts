@@ -1717,6 +1717,7 @@ export const ar = {
       park: { label: 'علّق', done: 'عُلّقت السلة' },
       parkTitle: 'علّق السلة',
       parkDescription: 'تبقى في «{screen}» ليكملها أي جهاز في الفرع. لا تحجز شيئًا من المخزون.',
+      parkDropsDocDiscount: { title: 'الخصم على الفاتورة لا يُعلَّق معها.', description: 'أعده حين تكملها. وخصم كل سطر يبقى معه.' },
       parkName: 'اسم للسلة',
       parkNameHint: 'ليعرفها من يكملها: اسم الزبون مثلًا.',
       clear: { label: 'أفرغ السلة', done: 'أُفرغت السلة' },

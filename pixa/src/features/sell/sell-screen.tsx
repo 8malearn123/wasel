@@ -18,6 +18,7 @@ import {
   Input,
   Money,
   MoneySurface,
+  Notice,
   PermissionGate,
   preloadQrCode,
   Sheet,
@@ -531,6 +532,10 @@ function ParkForm({ cart, onParked, onCancel }: { cart: Cart; onParked: () => vo
         <DialogTitle>{t('sell.cart.parkTitle')}</DialogTitle>
         <DialogDescription>{t('sell.cart.parkDescription', { screen: t('screens.sell.parked') })}</DialogDescription>
       </DialogHeader>
+      {/* park_cart keeps the lines, their discounts and prices, not the document's discount (contracts M2). */}
+      {cart.docDiscount ? (
+        <Notice title={t('sell.cart.parkDropsDocDiscount.title')} description={t('sell.cart.parkDropsDocDiscount.description')} />
+      ) : null}
       <Field label={t('sell.cart.parkName')} hint={t('sell.cart.parkNameHint')} error={error ? [error.message, error.hint].filter(Boolean).join(' ') : undefined}>
         <Input value={label} maxLength={120} onChange={(event) => setLabel(event.target.value)} autoFocus autoComplete="off" />
       </Field>

@@ -1316,6 +1316,7 @@ export const en: Catalog = {
       park: { label: 'Park', done: 'Cart parked' },
       parkTitle: 'Park the cart',
       parkDescription: 'It waits in “{screen}” for any device in the branch to finish. It holds no stock.',
+      parkDropsDocDiscount: { title: 'The discount on the invoice is not parked with it.', description: 'Give it again when you finish it. Each line keeps its own discount.' },
       parkName: 'A name for the cart',
       parkNameHint: 'So whoever finishes it knows it: the customer’s name, say.',
       clear: { label: 'Empty the cart', done: 'Cart emptied' },

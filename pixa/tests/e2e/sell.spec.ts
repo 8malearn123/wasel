@@ -364,7 +364,8 @@ test.describe('the owner on a phone', () => {
       const pay = bar.getByRole('button', { name: 'ادفع' });
       await expect(pay).toHaveAttribute('aria-disabled', 'true');
       await expect(pay).toHaveAccessibleDescription('متوقف في وضع القراءة');
-      await pay.click();
+      // A tap on it anyway: Playwright waits for an aria-disabled button to be enabled, a finger does not.
+      await pay.click({ force: true });
       await expect(page.getByRole('dialog', { name: 'الدفع' })).toHaveCount(0);
     });
     expect(errors).toEqual([]);
